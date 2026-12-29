@@ -8,7 +8,7 @@
  */
 import { mitAnschluss } from './anschluss';
 import { mitWelt } from './weit/basis';
-import { CANGGU_WEIT } from './weit/canggu';
+import { CANGGU_WEIT, WOHNUNG } from './weit/canggu';
 import { postPrims, posts } from './posten';
 import { xzy } from '../core/math';
 import type { Vec3 } from '../core/types';
@@ -181,6 +181,7 @@ const PARK: LevelDef = {
   primitives,
   posts: pfosten,
   rails,
+  zeitlupen: [{ x: [WOHNUNG.x0 - 2.5, WOHNUNG.x1 + 2.5], y: [WOHNUNG.boden - 0.3, WOHNUNG.first], z: [WOHNUNG.n, WOHNUNG.s], tempo: 7.5 }],
   senken: [xzy(160.6, 75.2, 0), xzy(6.5, -17.2, 9)],
   gaps,
   letters: [

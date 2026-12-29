@@ -231,7 +231,7 @@ export function besetzen(karte: string): Besetzung {
     rolle(w, r, G, g, e, dekor === 1);
     if (e.sitzt && dekor === 0 && r() < 0.5) e.sitzt = false;
     if (frau) { if (r() < 0.8) e.m |= MERKMAL.langhaar; if (!e.sitzt && r() < 0.35 && e.halt !== HALT.brett) e.m = (e.m | MERKMAL.rock | MERKMAL.kurz) & ~MERKMAL.obenohne; if (e.m & MERKMAL.obenohne) e.m &= ~MERKMAL.obenohne; } else if (r() < 0.08) e.m |= MERKMAL.langhaar;
-    if (r() < 0.085 && e.halt !== HALT.brett && e.halt !== HALT.schirm && !e.sitzt) {
+    if (r() < 0.11 && e.halt !== HALT.brett && e.halt !== HALT.schirm && !e.sitzt) {
       e.dinge = e.dinge.filter((d) => HUETE.has(d.name) || d.name === 'brille' || d.name === 'rollschuh' || d.name === 'stirnband');
       e.halt = HALT.schild; e.dinge.push({ name: 'schild', c: '#ffffff', o: { wort: schild++ % WORTE.length } });
     }

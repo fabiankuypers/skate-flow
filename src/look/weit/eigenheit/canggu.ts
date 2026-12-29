@@ -38,8 +38,8 @@ const GAESTE: readonly ((f: Form) => void)[] = [
   },
 ];
 
-/** Buden, Tische und Kübel ohne Kollision, durch die die Welle sonst hindurchliefe: x0, z0, x1, z1. Die Breite der Welle kommt beim Suchen dazu. */
-const BUDEN: readonly (readonly [number, number, number, number])[] = [[143.6, 81.6, 149.2, 86], [50, 18, 113.8, 21.7], [125, 18, 134, 21.7], [25, 62.9, 29.2, 66.3]];
+/** Buden, Tische und Kübel ohne Kollision und das Strandhaus (ins Wohnzimmer gehört keine Welle), durch die die Welle sonst hindurchliefe: x0, z0, x1, z1. Die Breite der Welle kommt beim Suchen dazu. */
+const BUDEN: readonly (readonly [number, number, number, number])[] = [[143.6, 81.6, 149.2, 86], [50, 18, 113.8, 21.7], [125, 18, 134, 21.7], [25, 62.9, 29.2, 66.3], [140, 34, 158, 52]];
 
 export function eigenheitCanggu(b: Buehne, built: BuiltLevel): void {
   eigenheit(b, built, (w) => {

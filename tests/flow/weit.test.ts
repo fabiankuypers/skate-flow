@@ -69,6 +69,8 @@ for (const def of maps) {
       let laengste = 0;
       for (const rail of built.rails.filter((x) => x.zug !== undefined && x.kind === 'rail')) for (const u of [false, true]) {
         if (u && rail.tags?.includes('einweg')) continue;
+        // Beginnt und endet auf einer Rampenkante statt auf Boden: geprüft in reisen.test.ts.
+        if (rail.tags?.includes('kante')) continue;
         // Schließt die Leine nahtlos an eine andere an, beginnt die Fahrt dort. Auf kleinen Säulen ist der Anlauf kürzer.
         const a = u ? rail.points[rail.points.length - 1]! : rail.points[0]!, vor = built.rails.find((q) => q !== rail && q.zug !== undefined && q.points.some((p, i) => (i === 0 || i === q.points.length - 1) && Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) < 0.5));
         let e = vor ? fahre(def, vor, Math.hypot(vor.points[0]!.x - a.x, vor.points[0]!.z - a.z) < 0.5, 12, rail) : fahre(def, rail, u, 12);

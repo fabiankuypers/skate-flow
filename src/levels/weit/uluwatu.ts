@@ -42,7 +42,7 @@ const primitives: Primitive[] = [
   { kind: 'railPipe', id: 'U-NADELSEILP', railId: 'U-NADELSEIL', style: 'flatbar', posts: false },
   { kind: 'railPipe', id: 'U-STRANDSEILP', railId: 'U-STRANDSEIL', style: 'flatbar', posts: false },
   { kind: 'railPipe', id: 'U-WELLENSEILP', railId: 'U-WELLENSEIL', style: 'flatbar', posts: false },
-  ...['U-KORB', 'U-BESTELLUNG', 'U-SOGOST', 'U-SOGWEST'].map((r): Primitive => ({ kind: 'railPipe', id: `${r}P`, railId: r, style: 'flatbar', posts: false })),
+  ...['U-KORB', 'U-BESTELLUNG', 'U-SOGWEST'].map((r): Primitive => ({ kind: 'railPipe', id: `${r}P`, railId: r, style: 'flatbar', posts: false })),
 ];
 
 /** Mitte und Maße des Felsentors, durch das das Klippenseil läuft (Kulisse). */
@@ -57,12 +57,11 @@ const kamm: RailDef = { id: 'U-KAMM', kind: 'coping', name: 'Wellenkamm', points
 const korb = leine('U-KORB', 'Korbseil', [[-86, -31, 36.55], [-94, -31, 36.55], [-100, -27, 36], [-103, -14, 34], [-95, 10, 30], [-94, 39, 26.7], [-94, 52, 26.55]], 23);
 /** Bestellseil: vom untersten Warungdach zurück auf die oberste Terrasse. */
 const bestellung = leine('U-BESTELLUNG', 'Bestellseil', [[12, -8, 22.55], [4, -8, 22.55], [-4, -3, 21], [-3, 9, 18], [10, 16, 12], [23, 16, 9.6], [31, 16, 9.55]], 21);
-/** Der Sog: Taue der Außenbojen, die nahtlos an die Enden des Wellenkamms anschließen und zu den Blaslöchern zurückführen. */
-const sogO: RailDef = { ...leine('U-SOGOST', 'Bojentau Ost', [[150.4, 204.5, 6.5], [161, 204.5, 6.5], [171, 195, 6], [167, 183, 4], [150, 180.5, 1.3], [139, 180.5, 0.55]], 22), tags: ['einweg'] };
+/** Der Sog: Das Tau der Außenbojen schließt nahtlos an das Westende des Wellenkamms an und führt zum Blasloch zurück. Am Ostende steht die Krabbe. */
 const sogW: RailDef = { ...leine('U-SOGWEST', 'Bojentau West', [[-40.4, 204.5, 6.5], [-51, 204.5, 6.5], [-60, 191, 5], [-55, 174, 3], [-38, 161, 1], [-32, 159.5, 0.55]], 22), tags: ['einweg'] };
 
 const rails: RailDef[] = [...LINIEN.uluwatu,
-  klippenseil, nadelseil, strandseil, wellenseil, kamm, korb, bestellung, sogO, sogW,
+  klippenseil, nadelseil, strandseil, wellenseil, kamm, korb, bestellung, sogW,
   stange('U-SPUELSAUM', 'Spülsaum', 81, 180.5, 121, 180.5, 0.5), stange('U-RIFFRAND', 'Riffrand', -5, 164, -17, 161.8, 0.5),
   stange('U-KAPLAUF', 'Kaplauf', 93, -46, 68, -46, OBEN + 0.5), stange('U-TURMRAHMEN', 'Turmgeländer', 24, -72, 24, -61.5, 47.3),
   { id: 'U-GEL1', kind: 'rail', name: 'Plateaugeländer', points: [xzy(56, -46, OBEN + 0.5), xzy(42, -46, OBEN + 0.5)] },
@@ -79,7 +78,18 @@ const unsicht = [
   ...grenze('U-OSTWAND', -2, 32, [124.6, -13.9], [124.6, 166], [150, 166]),
 ];
 
+/** Zwei Riesenkrabben spielen Padel: eine auf der Landspitze am Ende der Welle, eine auf dem Turm eines Floßes davor. Ort (x, z, y) und wo sie den Ball trifft. */
+export const KRABBEN = { land: [149, 205.5, 8.1], floss: [99, 232, 4.4], trefferL: [142.6, 204.8, 8.2], trefferF: [102.6, 228.6, 8.6] } as const;
+/** Sekunden der drei Schläge. */
+export const SCHLAEGE = [0.3, 1.7, 3.15] as const;
+const reisen: NonNullable<Weit['reisen']> = [
+  { id: 'U-PADEL', name: 'Padelball', art: 'padel', start: { rail: 'U-KAMM', ende: 'ende', vor: 9 },
+    weg: [[...KRABBEN.trefferL, SCHLAEGE[0], 'knick'], [121, 220, 25, 1.0], [...KRABBEN.trefferF, SCHLAEGE[1], 'knick'], [122, 219, 23, 2.45], [...KRABBEN.trefferL, SCHLAEGE[2], 'knick'], [132, 130, 60, 4.5], [112, 20, 72, 5.9], [92, -30, 62, 6.7], [84, -36, 52, 7.1]],
+    ziel: { rail: 'U-WELLENSEIL', s: 14, dir: 1, tempo: 24, t: 7.9 }, kamera: [{ von: 0.12, bis: 3.45, ort: [112, 178, 14], mitte: [125, 217, 11.5] }, { von: 3.45, bis: 4.5, ort: [112, 178, 14], mitte: [126, 216, 11], fest: true }] },
+];
+
 export const ULUWATU_WEIT: Weit = {
+  reisen,
   welt: { rect: { x0: -190, z0: -130, x1: 240, z1: 260 }, hoehe: 110, boden: -0.7, unsicht },
   spawn: { pos: xzy(6, -46, OBEN), facing: 'west' },
   primitives, rails, posts: pfosten,
@@ -105,7 +115,7 @@ export const ULUWATU_WEIT: Weit = {
     leinenGap('L-W04', wellenseil, 'VON DER KLIPPE IN DIE RIESENWELLE', 4000), leinenGap('L-W05', kamm, 'DIE GANZE RIESENWELLE', 5000, 0.85),
     sprungGap('L-W06', 'ERSTES WARUNGDACH', 500, warung[0], warung[1], false), sprungGap('L-W07', 'ZWEITES WARUNGDACH', 600, warung[1], warung[2], false), sprungGap('L-W08', 'DRITTES WARUNGDACH', 700, warung[2], warung[3], false),
     sprungGap('L-W09', 'ERSTE SÄULE', 800, plateau, saeulen[0]), sprungGap('L-W10', 'ZWEITE SÄULE', 1000, saeulen[0], saeulen[1]), sprungGap('L-W11', 'LETZTE SÄULE', 1500, saeulen[1], saeulen[2]),
-    leinenGap('L-W14', korb, 'MIT DEN KÖRBEN UMS TOR', 2500), leinenGap('L-W15', bestellung, 'BESTELLUNG IST DA', 1200), leinenGap('L-W16', sogO, 'IM SOG NACH OSTEN', 1500), leinenGap('L-W17', sogW, 'IM SOG NACH WESTEN', 1500),
+    leinenGap('L-W14', korb, 'MIT DEN KÖRBEN UMS TOR', 2500), leinenGap('L-W15', bestellung, 'BESTELLUNG IST DA', 1200), leinenGap('L-W17', sogW, 'IM SOG NACH WESTEN', 1500),
     { id: 'L-W12', name: 'KLIPPENSPRUNG', base: 2000, rule: { kind: 'airBoxToBox', start: { x: [-24, 138], y: [OBEN - 0.2, OBEN + 4], z: [-30, -13] }, land: { x: [0, 120], y: [-3, 13], z: [-1, 90] } } },
     { id: 'L-W13', name: 'AUF DEN AUSSICHTSTURM', base: 1500, rule: { kind: 'airBoxToBox', start: { x: [14, 34], y: [OBEN, OBEN + 4], z: [-64, -56] }, land: { x: [13, 35], y: [46.6, 47.6], z: [-79, -60] } } },
   ],

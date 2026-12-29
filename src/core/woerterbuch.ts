@@ -1126,6 +1126,10 @@ export const WOERTERBUCH: Readonly<Record<string, Eintrag>> = {
   'Dreifache Punkte': { en: 'Triple Points' },
   'Raketenbrett': { en: 'Rocket Board', de: 'Raketenboard' },
   'Raketenstart': { en: 'Rocket Launch' },
+  'Portalgrind': { en: 'Portal Grind' },
+  'Luftballonflug': { en: 'Balloon Flight' },
+  'Vom Wal verschluckt': { en: 'Swallowed by a Whale' },
+  'Padelball': { en: 'Padel Ball' },
 
   // --- Rummel: Großereignisse, Krachwörter, Pappschilder der Zuschauer --------------------------
   'Die Riesenechse ist los': { en: 'Giant Lizard on Set', de: 'Riesenechse am Set' },
@@ -1147,6 +1151,14 @@ export const WOERTERBUCH: Readonly<Record<string, Eintrag>> = {
   'SCHEPPER!': { en: 'KLANK!' },
   'BOING!': { en: 'BOING!' },
   'MEHR!': { en: 'MORE!' },
+  'PSST!': { en: 'SHHH!' },
+  'GONG SCHLÄFT': { en: 'GONG ASLEEP' },
+  'WER WAR\nDAS?': { en: 'WHO DID\nTHAT?' },
+  'BÄH!\nSONNENCREME!': { en: 'YUCK!\nSUNSCREEN!' },
+  'AAAH!': { en: 'AAAH!' },
+  'AUS!': { en: 'OUT!' },
+  'WAR DRIN!': { en: 'IT WAS IN!' },
+  'HUP! HUP!': { en: 'HONK! HONK!' },
   'WOW': { en: 'WHOA!', de: 'WOW!' },
   'NOCHMAL': { en: 'AGAIN!', de: 'NOCH MAL!' },
   'JAAA!': { en: 'YEAH!' },
@@ -1586,6 +1598,7 @@ export const WOERTERBUCH: Readonly<Record<string, Eintrag>> = {
   'VILLA ZU VILLA': { en: 'VILLA HOP', de: 'VILLENHÜPFER' },
   'LETZTE VILLA': { en: 'LATE CHECKOUT', de: 'AUSCHECKEN ÜBERS DACH' },
   'UM DIE BRANDUNG ZURÜCK': { en: 'UNDERTOW EXPRESS', de: 'ZURÜCK MIT DEM SOG' },
+  'DURCHS WOHNZIMMER': { en: 'SORRY, WRONG LIVING ROOM', de: 'SORRY, FALSCHES WOHNZIMMER' },
   'BAMBUSWINDE': { en: 'WIND ME UP', de: 'BAMBUS MIT AUFZUG' },
   'VOM TURM IN DIE BRANDUNG': { en: 'HIGH DIVE, HIGH TIDE', de: 'KOPFÜBER IN DIE BRANDUNG' },
 

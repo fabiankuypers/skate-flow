@@ -23,6 +23,7 @@ export class RummelLeiter {
   private welle = { x: 0, z: 0, alter: 9, kraft: 0 };
   private puls = { x: 0, z: 0, alter: 9, kraft: 0 };
   private vier = 0;
+  private reisen = 0;
   private flugS = 0;
   private flugGrab = false;
   private flugTricks: string[] = [];
@@ -98,7 +99,10 @@ export class RummelLeiter {
     [R.x, R.y, R.z] = [k.pos.x, k.pos.y, k.pos.z];
     if (l > 1e-3) { R.dx = k.forward.x / l; R.dz = k.forward.z / l; }
     R.tempo = k.speed;
+    R.lupe = s.timeScale;
     R.luft = k.state === 'Air';
+    if (s.reise && !R.reise) this.reisen++;
+    R.reise = s.reise ? { n: this.reisen, ...s.reise } : null;
     const F = R.fahrt, m = Math.hypot(k.pos.x - this.alt.x, k.pos.z - this.alt.z), schiene = k.grind?.railId ?? null;
     this.alt.x = k.pos.x; this.alt.z = k.pos.z;
     if (R.luft) {
@@ -157,6 +161,7 @@ export class RummelLeiter {
     RUMMEL.probe = RUMMEL.krone = false;
     RUMMEL.seit = RUMMEL.wahn = RUMMEL.wild = RUMMEL.stufe = RUMMEL.runden = RUMMEL.stationen = 0;
     this.welle.kraft = this.puls.kraft = 0;
+    RUMMEL.reise = null;
     RUMMEL.rempler.length = RUMMEL.klaenge.length = 0;
     LOOK.lookWelle.value.set(0, 0, 9, 0);
     LOOK.lookPuls.value.set(0, 0, 9, 0);

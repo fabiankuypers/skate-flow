@@ -72,6 +72,8 @@ interface Graph {
   readonly musicBus: GainNode;
   /** Geht beim Einschlag des Wahnsinns kurz zurück. */
   readonly musicDuck: GainNode;
+  /** Tiefpass für die Zeitlupe: offen, solange kein Kinoblick läuft. */
+  readonly musicKino: BiquadFilterNode;
   readonly musicGate: GainNode;
   readonly userGain: GainNode;
   readonly sfxBus: GainNode;
@@ -164,6 +166,7 @@ export class TonMaschine implements AudioEngine {
   readonly rummel: RummelBank;
   private readonly publikum: Publikum;
   private readonly eigenklang = new Eigenklang();
+  private imKino = false;
   private readonly remplerstimmen: Remplerstimmen;
   private readonly wahn: Wahnsinn;
   private readonly effektTon = new Halter();
@@ -266,7 +269,9 @@ export class TonMaschine implements AudioEngine {
     const musicGate = gain(ctx, 1);
     const musicBus = gain(ctx, 1);
     const musicDuck = gain(ctx, 1);
-    musicBus.connect(musicDuck).connect(musicGate).connect(master);
+    const musicKino = ctx.createBiquadFilter();
+    musicKino.type = 'lowpass'; musicKino.frequency.value = 20000; musicKino.Q.value = 0.8;
+    musicBus.connect(musicDuck).connect(musicKino).connect(musicGate).connect(master);
     const userGain = gain(ctx, TUNING.AUDIO_USER_MUSIC_GAIN);
     userGain.connect(musicBus);
     const synthGain = gain(ctx, TUNING.AUDIO_SYNTH_MUSIC_GAIN);
@@ -280,7 +285,7 @@ export class TonMaschine implements AudioEngine {
     };
     const gameBus = bus(sfxBus, 1);
     return {
-      master, limiter, musicBus, musicDuck, musicGate, userGain, synthGain, sfxBus, gameBus,
+      master, limiter, musicBus, musicDuck, musicKino, musicGate, userGain, synthGain, sfxBus, gameBus,
       signalBus: bus(gameBus, TUNING.AUDIO_SIGNAL_GAIN), atmoBus: bus(gameBus, TUNING.AUDIO_ATMO_GAIN), uiBus: bus(sfxBus, 1),
       wahnBus: bus(gameBus, TUNING.AUDIO_WAHN_GAIN), publikumBus: bus(gameBus, TUNING.AUDIO_PUBLIKUM_GAIN),
     };
@@ -468,6 +473,16 @@ export class TonMaschine implements AudioEngine {
     if (this.ctx && this.graph && !this.paused) this.remplerstimmen.spiele(this.ctx, this.graph.gameBus, r, ohr, TUNING.AUDIO_REMPLER_GAIN);
   }
 
+  /** Zeitlupe im Raum: Die Musik klingt wie durch eine Wand, ein Rauschen zieht hinein und wieder hinaus. */
+  private kinoTon(ctx: AudioContext, g: Graph, kino: number): void {
+    const an = kino > 0.15;
+    if (an === this.imKino) return;
+    this.imKino = an;
+    g.musicKino.frequency.cancelScheduledValues(ctx.currentTime);
+    g.musicKino.frequency.setTargetAtTime(an ? TUNING.F_KINO_MUSIK_HZ : 20000, ctx.currentTime, an ? 0.07 : 0.16);
+    if (!this.paused) this.eigenklang.spiele(ctx, g.gameBus, { was: an ? 'cangguLupeAn' : 'cangguLupeAus', x: 0, y: 0, z: 0, kraft: 1 }, { x: 0, y: 0, z: 0, dx: 0, dz: -1 }, TUNING.AUDIO_EIGEN_GAIN);
+  }
+
   /** Musik kurz zurück, wenn der Wahnsinn einschlägt, danach weich wieder nach vorn. */
   private ducke(): void {
     if (!this.ctx || !this.graph) return;
@@ -615,6 +630,7 @@ export class TonMaschine implements AudioEngine {
     if (this.paused) this.taktgeber.halt(ctx.currentTime);
     else if (this.ohr) this.ohr.hoere(this.taktgeber, ctx.currentTime, finite(ctx.outputLatency ?? 0, 0));
     else this.taktgeber.messe(0, 0, ctx.currentTime);
+    this.kinoTon(ctx, g, snapshot?.kino ?? 0);
     if (!snapshot) {
       // In der Pause ist gameBus zu: Alles bleibt stehen und geht danach weiter. Im Menü ist wirklich Schluss.
       if (!this.paused) {

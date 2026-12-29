@@ -16,12 +16,13 @@ import { SRITHANU_KLAENGE } from './sriThanu';
 import { UBUD_KLAENGE } from './ubud';
 import { WESTSIDE_KLAENGE } from './westside';
 import { KRONENTURM_KLAENGE } from './kronenturm';
+import { REISEN_KLAENGE } from './reisen';
 import { clamp01, filter, gain, type Dest } from '../synth';
 
 /** Plant seine Töne ab d.t und liefert die Dauer in Sekunden. kraft 0..1, ton = Halbtöne oder Nummer. */
 export type Klangbau = (d: Dest, kraft: number, ton: number) => number;
 
-const KLAENGE: Readonly<Record<string, Klangbau>> = { ...KRONENTURM_KLAENGE, ...NORTHSIDE_KLAENGE, ...KOHPHANGAN_KLAENGE, ...STAHLWERK_KLAENGE, ...ARROYO_KLAENGE, ...ULUWATU_KLAENGE, ...GALLERIA_KLAENGE, ...CANGGU_KLAENGE, ...REGENBOGEN_KLAENGE, ...SRITHANU_KLAENGE, ...UBUD_KLAENGE, ...WESTSIDE_KLAENGE };
+const KLAENGE: Readonly<Record<string, Klangbau>> = { ...KRONENTURM_KLAENGE, ...NORTHSIDE_KLAENGE, ...KOHPHANGAN_KLAENGE, ...STAHLWERK_KLAENGE, ...ARROYO_KLAENGE, ...ULUWATU_KLAENGE, ...GALLERIA_KLAENGE, ...CANGGU_KLAENGE, ...REGENBOGEN_KLAENGE, ...SRITHANU_KLAENGE, ...UBUD_KLAENGE, ...WESTSIDE_KLAENGE, ...REISEN_KLAENGE };
 
 export class Eigenklang {
   private belegt: number[] = [];

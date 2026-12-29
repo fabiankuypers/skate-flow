@@ -86,6 +86,20 @@ const SLOWMO_FRAG = /* glsl */ `
   }
 `;
 
+/** Kinobild in der Zeitlupe eines Raums: Balken fahren weich herein, warme Ränder. Nichts blinkt. */
+const KINO_FRAG = /* glsl */ `
+  uniform float uStrength;
+  uniform float uAspect;
+  varying vec2 vUv;
+  void main() {
+    if (uStrength <= 0.002) discard;
+    vec2 p = vUv * 2.0 - 1.0;
+    float kante = 1.0 - 0.17 * uStrength, bar = smoothstep(kante - 0.004, kante, abs(p.y));
+    float vig = smoothstep(0.75, 1.9, length(vec2(p.x * uAspect * 0.8, p.y))) * 0.38 * uStrength;
+    gl_FragColor = vec4(mix(vec3(0.10, 0.035, 0.0), vec3(0.012, 0.01, 0.01), bar), max(vig, bar));
+  }
+`;
+
 function quad(): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
@@ -169,13 +183,13 @@ export class StrengthOverlay {
   private readonly uAspect: IUniform<number>;
   private readonly material: ShaderMaterial;
 
-  constructor(kind: 'speedLines' | 'slowMo') {
+  constructor(kind: 'speedLines' | 'slowMo' | 'kino') {
     this.uStrength = { value: 0 };
     this.uTime = { value: 0 };
     this.uAspect = { value: 16 / 9 };
     this.material = new ShaderMaterial({
       vertexShader: VERT,
-      fragmentShader: kind === 'speedLines' ? SPEED_FRAG : SLOWMO_FRAG,
+      fragmentShader: kind === 'speedLines' ? SPEED_FRAG : kind === 'kino' ? KINO_FRAG : SLOWMO_FRAG,
       uniforms: { uStrength: this.uStrength, uTime: this.uTime, uAspect: this.uAspect },
       transparent: true, depthTest: false, depthWrite: false,
       blending: kind === 'speedLines' ? AdditiveBlending : NormalBlending,

@@ -88,6 +88,23 @@ export class Balance {
     this.heldFrames = 0;
   }
 
+  /** Kinozeitlupe: Lage und Schwung klingen aus, niemand kippt mitten in der Szene um. */
+  beruhige(): void {
+    if (!this.kind) return;
+    const m = this.mem[this.kind];
+    m.lean *= 0.94;
+    m.dir *= 0.94;
+  }
+
+  /** Nach einem verrückten Flug: Er kommt frisch auf der Leine an und hat Zeit, sich zu orientieren. */
+  erhole(): void {
+    if (!this.kind) return;
+    const m = this.mem[this.kind];
+    m.time = Math.min(m.time * 0.4, 6);
+    m.lean = m.cheese = 0;
+    m.dir = Math.sign(m.dir || 1) * Math.min(Math.abs(m.dir), 5);
+  }
+
   stop(): void {
     this.kind = null;
   }

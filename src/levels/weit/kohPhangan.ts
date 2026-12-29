@@ -6,7 +6,7 @@
 import { xzy } from '../../core/math';
 import type { Primitive, RailDef } from '../types';
 import { posts, postPrims } from '../posten';
-import { anLeine, dach, leine, leinenGap, rampe, raumGap, seile, sprungGap, stange, type Weit } from './basis';
+import { anLeine, dach, kantenleine, leine, leinenGap, rampe, raumGap, seile, sprungGap, stange, type Weit } from './basis';
 import { LINIEN } from './linien';
 
 /** Mitte und Halbmesser des Mondballons, für die Kulisse. */
@@ -29,9 +29,24 @@ const kran: RailDef = { ...leine('K-HAFENKRAN', 'Hafenkran', [[186, 76, 13.55], 
 /** Um die Südostecke der Ladenhäuser und vom letzten Ladendach zurück an den Pier: So schließt sich die Runde über die Dächer. */
 const eck = leine('K-ECK', 'Eckseil', [[198, 112, 11.05], [198, 136, 11.05], [197, 145, 11.05], [193, 152, 11.05], [188, 154, 11.05], [178, 154, 10.8], [166.8, 154, 10.55]], 21);
 const post = leine('K-POST', 'Postleine', [[128, 154, 10.55], [103, 154, 10.55], [84, 154, 10.55], [61, 147, 11], [43, 132, 11], [30, 117, 5.5], [20, 102.5, 0.7], [18.2, 97.5, 0.55]], 24);
-const lang = [mond, faehrseil, laternen, marktseil, kran, eck, post];
+/** Lücken zwischen den Rampenkanten auf dem Kai und auf den Ladendächern, damit der Grind am ganzen Rand weiterläuft. */
+const rand = [
+  kantenleine('K-RANDO', 'Kaikante', [[160, 24.1, 4.25], [160, 27.5, 4.9], [160, 30.9, 5.5]], 20), kantenleine('K-RANDN', 'Nordkante', [[115.2, -38, 16], [131.8, -38, 16]], 21),
+  kantenleine('K-RANDNO', 'Nordostkante', [[164.2, -38, 16], [170, -38.2, 16.1], [184, -41.6, 16.4], [194, -43.6, 16.5], [201, -43.2, 16.3], [203.8, -40.6, 16.1], [204, -38.2, 16]], 21),
+  kantenleine('K-RAND12', 'Ladenkante Nord', [[204, 34.2, 16], [204, 49.8, 16]], 21), kantenleine('K-RAND23', 'Ladenkante Süd', [[204, 80.2, 16], [204, 90, 14.8], [204, 99.8, 13.5]], 21),
+  kantenleine('K-RANDSO', 'Südostkante', [[204, 164.2, 13.5], [203.9, 167, 13.5], [202, 171.6, 13.6], [197, 174, 13.7], [188, 174, 13.6], [176, 171, 13.2], [168, 170.1, 13], [165.2, 170, 13]], 21), kantenleine('K-RANDS', 'Südkante', [[129.8, 170, 13], [113.2, 170, 13]], 21),
+];
+/** Großer Gong an der Südwand des Lagers. Wer dagegen springt, wird zum Luftballon. */
+export const GONG = { x: 100.6, z: 76.45, y: 2.65, r: 2.4 } as const;
+const reisen: NonNullable<Weit['reisen']> = [
+  { id: 'K-GONG', name: 'Bitte nicht wecken', art: 'gong', start: { wand: 'K-GONGWAND' },
+    weg: [[102.6, 79.6, 3.0, 0.9], [100.8, 82, 4.2, 1.2], [90, 92, 4, 1.8], [75, 80, 8, 2.4], [82, 60, 17, 2.95], [97, 47, 23, 3.4], [84, 34, 15, 3.9], [64, 42, 9, 4.4], [34, 62, 6, 5.1], [2, 72, 16, 5.8], [-32, 66, 38, 6.6], [-78, 52, 46, 7.6], [-122, 60, 48, 8.5], [-147, 32, 45, 9.2], [-128, -6, 47, 9.95], [-114, -22, 42, 10.4]],
+    ziel: { rail: 'K-MONDSEIL', s: 8, dir: 1, tempo: 22, t: 11 }, kamera: [{ von: 0, bis: 1.12, ort: [95.4, 85.2, 3.1], mitte: [100.6, 76.9, 2.9] }] },
+];
+const lang = [mond, faehrseil, laternen, marktseil, kran, eck, post, ...rand];
 
 const primitives: Primitive[] = [
+  dach('K-GONGWAND', GONG.x - GONG.r, GONG.z - 0.3, GONG.x + GONG.r, GONG.z + 0.3, GONG.y + GONG.r, 0, 'boundary', ''),
   ...postPrims(pfosten),
   k1, k2, k3, saeule1, saeule2, deck, salon, bruecke, h1, h2, h3, n1, n2, s1, s2,
   // Landungsbrücke vom Pierkopf auf das Autodeck.
@@ -52,7 +67,15 @@ const rails: RailDef[] = [...LINIEN.kohPhangan,
   stange('K-NORDZUG', 'Nordzug', 104, -26, 118.8, -26, 13.5, 'kehreEnde'), stange('K-LAST', 'Lastschiene', 190, 57, 190, 83.5, 13.5),
 ];
 
+const kante = (rail: string, ende: 'anfang' | 'ende'): { rail: string; ende: 'anfang' | 'ende' } => ({ rail, ende });
 export const KOH_PHANGAN_WEIT: Weit = {
+  reisen,
+  randtore: [
+    { id: 'K-RT1', name: 'Marktportal', a: kante('K-QNORD-C', 'ende'), b: kante('K-QOSTN-C', 'anfang') },
+    { id: 'K-RT2', name: 'Kaiportal', a: kante('K-QOST-C', 'ende'), b: kante('K-QSUED-C', 'ende') },
+    { id: 'K-RT3', name: 'Fährportal', a: kante('K-QSUED-C', 'anfang'), b: kante('K-QNORD-C', 'anfang') },
+    { id: 'K-RT4', name: 'Dachportal', a: kante('K-QS2-C', 'anfang'), b: kante('K-QN2-C', 'anfang') },
+  ],
   welt: { rect: { x0: -230, z0: -100, x1: 260, z1: 230 }, hoehe: 110, boden: -2.8, parkwand: 'nso', parkhoehe: 9 },
   spawn: { pos: xzy(-113, -28, 32), facing: 'south' },
   primitives, rails, posts: pfosten,

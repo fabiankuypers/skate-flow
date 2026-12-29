@@ -18,6 +18,7 @@
  * Rendering classes are banned here; three.js geometry (BufferGeometry) is allowed in BuiltLevel.
  */
 
+import type { RandTorDef, ReiseDef } from './reisen';
 import type { Bruecke } from './lib/bruecken';
 import type { BufferGeometry } from 'three';
 import type { BrandKey } from '../data/brands';
@@ -355,7 +356,8 @@ export const TRANSITION_KINDS: readonly PrimitiveKind[] = ['quarterPipe', 'arcRa
 // ---------------------------------------------------------------------------------------------
 
 /** offen: Die Lücke hinter dem Ende ist ein Sprung, kein Verbindungsrohr (lib/bruecken.ts). kehreAnfang, kehreEnde: Dort führt ein Bogen zurück auf die Schiene. */
-export type RailTag = 'einweg' | 'transfer' | 'offen' | 'kehreAnfang' | 'kehreEnde';
+/** kante: Lücke zwischen zwei Rampenkanten, erreichbar nur von diesen Kanten aus. */
+export type RailTag = 'kante' | 'einweg' | 'transfer' | 'offen' | 'kehreAnfang' | 'kehreEnde';
 
 /** Vertical plane containing a transfer rail's direction (REQ-VRT-08): axis "x" + at 43 = the plane x = 43. */
 export interface TransferPlane {
@@ -570,11 +572,25 @@ export interface TorDef {
   readonly einRaus?: Vec3;
 }
 
+/** Über die Straße aufs Dach: Wer mit einem Boneless aus dieser Rampe nach vorn ausbricht, kommt drüben an. Mit einem Ollie reicht es nicht. */
+export interface HinueberDef { readonly rails: readonly string[]; readonly dach: RectXZ; readonly y: number }
+
 export interface LevelDef {
+  /** Rand-Portale an den Enden der Rampenkanten und Flüge mit Gong, Wal und Krabben (levels/reisen.ts). Nur freie Fahrt. */
+  readonly randtore?: readonly RandTorDef[];
+  readonly reisen?: readonly ReiseDef[];
+  readonly hinueber?: readonly HinueberDef[];
+  /** Flächen, auf denen Verkehr rollt: Wer dort landet, stürzt und fängt am letzten sicheren Platz wieder an. */
+  readonly strassen?: readonly string[];
   readonly inseln?: readonly InselDef[];
   readonly tore?: readonly TorDef[];
   /** Wo ein Fahrweg eine Rail kreuzt (y = Boden): Dort sinkt sie bis auf den Boden ab, man rollt darüber und grindet trotzdem durch. */
   readonly senken?: readonly Vec3[];
+  /**
+   * Räume in Zeitlupe: Wer schnell hindurchfährt, gleitet scheinbar nur mit `tempo` m/s, egal wie schnell er wirklich ist.
+   * Reine Anzeige der Zeit, der Fahrkern rechnet unverändert.
+   */
+  readonly zeitlupen?: readonly { readonly x: readonly [number, number]; readonly y: readonly [number, number]; readonly z: readonly [number, number]; readonly tempo: number }[];
   /** Querprofile einer frei geschwungenen Fahrbahn, in Fahrtrichtung. */
   readonly bahnen?: readonly { id:string; profile: readonly (readonly Vec3[])[] }[];
   readonly id: LevelId;

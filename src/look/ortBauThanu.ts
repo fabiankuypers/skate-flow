@@ -164,7 +164,7 @@ export function gongscheibe(k: Kit, r: number, P: (r: number, a: number, h: numb
 }
 
 /** Großer Gong in einem runden Holzbogen auf Steinfüßen, Klöppel daneben. */
-export function gongtor(k: Kit, f: Frame, r: number): void {
+export function gongtor(k: Kit, f: Frame, r: number, scheibe = true): void {
   const c = r + 0.95, B = r + 0.62, bogen = (q: number, n: number): P3[] => Array.from({ length: n + 1 }, (_, i) => { const a = -0.62 + (Math.PI + 1.24) * (i / n); return f.p(Math.cos(a) * q, c + Math.sin(a) * q, 0); });
   k.tube('teak', bogen(B, 30), 0.17, 10, '#b07a48');
   k.tube('bambooPole', bogen(B + 0.24, 30), 0.06, 7, '#cfae6e');
@@ -173,7 +173,7 @@ export function gongtor(k: Kit, f: Frame, r: number): void {
     k.wire(f.p(e * r * 0.52, c + Math.sqrt(B * B - (r * 0.52) ** 2), 0), f.p(e * r * 0.48, c + r * 0.86, 0), 0, 0.035, '#e6d9bd');
     for (let i = 0; i < 4; i++) ball(k, f.p(e * (B * 0.95 + (i % 2 ? 0.34 : -0.3)), 0.12, i < 2 ? 0.7 : -0.7), 0.3, scale('#d9cdb6', 0.8 + i * 0.08), 'limestone', 9, 0.62, true);
   }
-  gongscheibe(k, r, (q, a, h) => f.p(Math.cos(a) * q, c + Math.sin(a) * q, h + 0.05), f.n);
+  if (scheibe) gongscheibe(k, r, (q, a, h) => f.p(Math.cos(a) * q, c + Math.sin(a) * q, h + 0.05), f.n);
   k.tube('teak', [f.p(B + 0.9, 0.05, 0.6), f.p(B + 0.4, 1.7, 0.2)], 0.045, 7, '#7a5236');
   ball(k, f.p(B + 0.38, 1.8, 0.18), 0.2, '#b0486a', 'cloth', 10);
 }

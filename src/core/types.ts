@@ -244,7 +244,7 @@ export type GrindTypeId =
   | 'noseslide' | 'tailslide' | 'bluntslide' | 'nosebluntslide' | 'darkslide' | 'crail_slide' | 'willy' | 'salad' | 'hurricane'
   | 'gpu_slide' | 'handstand_grind' | 'coffin_grind';
 /** Bewegungen, die selbst als Trick zählen. */
-export type MoveId = 'wallride' | 'wallplant' | 'pivot' | 'boneless' | 'spine_transfer' | 'hip_transfer' | 'acid_drop' | 'ollie' | 'caveman' | 'double_jump' | 'back_tuck' | 'wallflip' | 'boned_ollie' | 'layback_slide' | 'schleuder' | 'ramp_transfer' | SaltoId;
+export type MoveId = 'wallride' | 'wallplant' | 'pivot' | 'boneless' | 'spine_transfer' | 'hip_transfer' | 'acid_drop' | 'ollie' | 'caveman' | 'double_jump' | 'back_tuck' | 'wallflip' | 'boned_ollie' | 'layback_slide' | 'schleuder' | 'randtor' | 'luftballon' | 'walflug' | 'padelball' | 'ramp_transfer' | SaltoId;
 /** post_* stehen auf Hydranten und Pfosten statt auf einer Lippe. */
 export type LipId = 'axle_stall' | 'rock_to_fakie' | 'invert' | 'gymnast_plant' | 'one_foot_invert' | 'varial_invert' | 'andrecht' | 'switcheroo' | 'eggplant'
   | 'bs_boneless' | 'fs_noseblunt' | 'fs_nosepick' | 'blunt_to_fakie' | 'disaster' | 'post_stall' | 'post_spin' | 'post_handstand' | 'post_onefoot' | 'post_lsit';
@@ -555,6 +555,8 @@ export interface CameraHints {
   readonly lookAhead: Vec3;
   /** Unit horizontal direction the camera should sit behind. */
   readonly heading: Vec3;
+  /** Verrückter Flug (levels/reisen.ts): ort = feste Zuschauerkamera, null = hinter ihm her entlang heading. */
+  readonly reise?: { readonly ort: Vec3 | null; readonly mitte?: Vec3; fest?: true };
 }
 
 /**
@@ -616,6 +618,8 @@ export interface SimSnapshot {
   readonly lastLand: LandView | null;
   /** NPC talk trigger the skater is inside, or null. Not the dialog's open state: see NpcTalkView. */
   readonly npc: NpcTalkView | null;
+  /** Zeitlupe eines Raums (LevelDef.zeitlupen), 0..1 weich an den Rändern; fehlt außerhalb. Für Kinobalken und gedämpfte Musik. */
+  readonly kino?: number;
   /** SKATE-Rausch: Restzeit 0..1, fehlt ohne Rausch. */
   readonly rush?: number;
   /** Wahnsinn-Leiste 0..1; rest = Restzeit 0..1 des laufenden Großereignisses nr. */
@@ -632,6 +636,8 @@ export interface SimSnapshot {
   readonly beute?: Float64Array;
   /** Dasselbe für die Wunderkisten. */
   readonly kisten?: Float64Array;
+  /** Verrückter Flug mit Gong, Wal oder Krabben (levels/reisen.ts): Sekunden seit dem Start und bis zur Ankunft. */
+  readonly reise?: { readonly id: string; readonly art: 'gong' | 'wal' | 'padel'; readonly t: number; readonly dauer: number; readonly verdeckt: boolean };
   /** Auf einer Fernleine oder im Schleuderflug: die Kamera geht weiter weg. */
   readonly weit?: boolean;
 }

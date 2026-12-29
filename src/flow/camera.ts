@@ -73,9 +73,14 @@ export function createFlowCamera(raycast: CameraRaycast | null): CameraRig {
   /** Weiter Blick auf Fernleinen und im Schleuderflug, 0..1. */
   let weit = 0;
   let riese = 0;
+  /** Kinoblick in der Zeitlupe eines Raums, 0..1, und seit wann (s): Die Kamera schwenkt einmal quer durchs Zimmer. */
+  let kino = 0, kinoT = 0;
   /** Wallride: Richtung weg von der Wand und wie weit die Kamera schon zur Seite gerückt ist, 0..1. */
   const wandN = new Vector3();
   let wandAb = 0;
+  /** Verrückter Flug (levels/reisen.ts): Kamera steht beim Zuschauer (Ort) oder fliegt weich hinterher. */
+  let zuschauer: string | null = null;
+  const blick = new Vector3();
   const side = new Vector3();
   const probe = new Vector3();
   const ahead = new Vector3();
@@ -104,6 +109,13 @@ export function createFlowCamera(raycast: CameraRaycast | null): CameraRig {
   /** Gewünschte Blickrichtung f und Oben u aus der Bewegung. Lässt beide stehen, wenn nichts Neues da ist. */
   const goal = (s: SimSnapshot): void => {
     const k = s.skater;
+    if (s.camera.reise) {
+      // Überschläge und Schlingern machen nur Figur und Bahn, der Blick bleibt ruhig hinter ihm.
+      const v = k.vel, hv = Math.hypot(v.x, v.z);
+      f.set(s.camera.heading.x, Math.max(-0.45, Math.min(0.25, (hv > 1 ? v.y / hv : 0) * 0.35)), s.camera.heading.z).normalize();
+      u.copy(UP);
+      return;
+    }
     if (k.state === 'Bail' || k.state === 'GetUp') {
       u.copy(UP);
       f.y = 0;
@@ -230,7 +242,7 @@ export function createFlowCamera(raycast: CameraRaycast | null): CameraRig {
       }
       // In langen Kurven schneller folgen, sonst sieht man den Ausgang zu spät.
       const curve = Math.max(0, Math.min(1, (turning - 0.5) / 0.9));
-      const l = s.onFoot ? T.F_WALK_CAM_SLERP : crossHold > 0 ? T.F_CAM_CROSS_SLERP : landed > 0 ? T.F_CAM_SLERP_LANDED : T.F_CAM_SLERP + (T.F_CAM_SLERP_CURVE - T.F_CAM_SLERP) * curve;
+      const l = s.camera.reise ? T.F_REISE_CAM_SLERP : s.onFoot ? T.F_WALK_CAM_SLERP : crossHold > 0 ? T.F_CAM_CROSS_SLERP : landed > 0 ? T.F_CAM_SLERP_LANDED : T.F_CAM_SLERP + (T.F_CAM_SLERP_CURVE - T.F_CAM_SLERP) * curve;
       cross += ((crossHold > 0 ? 1 : 0) - cross) * timeLerp(crossHold > 0 ? 0.12 : 0.06, dt);
       landed = Math.max(0, landed - dt);
       q.slerp(want, timeLerp(l, dt));
@@ -250,14 +262,16 @@ export function createFlowCamera(raycast: CameraRaycast | null): CameraRig {
 
     // Standpunkt: hinter dem nachziehenden Punkt, gezielt auf den echten Fahrer.
     yawQ.copy(q);
-    const turn = orbitYaw + dodge;
+    kino += ((s.kino ?? 0) - kino) * (hard ? 1 : timeLerp(0.05, dt));
+    kinoT = kino < 0.01 ? 0 : kinoT + dt;
+    const turn = orbitYaw + dodge + kino * T.F_KINO_SCHWENK * DEG * Math.cos(Math.PI * Math.min(1, kinoT / T.F_KINO_SCHWENK_S));
     if (turn !== 0) yawQ.multiply(flip.setFromAxisAngle(yAxis.set(0, 1, 0), turn));
     const tilt = vert ? orbitPitch : (T.F_CAM_TILT + airTilt) * (1 - cross) * DEG + orbitPitch;
     // Im Transfer rückt der Fahrer in die Bildmitte und die Zielrampe darunter ins Bild.
     const rise = T.F_CAM_UP + (0.75 - T.F_CAM_UP) * cross + 1.2 * riese;
     weit += ((s.weit ? 1 : 0) - weit) * (hard ? 1 : timeLerp(s.weit ? 0.05 : 0.04, dt));
     riese += ((s.effekt?.id === 'riese' ? 1 : 0) - riese) * (hard ? 1 : timeLerp(0.06, dt));
-    const far = (T.F_CAM_BACK * zoom + (T.F_CAM_CROSS_BACK - T.F_CAM_BACK * zoom) * cross) * (1 + (T.F_CAM_WEIT - 1) * weit) * (1 + 0.75 * riese);
+    const far = (T.F_CAM_BACK * zoom + (T.F_CAM_CROSS_BACK - T.F_CAM_BACK * zoom) * cross) * (1 + (T.F_CAM_WEIT - 1) * weit) * (1 + 0.75 * riese) * (1 - (1 - T.F_KINO_NAH) * kino);
     // An der Wand rückt die Kamera zur offenen Seite. Sonst klebte sie in der Mauer und müsste über sie hinweg schauen.
     if (k.state === 'Wallride') wandN.set(k.up.x, 0, k.up.z).normalize();
     wandAb += ((k.state === 'Wallride' ? 1 : 0) - wandAb) * (hard ? 1 : timeLerp(k.state === 'Wallride' ? T.F_CAM_WAND_AN : T.F_CAM_WAND_AUS, dt));
@@ -368,14 +382,41 @@ export function createFlowCamera(raycast: CameraRaycast | null): CameraRig {
     camera.updateMatrixWorld();
   };
 
+  /** Feste Kamera eines Zuschauers: steht still und schaut dem Fahrer weich nach. */
+  const zusehen = (s: SimSnapshot, dt: number): boolean => {
+    const r = s.camera.reise, ort = r?.ort;
+    if (!r || !ort) return false;
+    const k = s.skater, schluessel = `${ort.x},${ort.y},${ort.z}`, neu = zuschauer !== schluessel;
+    p.set(k.pos.x, k.pos.y + 0.9, k.pos.z);
+    if (r.mitte) p.lerp(probe.set(r.mitte.x, r.mitte.y, r.mitte.z), r.fest ? 1 : 0.5);
+    if (neu) blick.copy(p); else blick.lerp(p, timeLerp(r.fest ? 0.1 : 0.16, dt));
+    zuschauer = schluessel;
+    camera.position.set(ort.x, ort.y, ort.z);
+    camera.up.copy(UP);
+    camera.lookAt(blick);
+    camera.fov = (2 * Math.atan(Math.tan((T.F_CAM_FOV * DEG) / 2) * (3 / 4))) / DEG;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return true;
+  };
+
   const rig: CameraRig = {
     camera,
     update(s, look, dtS) {
       const dt = Math.max(0, Math.min(0.1, dtS));
+      if (zusehen(s, dt)) {
+        vorher.set(s.skater.pos.x, s.skater.pos.y, s.skater.pos.z);
+        return;
+      }
+      if (zuschauer !== null) {
+        // Zurück zum Fahrer mit einem klaren Schnitt.
+        zuschauer = null;
+        rig.snapTo(s);
+      }
       // Neu gesetzter Fahrer (nach einem Sturz ins Leere): mitspringen statt durch den Fels zu gleiten.
-      const q = s.skater.pos;
-      if (!snapped || Math.hypot(q.x - vorher.x, q.y - vorher.y, q.z - vorher.z) > T.F_CAM_SPRUNG_M) rig.snapTo(s);
-      vorher.set(q.x, q.y, q.z);
+      const ort = s.skater.pos;
+      if (!snapped || Math.hypot(ort.x - vorher.x, ort.y - vorher.y, ort.z - vorher.z) > T.F_CAM_SPRUNG_M) rig.snapTo(s);
+      vorher.set(ort.x, ort.y, ort.z);
       // Zu Fuß dreht der Kern selbst seitlich, hier bleibt nur hoch und runter.
       const side = s.onFoot ? 0 : 1;
       const sx = Math.abs(look.stick.x) > 0.15 ? look.stick.x * side : 0;

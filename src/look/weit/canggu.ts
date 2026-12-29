@@ -133,8 +133,9 @@ export function dressCangguWeit(k: Kit, built: BuiltLevel): void {
   for (const [x, z, c] of [[30, 176, '#c9502f'], [64, 182, '#2b2a28'], [120, 178, '#e0b04a'], [168, 184, '#3f8f8a']] as const) surfer(k, x, -1.5, z, x, c);
   for (let i = 0; i < 7; i++) surfboard(k, [-24 + i * 1.1, 0.1, 131], 2.3, C[i]!, [0.08, 0.99, 0.1], [1, -0.08, 0]);
   leinenSchmuck(k, built, 'C-DRACHEN', { farben: ['#d9382e', '#f6f1e6', '#1f1d1a'] }); leinenSchmuck(k, built, 'C-BAMBUSSEIL', { farben: ['#e2b33a', '#c9502f', '#f6f1e6'], laternen: '#ffcf80', alle: 9, ab: 11.8 });
+  for (const r of ['C-RANDVW', 'C-RANDT1', 'C-RANDT2']) leinenSchmuck(k, built, r, { farben: ['#ff5fae', '#ffe066', '#f6f1e6'] });
   leinenSchmuck(k, built, 'C-RUECK', { farben: ['#f6f1e6', '#2f8f94'] }); leinenSchmuck(k, built, 'C-SPULE', { farben: ['#e2b33a', '#f6f1e6'], ab: 7.4 });
-  seilbock(k, 197.4, 26, 27, 3.6, 90); seilbock(k, 141.4, 7.5, 43.2, 3.4, 90);
+  seilbock(k, 197.4, 26, 27, 3.6, 90);
   schleudern(k, built, ['#e2b33a', '#2f8f94']);
   void [NORTH, WEST];
 }

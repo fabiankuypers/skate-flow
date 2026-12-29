@@ -487,8 +487,10 @@ function checkFeeds(def: LevelDef, out: LevelViolation[]): void {
 // ---------------------------------------------------------------------------------------------
 
 /** True when p is inside a closed solid: the first surface straight above faces up (seen from its back). */
-function insideSolid(ray: LevelRaycaster, p: Vec3): boolean {
-  const hit = ray.raycast(p, { x: 0, y: 1, z: 0 }, 60);
+function insideSolid(ray: LevelRaycaster, p: Vec3, def: LevelDef): boolean {
+  let hit = ray.raycast(p, { x: 0, y: 1, z: 0 }, 60);
+  // A one-sided sheet (welt.unsicht, such as a roof you may jump through from below) encloses nothing: look past it.
+  for (let i = 0; i < 4 && hit && !hit.front && def.welt?.unsicht?.some((u) => u.id === hit!.surfaceId); i++) hit = ray.raycast({ x: p.x, y: hit.point.y + 0.01, z: p.z }, { x: 0, y: 1, z: 0 }, 60);
   return !!hit && !hit.front && hit.tag !== 'boundary';
 }
 
@@ -517,7 +519,7 @@ function checkSpawn(built: BuiltLevel, ray: LevelRaycaster, out: LevelViolation[
   }
 }
 
-function checkRailsClear(built: BuiltLevel, ray: LevelRaycaster, out: LevelViolation[]): void {
+function checkRailsClear(def: LevelDef, built: BuiltLevel, ray: LevelRaycaster, out: LevelViolation[]): void {
   const lift = TUNING.LEVELS_BURY_PROBE_M;
   const step = Math.max(0.25, TUNING.LEVELS_AUTO_RAIL_SAMPLE_M);
   const pipeR = TUNING.LEVELS_RAIL_PIPE_R_M;
@@ -532,7 +534,7 @@ function checkRailsClear(built: BuiltLevel, ray: LevelRaycaster, out: LevelViola
       for (const s of samplePolyline([seg.a, seg.b], step)) {
         // Rampenkanten dürfen bündig an Gebäuden enden; der Fahrer kippt dort zurück in die Rampe.
         if (r.kind === 'coping' && !r.closed && Math.min(Math.hypot(s.x - end0.x, s.z - end0.z), Math.hypot(s.x - end1.x, s.z - end1.z)) < 0.05) continue;
-        if (!buried && insideSolid(ray, { x: s.x, y: s.y + lift, z: s.z })) buried = s;
+        if (!buried && insideSolid(ray, { x: s.x, y: s.y + lift, z: s.z }, def)) buried = s;
         if (r.kind === 'rail' && !inCollider) {
           // A ray across the pipe body (just under the line) must hit nothing: pipes are not in the BVH.
           const span = pipeR * 3;
@@ -594,7 +596,7 @@ function checkOutward(def: LevelDef, built: BuiltLevel, ray: LevelRaycaster, out
       const g = ray.raycast({ x, y: top, z }, { x: 0, y: -1, z: 0 }, top + 60);
       if (!g) continue;
       const o = { x, y: g.point.y + 0.6, z };
-      if (insideSolid(ray, o)) continue;
+      if (insideSolid(ray, o, def)) continue;
       for (const d of dirs) {
         const hit = ray.raycast(o, d, 8);
         if (hit && !hit.front) note(hit.surfaceId, hit.point);
@@ -634,7 +636,7 @@ export function validateLevel(def: LevelDef, built: BuiltLevel): readonly LevelV
   checkFeeds(def, out);
   checkBoundary(def, built, ray, out);
   checkSpawn(built, ray, out);
-  checkRailsClear(built, ray, out);
+  checkRailsClear(def, built, ray, out);
   checkWallsAtRailEnds(built, ray, out);
   checkOutward(def, built, ray, out);
   return out;

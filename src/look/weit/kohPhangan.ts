@@ -108,6 +108,7 @@ export function dressKohPhanganWeit(k: Kit, built: BuiltLevel): void {
   for (const e of [-1, 1]) { k.tube('steel', [[m[0], 15, m[2] + e * 3.6], kopf], 0.17, 6, T); for (const q of [0.4, 0.7, 0.97]) k.wire([kopf[0], 32.6, kopf[2] + e * 1.1], [X(q, 0)[0], 12, X(q, 0)[2] + e * 1.1], 0.4, 0.035, '#4a4843'); k.wire(kopf, [184, 13.2, 78 + e * 5], 0.2, 0.035, '#4a4843'); }
   const BUNT = ['#e8502f', '#ffd23f', '#2f8f94', '#e06a8a'];
   leinenSchmuck(k, built, 'K-LATERNEN', { farben: BUNT, laternen: '#ff9a4c', alle: 6, tief: 0.8 }); leinenSchmuck(k, built, 'K-MARKTSEIL', { farben: BUNT, laternen: '#ffcf70', alle: 8, ab: 7.4 });
+  leinenSchmuck(k, built, 'K-RANDSO', { farben: BUNT }); leinenSchmuck(k, built, 'K-RANDNO', { farben: BUNT });
   leinenSchmuck(k, built, 'K-FAEHRSEIL', { farben: BUNT }); leinenSchmuck(k, built, 'K-MONDSEIL', { farben: ['#fff0cc', '#8fc8ff'], laternen: '#fff0cc', alle: 14, tief: 0.7 });
   seilbock(k, -113, 32, 1.4, 3.6, 0); seilbock(k, -15, 22, -26, 3.6, 90);
   leinenSchmuck(k, built, 'K-POST', { farben: BUNT, laternen: '#ff9a4c', alle: 9, ab: 7 });

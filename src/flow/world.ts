@@ -13,6 +13,7 @@
  * Richtungen: fwd = Fahrtrichtung. rev = Brett zeigt mit dem Heck voraus (rückwärts gelandet).
  */
 import { ringAnteil } from '../levels/schleudern';
+import { endeVon, randRinge, reiseBahn, type ReiseBahn, type ReiseDef } from '../levels/reisen';
 import { torRinge } from '../levels/tore';
 import { DEG, RAD, add3, cross3, dot3, len3, norm3, rotate3, scale3, slerpQuat, sub3 } from '../core/math';
 import { createRng } from '../core/rng';
@@ -295,6 +296,13 @@ export function createWorld(config: WorldConfig): SkaterWorld {
   /** Zuletzt aufs Brett gestiegen. */
   /** Flug aus einer Schleuder: eigene Schwerkraft, kein Tempolimit, bis zur nächsten Berührung. */
   let wurf: { id: string; /** Flugringe der Bahn: wann der nächste kommt. */ ringe?: { n: number; nr: number; dauer: number; seit: number }; /** Erst senkrecht nach oben bis über diese Höhe, dann hinüber. */ steil?: { hoehe: number; ziel: Vec3 } } | null = null;
+  /** Unterwegs auf einer festen Bahn: Gong, Wal, Krabben. */
+  let reise: { def: ReiseDef; bahn: ReiseBahn; seit: number } | null = null;
+  /** Der Gong ist getroffen, gleich geht es los. */
+  let gongReise: ReiseDef | null = null;
+  /** Der letzte Absprung war ein Boneless. */
+  let nachReise = -1e9;
+  let boneFlug = false, boneTick = -1e9;
   let mountTick = NEVER;
   /** So viele Ticks lief die Kombo schon zu Fuß weiter. */
   let footUsed = 0;
@@ -433,6 +441,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
     wall = null;
     vert = null;
     flight = null;
+    reise = gongReise = null;
     tricks = [];
     queued = vorgemerkt = null;
     tense = null;
@@ -526,6 +535,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
     vonWand = false;
     launchSpeed = len3(vel);
     wurf = null;
+    reise = gongReise = null;
     launchUpHeld = false;
     canBreak = false;
     aligning = false;
@@ -627,7 +637,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
    * Himmelstore gehen in beide Richtungen und von beiden Seiten, mit und ohne Brett. Hinten kommt man immer aufs Deck heraus, vorn dort,
    * wo man sonst hineinfährt. Ein Ring greift erst wieder, wenn man ihn verlassen hat.
    */
-  const ringe = tore.flatMap(torRinge);
+  const ringe = [...tore.flatMap(torRinge), ...(regel ? [] : (level.def.randtore ?? []).flatMap((t) => randRinge(level.rails, t)))];
   let ringZu: Vec3 | null = null;
   const torDurch = (): boolean => {
     if (ringZu && len3(sub3(pos, ringZu)) > T.F_TOR_R + 0.5) ringZu = null;
@@ -669,6 +679,98 @@ export function createWorld(config: WorldConfig): SkaterWorld {
     return false;
   };
 
+  const amEnde = (e: { rail: string; ende: string }): string => `${e.rail} ${e.ende}`;
+  /** Enden, an denen es weitergeht: durchs Portal auf die andere Kante oder auf eine verrückte Reise. */
+  const randZu = new Map(regel ? [] : (level.def.randtore ?? []).flatMap((t) => {
+    const [r1, r2] = randRinge(level.rails, t), a = endeVon(level.rails, t.a), b = endeVon(level.rails, t.b);
+    return r1 && r2 && a && b ? [[amEnde(t.a), { ziel: b, ring: r1 }] as const, [amEnde(t.b), { ziel: a, ring: r2 }] as const] : [];
+  }));
+  const reisen = regel ? [] : level.def.reisen ?? [];
+  const reiseAb = new Map(reisen.flatMap((d) => ('rail' in d.start ? [[amEnde(d.start), d] as const] : [])));
+  const reiseWand = new Map(reisen.flatMap((d) => ('wand' in d.start ? [[d.start.wand, d] as const] : [])));
+
+  /** Durchs Portal am Ende der Kante: Der Grind läuft auf der anderen Kante weiter. */
+  const randDurch = (r: RailRun): boolean => {
+    const z = randZu.get(`${r.rail.id} ${r.dir === 1 ? 'ende' : 'anfang'}`);
+    if (!z) return false;
+    const { ziel, ring } = z, v = Math.max(T.F_RANDTOR_V, len3(vel)), von = plain(pos);
+    feed({ kind: 'grindEnd', railId: r.rail.id, pos: von, travelledM: r.travelled - (r.davor ?? 0) });
+    rail = { ...r, rail: ziel.rail, s: ziel.s, dir: ziel.dir === 1 ? -1 : 1, davor: r.travelled };
+    ringZu = ring.zu;
+    vis = { x: 0, y: 0, z: 0 };
+    const g = railPointAt(ziel.rail, ziel.s);
+    pos = plain(g.point);
+    vel = scale3(g.tangent, rail.dir * v);
+    feed({ kind: 'grindStart', railId: ziel.rail.id, pos: plain(pos) });
+    railPose();
+    shown = basisQuat(nose, up);
+    // Der Blick springt mit: kurz Zeit, sich zurechtzufinden.
+    bal.erhole();
+    nachReise = tick;
+    addTrick('randtor');
+    emit({ type: 'schleuder', tick, id: ring.tor.id, kind: 'rampe', name: ring.tor.name, pos: plain(pos), flugS: 0.5 });
+    return true;
+  };
+
+  const TRICK_DER_REISE = { gong: 'luftballon', wal: 'walflug', padel: 'padelball' } as const;
+  const reiseAn = (d: ReiseDef): boolean => {
+    const ziel = level.rails.find((r) => r.id === d.ziel.rail);
+    if (!ziel) return false;
+    const z = railPointAt(ziel, d.ziel.s);
+    if (rail) endHolds('railEnd');
+    rail = null;
+    leaveInto(true);
+    lockRail = null;
+    tense = null;
+    ollieReq = null;
+    reise = { def: d, bahn: reiseBahn(d, plain(pos), plain(z.point), scale3(z.tangent, d.ziel.dir * d.ziel.tempo)), seit: tick };
+    addTrick(TRICK_DER_REISE[d.art]);
+    if (d.station) platz.station(d.station, tick, pos);
+    feed({ kind: 'airStart', pos: plain(pos), surfaceId: d.id, tag: 'solid' });
+    return true;
+  };
+
+  /** Ein Schritt auf der Bahn. Nichts hält ihn auf, am Ende steht er auf der Leine. */
+  const reiseStep = (f: InputFrame): void => {
+    if (!reise) return;
+    const { def: d, bahn, seit } = reise, t = (tick - seit + 1) * dt(), p = bahn.ort(t);
+    vel = scale3(sub3(p, pos), 1 / dt());
+    pos = p;
+    airTricks(f);
+    bonedAir(f);
+    if (t >= bahn.dauer) {
+      const ziel = level.rails.find((r) => r.id === d.ziel.rail)!;
+      settleAir();
+      reise = null;
+      rev = false;
+      rail = { rail: ziel, s: d.ziel.s, dir: d.ziel.dir, type: grindTypeFromDir(f.dir, true), travelled: 0, since: tick };
+      vel = scale3(railPointAt(ziel, d.ziel.s).tangent, d.ziel.dir * d.ziel.tempo);
+      railEl = addTrick(rail.type, T.F_HOLD_GRIND, ziel.id);
+      bal.start('grind', 0, ziel.id);
+      bal.erhole();
+      nachReise = tick;
+      grindPress = NEVER;
+      setMode('rail');
+      railPose();
+      emit({ type: 'grindStart', tick, railId: ziel.id, railKind: ziel.kind, grindType: rail.type, pos: plain(pos), speed: len3(vel) });
+      feed({ kind: 'grindStart', railId: ziel.id, pos: plain(pos) });
+      return;
+    }
+    // Haltung: der Luftballon eiert und dreht sich um die Flugrichtung, die anderen überschlagen sich. Kurz vor der Leine steht er gerade.
+    const vor = normOr({ x: vel.x, y: 0, z: vel.z }, fwd), rest = bahn.dauer - t, ruhig = Math.min(1, rest / 0.7), rechts = norm3(cross3(vor, UP));
+    fwd = rotateToward(fwd, vor, 9 * dt());
+    if (d.art === 'gong') {
+      const auf = Math.max(0, Math.min(1, (t - 1.1) / 0.3)) * ruhig, w = (t - 1.1) * 7;
+      nose = normOr(add3(scale3(fwd, 1), add3(scale3(UP, 0.5 * auf * Math.sin(w * 1.7)), scale3(rechts, 0.45 * auf * Math.cos(w * 2.3)))), fwd);
+      up = rotateAbout(normOr(projectOnPlane(UP, nose), UP), nose, auf * (0.9 * Math.sin(w * 0.9) + 0.6 * Math.sin(w * 2.1)));
+    } else {
+      const ab = d.art === 'wal' ? (d.verdeckt?.[1] ?? 0) : 0.35, runden = Math.max(1, Math.round((bahn.dauer - ab) * (d.art === 'wal' ? 0.8 : 1)));
+      const w = -2 * Math.PI * runden * Math.max(0, Math.min(1, (t - ab) / (bahn.dauer - ab - 0.4)));
+      nose = rotateAbout(fwd, rechts, w);
+      up = rotateAbout(UP, rechts, w);
+    }
+  };
+
   /** Verlässt den Boden. An einer steilen Rampe geht es in die Vert-Ebene. */
   const leaveGround = (byJump: boolean, jump: number, vertJump: number): void => {
     const g = ground ?? lastGround;
@@ -679,6 +781,8 @@ export function createWorld(config: WorldConfig): SkaterWorld {
       manual = null;
     }
     graceOpen = false;
+    // Kurz unter der Kante abgesprungen berührt er die steile Rampe noch einmal: Der Boneless gilt weiter.
+    if (!byJump && since(boneTick) > ticks(250)) boneFlug = false;
     const steep = surf.tag === 'transition' && slopeOf(surf.n) >= T.F_VERT_MIN_DEG && (vel.y > 0 || baender.has(surf.id));
     const flat = steep ? normOr({ x: surf.n.x, y: 0, z: surf.n.z }, UP) : UP;
     const at = steep ? nearestLip(lips, pos, flat, 1.6, 1.8, 1.2) : null;
@@ -692,7 +796,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
       const straight = angleDeg(vel, UP);
       if (straight < T.F_AUTOTURN_MIN_DEG) vert.autoturn = false;
       canBreak = true;
-      launchUpHeld = upHeld >= ticks(T.F_BREAK_HOLD_MS);
+      launchUpHeld = upHeld >= (boneFlug && level.def.hinueber?.some((e) => e.rails.includes(at.lip.rail.id)) ? 1 : ticks(T.F_BREAK_HOLD_MS));
       snapTo({ x: at.point.x + h.x * T.F_VERT_PUSH, y: pos.y, z: at.point.z + h.z * T.F_VERT_PUSH });
       if (byJump) vel = { x: vel.x, y: Math.max(0, vel.y) + vertJump, z: vel.z };
       launchSpeed = len3(vel);
@@ -703,12 +807,28 @@ export function createWorld(config: WorldConfig): SkaterWorld {
     feed({ kind: 'airStart', pos: plain(pos), surfaceId: surf.id, tag: surf.tag });
   };
 
+  /** Liegt jenseits der Straße ein Dach vor ihm? Dann trägt der Boneless genau bis dorthin. */
+  const hinueber = (): { hoch: number; v: number } | null => {
+    if (!vert) return null;
+    const h = vert.h;
+    for (const e of level.def.hinueber ?? []) {
+      if (!vert.railId || !e.rails.includes(vert.railId)) continue;
+      const g = T.F_GRAV_AIR, hoch = Math.max(vel.y, Math.sqrt(2 * g * Math.max(0.5, e.y + T.F_HINUEBER_FREI_M - pos.y)));
+      const zeit = (hoch + Math.sqrt(Math.max(0, hoch * hoch - 2 * g * (e.y - pos.y)))) / g;
+      // Bis zur nahen Dachkante und einen Schritt darauf.
+      const weit = 1.6 + (Math.abs(h.x) > Math.abs(h.z) ? (h.x > 0 ? pos.x - e.dach.x1 : e.dach.x0 - pos.x) : h.z > 0 ? pos.z - e.dach.z1 : e.dach.z0 - pos.z), v = Math.max(weit / zeit, 6);
+      const x = pos.x + (vel.x - h.x * v) * zeit, z = pos.z + (vel.z - h.z * v) * zeit;
+      if (weit > 0 && v <= T.F_HINUEBER_VMAX && x > e.dach.x0 && x < e.dach.x1 && z > e.dach.z0 && z < e.dach.z1) return { hoch, v };
+    }
+    return null;
+  };
+
   /** Aus der Vert-Ebene über die Kante hinweg aufs Deck. */
   const breakVert = (k: number): void => {
     if (!vert) return;
-    const s = len3(vel) * T.F_BREAK_SPEED * k;
-    const h = vert.h;
-    vel = { x: vel.x - h.x * s, y: vel.y * T.F_BREAK_UP, z: vel.z - h.z * s };
+    const h = vert.h, dach = boneFlug ? hinueber() : null, s = dach ? dach.v : len3(vel) * T.F_BREAK_SPEED * k;
+    vel = { x: vel.x - h.x * s, y: dach ? dach.hoch : vel.y * T.F_BREAK_UP, z: vel.z - h.z * s };
+    if (dach) overspeed = Math.max(overspeed, Math.min(T.F_OVERSPEED_MAX, len3(vel) / T.F_VMAX_SOFT + 0.6));
     const dir = normOr({ x: vel.x, y: 0, z: vel.z }, scale3(h, -1));
     const sign = rev ? -1 : 1;
     up = norm3({ x: h.x, y: 1, z: h.z });
@@ -745,6 +865,8 @@ export function createWorld(config: WorldConfig): SkaterWorld {
   const jump = (f: InputFrame, charge: number): void => {
     const bone = mode === 'ground' && (boneArmed || isBoneless(f));
     boneArmed = false;
+    boneFlug = bone;
+    if (bone) boneTick = tick;
     const add = glowing ? T.F_SPECIAL_JUMP_ADD : 0;
     const lo = bone ? T.F_BONELESS_MIN : T.F_OLLIE_MIN, hi = bone ? T.F_BONELESS_MAX : T.F_OLLIE_MAX;
     const v = lo + (hi - lo) * charge + add;
@@ -1772,7 +1894,8 @@ export function createWorld(config: WorldConfig): SkaterWorld {
 
   const airStep = (f: InputFrame): void => {
     const D = dt();
-    if (vert && canBreak && !flight && since(airTick) < ticks(T.F_BREAK_WINDOW_MS) && since(airTick) > 0 && f.dir === 'U' && upHeld >= ticks(T.F_BREAK_HOLD_MS) && !f.held.flip && !f.held.grab && !f.held.grind && pos.y > 0) {
+    const boneHoch = boneFlug && vert !== null && (level.def.hinueber ?? []).some((e) => e.rails.includes(vert?.railId ?? ''));
+    if (vert && canBreak && !flight && since(airTick) < ticks(boneHoch ? T.F_HINUEBER_MS : T.F_BREAK_WINDOW_MS) && since(airTick) > 0 && f.dir === 'U' && upHeld >= (boneHoch ? 1 : ticks(T.F_BREAK_HOLD_MS)) && !f.held.flip && !f.held.grab && !f.held.grind && pos.y > 0) {
       breakVert(1);
     }
     tryTransfer(f);
@@ -1992,6 +2115,23 @@ export function createWorld(config: WorldConfig): SkaterWorld {
     if (into <= 0) return false;
     const deg = Math.asin(Math.min(1, into / Math.max(1e-6, s))) * RAD;
     const f = I;
+    const zuGong = reiseWand.get(hit.surfaceId);
+    if (zuGong && !flight && !vert && deg >= T.F_GONG_MIN_DEG && into >= T.F_GONG_MIN_V) {
+      settleAir();
+      plantOut = { x: 0, y: 0, z: 0 };
+      plantTick = tick;
+      snapTo({ x: hit.point.x + n.x * 0.12, y: pos.y, z: hit.point.z + n.z * 0.12 });
+      vel = { x: 0, y: 0, z: 0 };
+      up = n;
+      nose = UP;
+      rev = false;
+      tense = null;
+      olliePress = NEVER;
+      setMode('wallplant');
+      gongReise = zuGong;
+      addTrick('wallplant');
+      return true;
+    }
     const under = col.raycast(add3(pos, { x: 0, y: 0.1, z: 0 }), { x: 0, y: -1, z: 0 }, 60);
     const height = under ? under.distance - 0.1 : 60;
     if (f && !flight && !vert && since(wallTick) > ticks(T.F_WR_RELOCK_MS)) {
@@ -2358,6 +2498,9 @@ export function createWorld(config: WorldConfig): SkaterWorld {
     pos = plain(railPointAt(r.rail, s).point);
     const t2 = scale3((segs[seg] as RailSegment).tangent, r.dir);
     vel = scale3(t2, v);
+    const ab = reiseAb.get(`${r.rail.id} ${r.dir === 1 ? 'ende' : 'anfang'}`);
+    if (ab && 'rail' in ab.start && (r.dir === 1 ? r.rail.length - s : s) <= (ab.start.vor ?? 0) + 0.01 && reiseAn(ab)) return;
+    if (off === 'railEnd' && randDurch(r)) return;
     if ((abzweige.has(r.rail.id) || off) && abzweig(r, s0, s, off !== null)) return;
     railPose();
     feed({ kind: 'grindSample', railId: r.rail.id, pos: plain(pos), travelledM: r.travelled - (r.davor ?? 0) });
@@ -2630,6 +2773,11 @@ export function createWorld(config: WorldConfig): SkaterWorld {
 
   const plantStep = (): void => {
     if (since(modeTick) < ticks(T.F_WP_HOLD_MS)) return;
+    if (gongReise) {
+      up = UP;
+      fwd = nose = normOr({ x: -fwd.x, y: 0, z: -fwd.z }, fwd);
+      if (reiseAn(gongReise)) return;
+    }
     vel = plantOut;
     leaveInto(true);
     popTick = tick;
@@ -2802,6 +2950,9 @@ export function createWorld(config: WorldConfig): SkaterWorld {
 
   // ------------------------------------------------------------------ Sturz
 
+  /** Auf der Straße rollt der Verkehr: Wer dort aufkommt, stürzt. */
+  const strassen = new Set(level.def.strassen ?? []);
+
   const bailStep = (): void => {
     const D = dt();
     if (mode === 'getup') {
@@ -2846,7 +2997,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
     }
     if (since(modeTick) >= ticks(T.F_BAIL_S * 1000) && ground && (len3(vel) < 5 || since(modeTick) > ticks(1600))) {
       vel = { x: 0, y: 0, z: 0 };
-      if (slopeOf(ground.n) > 35) toSafe();
+      if (strassen.has(ground.id)) vonDerStrasse(); else if (slopeOf(ground.n) > 35) vonDerSchraege();
       nose = fwd;
       setMode('getup');
     } else if (since(modeTick) > ticks(3000)) {
@@ -2857,7 +3008,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
 
   /** Genug Boden in Fahrtrichtung, um nach dem Zurücksetzen nicht gleich wieder hinunterzurollen? */
   const vorneBoden = (): boolean => {
-    for (let m = T.F_SICHER_M; m > 0; m -= 2.5) if (!col.raycast(add3(pos, { x: fwd.x * m, y: 1.2, z: fwd.z * m }), { x: 0, y: -1, z: 0 }, 3)) return false;
+    for (let m = T.F_SICHER_M; m > 0; m -= 2.5) { const h = col.raycast(add3(pos, { x: fwd.x * m, y: 1.2, z: fwd.z * m }), { x: 0, y: -1, z: 0 }, 3); if (!h || strassen.has(h.surfaceId)) return false; }
     return true;
   };
 
@@ -2869,7 +3020,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
       let y = pos.y;
       for (let m = 1.5; m < bis; m += 1.5) {
         const h = col.raycast({ x: pos.x + x * m, y: y + 1.2, z: pos.z + z * m }, { x: 0, y: -1, z: 0 }, 4);
-        if (!h || h.point.y < boden) return m;
+        if (!h || h.point.y < boden || strassen.has(h.surfaceId)) return m;
         y = h.point.y;
       }
       return bis;
@@ -2881,6 +3032,32 @@ export function createWorld(config: WorldConfig): SkaterWorld {
       if (best >= T.F_WEG_M) break;
     }
     nose = fwd;
+  };
+
+  /** Aus dem Verkehr zurück in den Park: auf die nächste ebene Stelle hinter der Kante, Blick hinein. Der letzte sichere Ort kann nach einer langen Schiene weit weg sein. */
+  const vonDerStrasse = (): void => {
+    const { x: gx, z: gz } = level.def.size, von = pos;
+    for (let m = 6; m <= 22; m += 2) {
+      const x = Math.max(m, Math.min(gx - m, von.x)), z = Math.max(m, Math.min(gz - m, von.z)), h = col.raycast({ x, y: von.y + 4, z }, { x: 0, y: -1, z: 0 }, 6);
+      if (!h || !skatable(h) || slopeOf(h.normal) > 5 || strassen.has(h.surfaceId) || col.raycast(add3(h.point, { x: 0, y: 0.1, z: 0 }), UP, 2.2)) continue;
+      safe = { pos: plain(h.point), fwd: normOr({ x: x - von.x, y: 0, z: z - von.z }, fwd) };
+      break;
+    }
+    toSafe();
+    wegVomAbgrund();
+  };
+
+  /** Auf einer steilen Rampe liegen geblieben: auf die nächste ebene Stelle. Nach langen Schienen, Portalen und Flügen läge der letzte sichere Ort am anderen Ende der Karte. */
+  const vonDerSchraege = (): void => {
+    const von = pos, a0 = Math.atan2(fwd.z, fwd.x);
+    if (len3(sub3(safe.pos, von)) > T.F_SICHER_NAH_M) for (let m = 1.5; m <= 12; m += 1.5) for (const w of [0, 45, -45, 90, -90, 135, -135, 180]) {
+      const c = Math.cos(a0 + w * DEG), q = Math.sin(a0 + w * DEG), h = col.raycast({ x: von.x + c * m, y: von.y + 3, z: von.z + q * m }, { x: 0, y: -1, z: 0 }, 9);
+      if (!h || !skatable(h) || slopeOf(h.normal) > 5 || h.tag !== 'solid' || strassen.has(h.surfaceId) || col.raycast(add3(h.point, { x: 0, y: 0.1, z: 0 }), UP, 2.2)) continue;
+      safe = { pos: plain(h.point), fwd };
+      toSafe();
+      return wegVomAbgrund();
+    }
+    toSafe();
   };
 
   const toSafe = (): void => {
@@ -2949,6 +3126,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
     if (bal.active === 'manual') p = has(f.dir, 'U') ? -1 : has(f.dir, 'D') ? 1 : 0;
     else p = has(f.dir, 'L') ? -1 : has(f.dir, 'R') ? 1 : 0;
     if (regel?.sicher) return;
+    if (kino().blick > 0.3 || since(nachReise) < ticks(T.F_REISE_RUHE_MS)) return bal.beruhige();
     if (bal.frame(p, rail && (rail.rail.zug ?? rail.rail.strom ?? platz.strom) !== undefined ? T.F_ZUG_BAL : 1)) bail('balance');
   };
 
@@ -3015,7 +3193,8 @@ export function createWorld(config: WorldConfig): SkaterWorld {
       });
     }
     const welt = level.def.welt;
-    const draussen = welt !== undefined && mode !== 'rail' && pos.y < welt.boden && (pos.x < -0.5 || pos.z < -0.5 || pos.x > level.def.size.x + 0.5 || pos.z > level.def.size.z + 0.5);
+    if (ground && strassen.has(ground.id) && (mode === 'ground' || mode === 'walk')) bail('landing');
+    const draussen = welt !== undefined && mode !== 'rail' && !reise && pos.y < welt.boden && (pos.x < -0.5 || pos.z < -0.5 || pos.x > level.def.size.x + 0.5 || pos.z > level.def.size.z + 0.5);
     if (draussen) emit({ type: 'draussen', tick, pos: plain(pos) });
     if (draussen || pos.y < level.bounds.min.y - 4 || !Number.isFinite(pos.x + pos.y + pos.z)) {
       toSafe();
@@ -3070,7 +3249,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
         readInput(f);
         if (f.pressed.includes('walk')) {
           if (onFoot()) mount(f);
-          else if (mode !== 'wallplant' && !flight) dismount();
+          else if (mode !== 'wallplant' && !flight && !reise) dismount();
         } else if (mode === 'walkAir' && (f.pressed.includes('grind') || (f.dir !== 'N' && f.pressed.includes('flip')) || f.pressed.includes('grab'))) {
           // Im Sprung führt jede Tricktaste direkt aufs Brett und in den Trick.
           mount(f);
@@ -3080,7 +3259,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
         balanceStep(f);
         switch (mode as Mode) {
           case 'ground':
-            if (schleudern() || (tore.length > 0 && torDurch())) {
+            if (schleudern() || (ringe.length > 0 && torDurch())) {
               airStep(f);
               break;
             }
@@ -3090,7 +3269,11 @@ export function createWorld(config: WorldConfig): SkaterWorld {
             groundStep(f);
             break;
           case 'air':
-            if (!tore.length || !torDurch()) schleudern();
+            if (reise) {
+              reiseStep(f);
+              break;
+            }
+            if (!ringe.length || !torDurch()) schleudern();
             airStep(f);
             break;
           case 'rail':
@@ -3298,21 +3481,36 @@ export function createWorld(config: WorldConfig): SkaterWorld {
     };
   };
 
+  /** Zeitlupe des Raums, in dem der Fahrer gerade ist: Lauf der Zeit und wie weit der Kinoblick schon da ist. */
+  const kino = (): { zeit: number; blick: number } => {
+    for (const r of level.def.zeitlupen ?? []) {
+      if (pos.y < r.y[0] || pos.y > r.y[1] || pos.z < r.z[0] || pos.z > r.z[1]) continue;
+      const rand = Math.min(pos.x - r.x[0], r.x[1] - pos.x), speed = len3(vel);
+      if (rand <= 0 || speed <= r.tempo) continue;
+      const u = Math.min(1, rand / T.F_KINO_RAND_M), a = u * u * (3 - 2 * u), ziel = Math.max(T.F_KINO_MIN, r.tempo / speed);
+      return { zeit: 1 + (ziel - 1) * a, blick: a * Math.min(1, (1 - ziel) / 0.4) };
+    }
+    return { zeit: 1, blick: 0 };
+  };
+
   const build = (): SimSnapshot => {
+    const lupe = kino();
     const sk = buildSkater();
     const h = Math.hypot(vel.x, vel.z);
-    const heading = onFoot() ? walker.cam : lip?.post ? lip.post.dir : h > 0.3 ? { x: vel.x / h, y: 0, z: vel.z / h } : sk.forward;
+    const rs = reise ? (tick - reise.seit) * dt() : 0, reiseBlick = reise ? sub3(reise.bahn.ort(rs + T.F_REISE_VOR_S), reise.bahn.ort(rs - 0.25)) : null, zuschauer = reise?.def.kamera?.find((e) => rs >= e.von && rs < e.bis);
+    const heading = reiseBlick ? normOr({ x: reiseBlick.x, y: 0, z: reiseBlick.z }, fwd) : onFoot() ? walker.cam : lip?.post ? lip.post.dir : h > 0.3 ? { x: vel.x / h, y: 0, z: vel.z / h } : sk.forward;
     const inVert = (mode === 'lip' && !lip?.post) || (mode === 'air' && vert !== null && since(airTick) >= ticks(T.F_BREAK_WINDOW_MS) * 0.5);
     const crossing = mode === 'air' && !seitFlug && (flight !== null || (vert !== null && transferTick >= airTick));
     const active = tricks.find((t) => t.kind === 'special' && (t.end === null || tick < t.end));
     return {
-      tick, simTime: tick / T.SIM_HZ, timeScale: tick < slowUntil ? T.F_SLOWMO : 1, levelId: level.def.id, skater: sk, combo: score.view(),
+      tick, simTime: tick / T.SIM_HZ, timeScale: tick < slowUntil ? Math.min(T.F_SLOWMO, lupe.zeit) : lupe.zeit, ...(lupe.blick > 0 ? { kino: lupe.blick } : {}), levelId: level.def.id, skater: sk, combo: score.view(),
       special: { meter: meter / T.F_METER_FULL, glowing, activeId: active ? (active.id as SpecialId) : manual?.special ? manual.special : rail && getTrick(rail.type).category === 'special' ? (rail.type as SpecialId) : null, heldS: specialHeld },
       balance: bal.active ? { needle: bal.needle, axis: bal.active === 'manual' ? 'v' : 'h' } : null,
       onFoot: onFoot() ? { combo: score.alive ? Math.max(0, 1 - footUsed / ticks(T.F_WALK_COMBO_S * 1000)) : null } : null,
       run: runView(run),
-      camera: { ...(mode === 'ground' && ground && baender.has(ground.id) ? { bahn: true } : {}), vertAir: inVert && !crossing, transfer: crossing ? { phase: flight ? Math.min(1, (tick - flight.start) / Math.max(1, flight.end - flight.start)) : 1, dir: plain(crossDir) } : null, rampNormal: vert ? plain(vert.h) : lip && !lip.post ? plain(lip.n) : null, lookAhead: plain(add3(pos, scale3(heading, 6))), heading: plain(heading) },
-      lastLand, npc: null, ...(wurf || (mode === 'rail' && rail?.rail.zug !== undefined) ? { weit: true } : {}), ...(tick < rushUntil ? { rush: (rushUntil - tick) / ticks(T.F_RUSH_S * 1000) } : {}),
+      camera: { ...(mode === 'ground' && ground && baender.has(ground.id) ? { bahn: true } : {}), vertAir: inVert && !crossing, transfer: crossing ? { phase: flight ? Math.min(1, (tick - flight.start) / Math.max(1, flight.end - flight.start)) : 1, dir: plain(crossDir) } : null, rampNormal: vert ? plain(vert.h) : lip && !lip.post ? plain(lip.n) : null, lookAhead: plain(add3(pos, scale3(heading, 6))), heading: plain(heading), ...(reise ? { reise: { ort: zuschauer ? { x: zuschauer.ort[0], y: zuschauer.ort[2], z: zuschauer.ort[1] } : null, ...(zuschauer?.mitte ? { mitte: { x: zuschauer.mitte[0], y: zuschauer.mitte[2], z: zuschauer.mitte[1] } } : {}), ...(zuschauer?.fest ? { fest: true as const } : {}) } } : {}) },
+      ...(reise ? { reise: { id: reise.def.id, art: reise.def.art, t: rs, dauer: reise.bahn.dauer, verdeckt: reise.def.verdeckt !== undefined && rs >= reise.def.verdeckt[0] && rs < reise.def.verdeckt[1] } } : {}),
+      lastLand, npc: null, ...(wurf || reise || (mode === 'rail' && rail?.rail.zug !== undefined) ? { weit: true } : {}), ...(tick < rushUntil ? { rush: (rushUntil - tick) / ticks(T.F_RUSH_S * 1000) } : {}),
       ...platz.view(tick, T.SIM_HZ),
     };
   };
@@ -3357,6 +3555,7 @@ export function createWorld(config: WorldConfig): SkaterWorld {
       ringZu = null;
       zwickel = null;
       wurf = null;
+      reise = gongReise = null;
       mountTick = NEVER;
       triggerUsed = true;
       graceOpen = false;

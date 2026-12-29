@@ -70,7 +70,11 @@ export function beutezug(built: BuiltLevel, crazy: boolean | 'leer' = true): Beu
   if (crazy === 'leer') return LEER;
   const m = crazy ? FERTIG.voll : FERTIG.ruhig;
   let b = m.get(built);
-  if (!b) m.set(built, (b = lege(built, crazy)));
+  if (!b) {
+    // Im Kinobild einer Zeitlupe (LevelDef.zeitlupen) liegt nichts vor dem Fahrer.
+    const frei = (e: Beute): boolean => !(built.def.zeitlupen ?? []).some((r) => e.pos.x > r.x[0] && e.pos.x < r.x[1] && e.pos.y > r.y[0] && e.pos.y < r.y[1] && e.pos.z > r.z[0] && e.pos.z < r.z[1]), alle = lege(built, crazy);
+    m.set(built, (b = { ...alle, stuecke: alle.stuecke.filter(frei) }));
+  }
   return b;
 }
 

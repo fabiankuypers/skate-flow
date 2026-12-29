@@ -11,6 +11,7 @@ import {
   aBoard, bale, bambooArch, bankWear, beanbag, bed, berg, bulb, court, waveBand, cableRun, cargo, chair, disc, drift, featherFlag, foodCart, frieze, islandPole, lampion, laundry, leaningBoards, lightChain,
   onQuarter, paintedWall, panel, pennants, pot, rampMural, rampWear, ropeCoil, scooter, shopfront, stains, surfboard, thatchHip, type Quarter,
 } from '../ortBau';
+import { wohnung } from './cangguWohnung';
 import { mural, placeAspect, placeSign } from '../ortKunst';
 import { acUnit, crate, dish, downspout, facade, patch, trashCan, tuft, ventPipe, wallAc, waterTank } from '../parts';
 import { leadTo } from '../rails';
@@ -292,8 +293,7 @@ function villa(k: Kit): void {
     for (const a of [a0 + 0.1, a1 - 0.1]) k.box('teak', f, a - 0.07, a + 0.07, 0, 3.1, 1.0, 1.14, '#8a5f3c', 'u');
     bougainvillea(k, f.p(a0 + 0.3, 3.3, 1.2), f.p(a0 + 2.6, 3.3, 1.2), 1.1, a0 * 7);
   }
-  const top = at(149, Y, 43, 0);
-  roof(k, top, -9, 9, -9, 9, { mat: 'roofTile', y: H + 0.02, rise: 3.0, over: 1.35, ridge: 0.42, tint: '#cbb0a2' });
+  wohnung(k);
   // Vorgarten zur Gasse
   for (const [x, z, y] of [[153.8, 32.9 + 1.2, 1], [142, 33.6, 2]] as const) clump(k, x, Y, z - 0.4, 0.8, y, 'broad');
   for (const x of [140.6, 145, 147.4, 156.6]) {
@@ -410,7 +410,7 @@ function promenade(k: Kit, built: BuiltLevel): void {
   leaningBoards(k, new Frame([135.4, 0, 58], SOUTH), 0, 4, 9);
 
   // Strandseite: Palmen, Fahnen, Surfständer, Kiosk
-  for (const [x, z, h] of [[28.5, 84.4, 11], [41, 84.6, 13], [95, 84.6, 12.5], [109.5, 84.8, 10.5], [124.6, 84.6, 13], [137, 84.8, 11], [156.6, 84.6, 12], [174.6, 84.5, 10], [10.6, 84.6, 12]] as const) coconut(k, x, 0, z, h, x * 3 + 1, 95, 0.2);
+  for (const [x, z, h] of [[28.5, 84.4, 11], [41, 84.6, 13], [95, 84.6, 12.5], [109.5, 84.8, 10.5], [124.6, 84.6, 13], [137, 84.8, 11], [164.4, 84.6, 12], [174.6, 84.5, 10], [10.6, 84.6, 12]] as const) coconut(k, x, 0, z, h, x * 3 + 1, 95, 0.2);
   for (const [x, n] of [[36, 'fahne1'], [104, 'fahne2'], [112.4, 'fahne1'], [119.8, 'fahne2'], [152, 'fahne1'], [169.6, 'fahne2']] as const) featherFlag(k, 'canggu', x, 0, 84.9, 4.6, x < 60 ? 170 : 190, n);
   surfRack(k, at(99.6, 0, 84.9, 180), 6, 3);
   surfRack(k, at(131, 0, 84.9, 180), 7, 8);

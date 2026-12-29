@@ -17,6 +17,7 @@ import { specialDrehung } from './haltung';
 import { klemme, stufe, vektor, type Vektor } from './kanal';
 import { createKontakt } from './kontakt';
 import { createKostueme } from './kostuem';
+import { createReiseKostuem } from './reiseKostuem';
 import { createKrone } from './krone';
 import { createLoeser, type Loeser, type Zusatz } from './loeser';
 import { createModell, ladeFigur } from './modell';
@@ -72,6 +73,7 @@ export function createSkaterView(board: BoardConfig, gold = false, kleid: string
   krone.group.visible = false;
   l.knochen.head.add(krone.group);
   const kostueme = createKostueme(rahmen, brett, l.knochen);
+  const reise = createReiseKostuem(l.knochen);
   const kontakt = createKontakt();
   group.add(kontakt.mesh);
   const beweg = createBewegung();
@@ -212,6 +214,8 @@ export function createSkaterView(board: BoardConfig, gold = false, kleid: string
     else kreisel = Math.abs(kreisel) < 1e-3 ? 0 : (kreisel - Math.round(kreisel / (Math.PI * 2)) * Math.PI * 2) * Math.exp(-dt * 7);
     l.wurzel.rotation.y = kreisel;
     kostueme.update(istSturz ? null : k.poseVariant, s, dt);
+    reise.update(snapshot.reise, dt);
+    rahmen.visible = snapshot.reise?.verdeckt !== true;
     modell.muster(kostueme.stoff);
     modell.hocke(l.hocke[0], l.hocke[1]);
     rahmen.updateMatrixWorld(true);
@@ -263,6 +267,7 @@ export function createSkaterView(board: BoardConfig, gold = false, kleid: string
       kontakt.dispose();
       krone.dispose();
       kostueme.dispose();
+      reise.dispose();
     },
   };
 }

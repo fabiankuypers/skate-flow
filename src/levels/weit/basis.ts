@@ -16,6 +16,10 @@ export interface Weit {
   readonly gaps: readonly GapDef[];
   readonly launchers?: readonly LauncherDef[];
   readonly posts?: readonly PostDef[];
+  readonly randtore?: LevelDef['randtore'];
+  readonly reisen?: LevelDef['reisen'];
+  readonly hinueber?: LevelDef['hinueber'];
+  readonly strassen?: LevelDef['strassen'];
   /** Neuer Startplatz mit Blick auf das Besondere der Karte. */
   readonly spawn?: SpawnDef;
   /** Ziele in der weiten Welt: Satz und die Gaps, die in einer Kombo fallen müssen. Zählen hinter den zehn Zielen des Parks weiter. */
@@ -37,6 +41,7 @@ export function mitWelt(def: LevelDef, w: Weit): LevelDef & { weit: Weit } {
     gaps: [...def.gaps, ...w.gaps],
     launchers: [...(def.launchers ?? []), ...(w.launchers ?? [])],
     posts: [...(def.posts ?? []), ...(w.posts ?? [])],
+    ...(w.randtore ? { randtore: w.randtore } : {}), ...(w.reisen ? { reisen: w.reisen } : {}), ...(w.hinueber ? { hinueber: w.hinueber } : {}), ...(w.strassen ? { strassen: w.strassen } : {}),
     letters: def.letters.map((e) => l.get(e.letter) ?? e),
     goals: [...def.goals, ...(w.ziele ?? []).map(([name, ...gapIds], i): GoalDef => ({ id: `${gapIds[0]!.charAt(0)}-Z${def.goals.length + i + 1}`, levelId: def.id, index: def.goals.length + i + 1, name, condition: { kind: 'gapsInCombo', gapIds } }))],
   };
@@ -95,6 +100,9 @@ export function bogen(p: readonly (readonly [number, number, number])[], schritt
 
 /** Fernleine durch die Stützpunkte [x, z, y]; zieht auf `zug` m/s. */
 export const leine = (id: string, name: string, p: readonly (readonly [number, number, number])[], zug = 27): RailDef => ({ id, kind: 'rail', name, points: bogen(p), zug });
+
+/** Lücke zwischen zwei Rampenkanten: Der Grind läuft von der einen auf die andere. */
+export const kantenleine = (id: string, name: string, p: readonly (readonly [number, number, number])[], zug = 21): RailDef => ({ ...leine(id, name, p, zug), tags: ['kante'] });
 
 /** Name und Punkte für eine lange Fahrt auf einer Leine (Anteil der Länge). */
 export function leinenGap(id: string, r: RailDef, name: string, base: number, anteil = 0.8): GapDef {

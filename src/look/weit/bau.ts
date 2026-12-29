@@ -178,7 +178,7 @@ export function wellenschulter(k: Kit, x: number, richtung: 1 | -1, fuss: number
 export function platzFrei(k: Kit, built: BuiltLevel): void {
   const w = weitOf(built.def);
   if (!w) return;
-  k.sperren = w.primitives.flatMap((p) => (p.kind === 'box' && p.height > 1 ? [{ ...p.rect, y0: p.y0 <= 1 ? -9 : p.y0 - 2 }] : []));
+  k.sperren = w.primitives.flatMap((p) => (p.kind === 'box' && p.height > 1 && !p.id.startsWith('C-WOHN') ? [{ ...p.rect, y0: p.y0 <= 1 ? -9 : p.y0 - 2 }] : []));
   // Arroyo: im Süden stehen jetzt Straße und Studios, wo vorher die alte Ladenzeile war (Bodenplatten bleiben).
   if (built.def.id === 'arroyo') k.sperren = [...k.sperren, { x0: -60, z0: 100.4, x1: 200, z1: 146, y0: 0.2 }];
   // Canggu: die neue Straße im Norden liegt auf den alten Reisfeldern.

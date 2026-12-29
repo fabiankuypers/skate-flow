@@ -87,6 +87,8 @@ export interface Rummel {
   dz: number;
   tempo: number;
   luft: boolean;
+  /** Lauf der Zeit im Fahrkern: 1 = normal, darunter Zeitlupe. */
+  lupe: number;
   /** Großereignis: 0 = aus, blendet in 1,5 s auf 1 ein und am Ende in 2,5 s wieder aus. */
   wahn: number;
   /** Welches der beiden Großereignisse der Karte (bleibt nach dem Ende stehen, bis das nächste beginnt). */
@@ -121,6 +123,8 @@ export interface Rummel {
   eindruck: number;
   /** Generalprobe vor dem Lauf: Jede Sorte zeichnet sich mindestens einmal, damit im Lauf kein Shader mehr übersetzt wird. */
   probe: boolean;
+  /** Verrückter Flug (levels/reisen.ts): Er läuft, solange nicht null. n zählt jeden neuen Flug. */
+  reise: { readonly n: number; readonly id: string; readonly art: 'gong' | 'wal' | 'padel'; readonly t: number; readonly dauer: number; readonly verdeckt: boolean } | null;
   tat: Tat;
   /** Zuletzt eingelöste Kombo: neue Kombo = neue Nummer. Die Regenbogendruckerei druckt daraus das Plakat. */
   abzug: { readonly n: number; readonly punkte: number };
@@ -133,7 +137,7 @@ export interface Rummel {
 }
 
 export const RUMMEL: Rummel = {
-  t: 0, takt: 0, schlag: 0, stufe: 0, wild: 0, x: 0, y: 0, z: 0, dx: 0, dz: -1, tempo: 0, luft: false, wahn: 0, nr: 0, seit: 0, dauer: 26, fortschritt: 0, runden: 0, stationen: 0, ruhig: false, buehne: false, ohneSchwung: false, ohneSchleudern: false, eigenRuhe: false, kroneWeg: false, zimmerDunkel: false, auftrag: false, krone: false, eindruck: 0, probe: false,
+  t: 0, takt: 0, schlag: 0, stufe: 0, wild: 0, x: 0, y: 0, z: 0, dx: 0, dz: -1, tempo: 0, luft: false, lupe: 1, wahn: 0, nr: 0, seit: 0, dauer: 26, fortschritt: 0, runden: 0, stationen: 0, ruhig: false, buehne: false, ohneSchwung: false, ohneSchleudern: false, eigenRuhe: false, kroneWeg: false, zimmerDunkel: false, auftrag: false, krone: false, eindruck: 0, probe: false, reise: null,
   tat: { n: 0, art: 'start', t: -99, x: 0, y: 0, z: 0, kraft: 0 },
   abzug: { n: 0, punkte: 0 },
   rempler: [],

@@ -177,7 +177,7 @@ export function createFxSystem(camera: PerspectiveCamera, seed: number, hooks: F
   const aura = new SpecialAura(AURA);
   const flash = new ScreenFlash();
   const speedLines = new StrengthOverlay('speedLines');
-  const slowMo = new StrengthOverlay('slowMo');
+  const slowMo = new StrengthOverlay('slowMo'), kino = new StrengthOverlay('kino');
   const contactGlow = new Flare('glow', CONTACT, 16, false);
   const grindFlash = new FlareShot(new Flare('glow', GRIND_FLASH, 16, false));
   const rings: FlareShot[] = [];
@@ -190,7 +190,7 @@ export function createFxSystem(camera: PerspectiveCamera, seed: number, hooks: F
   group.add(
     sparks.points, chips.points, dust.points, stickers.points, bursts.points, trail.mesh, trailCore.mesh, ribbon.mesh, aura.group,
     contactGlow.mesh, grindFlash.flare.mesh, ...rings.map((r) => r.flare.mesh),
-    speedLines.mesh, slowMo.mesh, flash.mesh, show.group, ...(rummel ? [rummel.group] : []), ...(runde ? [runde.group] : []), ...(strom ? [strom.group] : []),
+    speedLines.mesh, slowMo.mesh, kino.mesh, flash.mesh, show.group, ...(rummel ? [rummel.group] : []), ...(runde ? [runde.group] : []), ...(strom ? [strom.group] : []),
   );
 
   const cRail = linearRgb(SPARK_RAIL);
@@ -602,6 +602,7 @@ export function createFxSystem(camera: PerspectiveCamera, seed: number, hooks: F
       for (const r of rings) r.update(worldDt, camera.quaternion);
       speedLines.update(dt, TUNING.FX_SPEEDLINE_STRENGTH * kickRamp(k.speedRatio), TUNING.FX_SPEEDLINE_FADE_S, aspect);
       slowMo.update(dt, special === 'inference_900ms' ? TUNING.FX_SLOWMO_STRENGTH : 0, TUNING.FX_SLOWMO_FADE_S, aspect);
+      kino.update(dt, snapshot.kino ?? 0, TUNING.F_KINO_BALKEN_S, aspect);
       flash.update(dt);
     },
     setQuality(q: QualitySettings) {
@@ -620,6 +621,7 @@ export function createFxSystem(camera: PerspectiveCamera, seed: number, hooks: F
       flash.dispose();
       speedLines.dispose();
       slowMo.dispose();
+      kino.dispose();
       contactGlow.dispose();
       grindFlash.flare.dispose();
       for (const r of rings) r.flare.dispose();
