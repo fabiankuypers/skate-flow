@@ -5,7 +5,7 @@
  * Bewegung läuft auf der Grafikkarte: je Bild werden nur wenige Zahlen gesetzt.
  */
 import {
-  BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshStandardMaterial,
+  BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix3, Matrix4, Mesh, MeshStandardMaterial,
   OneFactor, OneMinusSrcAlphaFactor, Points, Quaternion, ShaderMaterial, Vector3, Vector4, type IUniform,
 } from 'three';
 import type { BuiltLevel } from '../../../levels/types';
@@ -116,6 +116,32 @@ export class Netz {
     return this;
   }
 
+  /** Gefaster Kasten um (x, y, z) mit halben Maßen h: 44 Dreiecke. Flächen bleiben eben, nur die Fase rundet (r = Fase je Achse). */
+  kasten(m: readonly [number, number, number], h: readonly [number, number, number], r: readonly [number, number, number], c: Color, a: number, b: number): this {
+    const B = this.pos.length / 3, p = this.p, dreh = this.ort ? new Matrix3().getNormalMatrix(this.ort) : null, V = (e: number, k: number): number => B + e * 3 + k;
+    for (let e = 0; e < 8; e++) for (let k = 0; k < 3; k++) {
+      const s = [e & 1 ? 1 : -1, e & 2 ? 1 : -1, e & 4 ? 1 : -1] as const, q = [0, 1, 2].map((i) => m[i]! + s[i]! * (h[i]! - (i === k ? 0 : r[i]!)));
+      p.set(q[0]!, q[1]!, q[2]!); if (this.ort) p.applyMatrix4(this.ort); this.pos.push(p.x, p.y, p.z);
+      p.set(k === 0 ? s[0] : 0, k === 1 ? s[1] : 0, k === 2 ? s[2] : 0); if (dreh) p.applyMatrix3(dreh).normalize(); this.nrm.push(p.x, p.y, p.z);
+      this.col.push(c.r, c.g, c.b); this.akt.push(a, b, 0, 0);
+    }
+    // Umlaufsinn: Das Dreieck zeigt dorthin, wohin seine Normalen zeigen
+    const dreieck = (i: number, j: number, k: number): void => {
+      const P = this.pos, N = this.nrm, d = (u: number, v: number, o: number): number => P[u * 3 + o]! - P[v * 3 + o]!;
+      const ax = d(j, i, 0), ay = d(j, i, 1), az = d(j, i, 2), bx = d(k, i, 0), by = d(k, i, 1), bz = d(k, i, 2), n = (o: number): number => N[i * 3 + o]! + N[j * 3 + o]! + N[k * 3 + o]!;
+      if ((ay * bz - az * by) * n(0) + (az * bx - ax * bz) * n(1) + (ax * by - ay * bx) * n(2) >= 0) this.idx.push(i, j, k); else this.idx.push(i, k, j);
+    };
+    const viereck = (i: number, j: number, k: number, l: number): void => { dreieck(i, j, k); dreieck(i, k, l); };
+    for (let k = 0; k < 3; k++) {
+      const u = 1 << ((k + 1) % 3), v = 1 << ((k + 2) % 3), w = 1 << k, a1 = (k + 1) % 3, a2 = (k + 2) % 3;
+      for (const s of [0, w]) viereck(V(s, k), V(s | u, k), V(s | u | v, k), V(s | v, k));
+      // Kante entlang der Achse k zwischen den Flächen a1 und a2
+      for (const s of [0, u, v, u | v]) viereck(V(s, a1), V(s | w, a1), V(s | w, a2), V(s, a2));
+    }
+    for (let e = 0; e < 8; e++) dreieck(V(e, 0), V(e, 1), V(e, 2));
+    return this;
+  }
+
   /** Fell: spitze Büschel auf den Ecken ab `von`, deren Wert e > 0 ist (e = Länge). fall = wie stark sie nach unten hängen. */
   fell(von: number, n: number, seed: number, fall = 0.8, breit = 0.3): this {
     const r = rng(seed), E: number[] = [];
@@ -164,6 +190,8 @@ export function kurve(T: readonly (readonly number[])[], x: number, k = 1): numb
 }
 
 export interface HautWerte {
+  /** Metallanteil, 0 = Lack oder Kunststoff. */
+  readonly metall?: number;
   /** Uniforms und Varyings beider Stufen. */
   pars?: string;
   vpars?: string;
@@ -198,10 +226,11 @@ export function haut(b: Buehne, name: string, w: HautWerte): MeshStandardMateria
       .replace('void main() {', `${w.fpars ?? ''}\nvoid main() {`)
       .replace('( vLookP.xz + vLookP.yy ) / 3.1', `( vRuhe.xz + vRuhe.yy ) / ${(w.korn ?? 3).toFixed(2)}`)
       .replace(/lkRough = [\d.]+;/, `lkRough = ${(w.rauh ?? 0.6).toFixed(3)};\n${w.farbe ?? ''}`)
+      .replace('#include <metalnessmap_fragment>', w.metall ? `float metalnessFactor = ${w.metall.toFixed(2)};` : '#include <metalnessmap_fragment>')
       .replace('#include <emissivemap_fragment>', w.leuchten ?? '')
       .replace('1e-3 ) ), lkF );', `1e-3 ) ), lkF * ${(w.dunst ?? 0.45).toFixed(3)} );`);
   };
-  m.customProgramCacheKey = () => `spektakel:${name}`;
+  m.customProgramCacheKey = () => `spektakel:${name}${w.metall ? `:m${w.metall}` : ''}`;
   m.userData.look = true;
   // Umgebungslicht folgt dem Anstrich der Karte
   b.jeBild(() => { if (m.envMap !== grund.envMap) { m.envMap = grund.envMap; m.needsUpdate = true; } m.envMapIntensity = grund.envMapIntensity; });
@@ -279,7 +308,7 @@ export function gischt(b: Buehne, quellen: number, je: number, farbe: string, se
       float k = texture2D( lookNoise, gl_PointCoord * vec2( 1.5, 0.8 ) + vec2( fract( vR * 0.53 ), fract( vR * 0.29 ) ) ).r;
       float a = vA * smoothstep( 0.5, 0.78, r * 0.42 + n * 0.2 + k * 0.52 ) * smoothstep( 0.0, 0.35, r ) * 0.9;
       vec3 v = vP - cameraPosition;
-      float d = length( v ), f = exp( - lookFogDensity * lookFogDensity * d * d );
+      float d = length( v ), f = exp( - ( lookFogDensity * lookFogDensity * d * d + 0.00045 * max( d - 120.0, 0.0 ) ) );
       vec3 c = qFarbe * ( lookSkyMid * 0.3 + lookSkyHorizon * 0.35 + vec3( dot( lookSunGlow, vec3( 0.4 ) ) ) ) * ( 0.72 + 0.4 * n - 0.2 * q.y );
       gl_FragColor = vec4( mix( lookHaze( v / max( d, 1e-3 ) ), c, f ) * a, a );
     }`);
@@ -305,7 +334,7 @@ export function schaum(b: Buehne, innen: number, aussen: number, y: number, in_?
       float ring = 0.5 + 0.5 * sin( vU * 26.0 - zeit * 2.2 + a * 7.0 );
       float s = smoothstep( 0.5, 0.78, a * 0.45 + b * 0.4 + ring * 0.22 + 0.34 * ( 1.0 - vU ) - 0.12 ) * smoothstep( 0.0, 0.08, vU ) * ( 1.0 - smoothstep( 0.35, 1.0, vU ) ) * kraft;
       vec3 v = vP - cameraPosition;
-      float d = length( v ), f = exp( - lookFogDensity * lookFogDensity * d * d );
+      float d = length( v ), f = exp( - ( lookFogDensity * lookFogDensity * d * d + 0.00045 * max( d - 120.0, 0.0 ) ) );
       gl_FragColor = vec4( mix( lookHaze( v / max( d, 1e-3 ) ), lookSkyHorizon * 0.55 + lookSkyMid * 0.35 + lookSunGlow * 0.2, f ) * s, s );
     }`);
   return { mesh: stelle(b, n.geo(new BufferGeometry()), m, in_, 3), kraft, zeit };

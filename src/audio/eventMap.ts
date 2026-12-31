@@ -7,6 +7,8 @@
 
 import type { EventOf, SimEvent, SimEventType } from '../core/events';
 import { maxSpeed, TUNING } from '../core/tuning';
+import { wildesBrett } from '../data/bretter';
+import { getTrick } from '../data/tricks';
 import { clamp01, finite } from './synth';
 import type { VoiceId, VoiceParams } from './voices';
 
@@ -76,8 +78,10 @@ export const EVENT_VOICES: EventVoiceTable = {
   lipEnd: () => NONE,
   manualStart: () => [{ voice: 'manualSqueak' }],
   manualEnd: () => NONE,
-  flatStart: (e) => [{ voice: e.flatId === 'flat_wrap' || e.flatId === 'flat_fingerflip' || e.flatId === 'flat_halfcab' ? 'flick' : 'fang', params: { intensity: 0.8 } }],
+  flatStart: (e) => [{ voice: getTrick(e.flatId).animMs !== undefined ? 'flick' : 'fang', params: { intensity: 0.8 } }],
   flatHop: (e) => [{ voice: e.clown ? 'hupe' : 'pogo', params: { intensity: 0.8 } }],
+  wurf: (e) => (e.teil === 'weg' ? [{ voice: 'brettWeg' }] : [{ voice: 'brettDa', params: { variant: wildesBrett(e.nr)?.klang ?? 'holz' } }]),
+  schlag: (e) => (e.teil === 'schwung' ? [{ voice: 'schwung' }] : e.was === 'wand' ? [{ voice: 'brettSchlag' }] : NONE),
   revert: () => [{ voice: 'revertScuff', params: { intensity: 0.8 } }],
   transfer: () => [{ voice: 'transfer' }],
   specialReady: () => [{ voice: 'specialReady', bus: 'signal' }],

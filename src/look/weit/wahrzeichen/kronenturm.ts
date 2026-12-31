@@ -5,9 +5,9 @@ import { RUMMEL as r } from '../rummel';
 import { TURMKRONE } from '../eigenheit/kronenturm';
 import { flugringe } from './flugringe';
 import { laune, wahrzeichen } from './werkzeug';
-const gold = '#ffaf21',
+const gold = '#d9a95a',
   weiss = '#ffefbc',
-  eis = '#39f8ff';
+  eis = '#1fa9b8';
 export function turm(b: Buehne, built: BuiltLevel) {
   const l = laune(b);
   wahrzeichen(b, (g) => {
@@ -29,7 +29,7 @@ export function turm(b: Buehne, built: BuiltLevel) {
       for (let j = 0; j < 24; j++) {
         const h = j % 2 ? 7 : 19;
         k.tube('steel', [p(j, 4, 23), p(j, h, 27), p(j + 1, j % 2 ? 19 : 7, 27)], 1.2, 9, gold);
-        k.tube('glow', [p(j, h - 0.8, 27), p(j, h + 1.5, 27)], [2.5, 0.6], 8, j % 2 ? weiss : eis);
+        k.tube('dunkelglas', [p(j, h - 1.6, 27), p(j, h - 0.6, 27), p(j, h + 0.6, 27), p(j, h + 1.9, 27)], [0.5, 2.1, 2.1, 0.3], 8, j % 2 ? '#a3172b' : '#1f7f8a');
         k.halo(p(j, h, 28), 5, gold, 0.67);
       }
     }, g);
@@ -50,27 +50,11 @@ export function turm(b: Buehne, built: BuiltLevel) {
             8,
             gold,
           );
-        k.tube(
-          'glow',
-          [
-            [x, 0, z],
-            [x, 5.6, z],
-          ],
-          0.12,
-          8,
-          eis,
-        );
-        for (let i = 1; i < 5; i++)
-          k.tube(
-            'steel',
-            [
-              [(x * i) / 5, 0, (z * i) / 5],
-              [(x * i) / 5, 5.6, (z * i) / 5],
-            ],
-            0.035,
-            5,
-            weiss,
-          );
+        k.tube('steel', [[x, 0, z], [x, 5.6, z]], 0.13, 10, '#2b3038');
+        k.tube('glow', [[x * 0.957, 0.1, z * 0.957], [x * 0.957, 5.5, z * 0.957]], 0.022, 6, eis);
+        // Zwei schlanke Sprossen und eine Griffstange, damit die Ringe dahinter frei stehen
+        for (const i of [1 / 3, 2 / 3]) k.tube('steel', [[x * i, 0, z * i], [x * i, 5.6, z * i]], 0.028, 5, '#8f8a7e');
+        k.tube('steel', [[x * 0.06, 1.15, z * 0.06], [x * 0.94, 1.15, z * 0.94]], 0.04, 8, gold);
       }
     }, g);
     tuer.position.set(84, 0, 280);

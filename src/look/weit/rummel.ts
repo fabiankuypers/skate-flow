@@ -124,10 +124,12 @@ export interface Rummel {
   /** Generalprobe vor dem Lauf: Jede Sorte zeichnet sich mindestens einmal, damit im Lauf kein Shader mehr übersetzt wird. */
   probe: boolean;
   /** Verrückter Flug (levels/reisen.ts): Er läuft, solange nicht null. n zählt jeden neuen Flug. */
-  reise: { readonly n: number; readonly id: string; readonly art: 'gong' | 'wal' | 'padel'; readonly t: number; readonly dauer: number; readonly verdeckt: boolean } | null;
+  reise: { readonly n: number; readonly id: string; readonly art: 'gong' | 'wal' | 'padel' | 'rutsche'; readonly t: number; readonly dauer: number; readonly verdeckt: boolean } | null;
   tat: Tat;
   /** Zuletzt eingelöste Kombo: neue Kombo = neue Nummer. Die Regenbogendruckerei druckt daraus das Plakat. */
   abzug: { readonly n: number; readonly punkte: number };
+  /** Letzter Schlag mit dem Brett: neuer Schlag = neue Nummer. (dx, dz) = Richtung, Länge 1. Wer davor steht, fliegt aus dem Weg (mengeSchubs.ts). */
+  hieb: { readonly n: number; readonly x: number; readonly y: number; readonly z: number; readonly dx: number; readonly dz: number };
   readonly rempler: Rempler[];
   readonly fahrt: Fahrt;
   flug: Landung;
@@ -140,6 +142,7 @@ export const RUMMEL: Rummel = {
   t: 0, takt: 0, schlag: 0, stufe: 0, wild: 0, x: 0, y: 0, z: 0, dx: 0, dz: -1, tempo: 0, luft: false, lupe: 1, wahn: 0, nr: 0, seit: 0, dauer: 26, fortschritt: 0, runden: 0, stationen: 0, ruhig: false, buehne: false, ohneSchwung: false, ohneSchleudern: false, eigenRuhe: false, kroneWeg: false, zimmerDunkel: false, auftrag: false, krone: false, eindruck: 0, probe: false, reise: null,
   tat: { n: 0, art: 'start', t: -99, x: 0, y: 0, z: 0, kraft: 0 },
   abzug: { n: 0, punkte: 0 },
+  hieb: { n: 0, x: 0, y: 0, z: 0, dx: 0, dz: -1 },
   rempler: [],
   fahrt: { zustand: 'Grounded', schiene: null, schieneM: 0, manualS: 0, nadel: 0, trick: null, grab: false, rueck: false, teile: 0, faktor: 0, hoch: 0 },
   flug: { n: 0, x: 0, y: 0, z: 0, fall: 0, luftS: 0, grab: false, rueck: false, tricks: [] },
@@ -178,6 +181,7 @@ export const EREIGNIS_TIPP: Readonly<Record<string, readonly [string, string]>> 
   arroyo: ['Zeig der Echse Kombos für {n} Punkte!', 'Spring vor den Aliens über {n} Gaps!'],
   kohPhangan: ['Grinde {n} Meter, bevor der Krake wieder abtaucht!', 'Sammle {n} Meter Flughöhe, bevor der Mond verschwindet!'],
   sriThanu: ['Jede Schiene macht dich schneller. Grinde {n} Meter!', 'Jede Schiene macht dich schneller. Grinde {n} Meter!'],
+  laternenbucht: ['Grinde {n} Meter, solange der Drache fliegt!', 'Grinde {n} Meter, solange der Drache fliegt!'],
   canggu: ['Grinde {n} Meter, bevor der Drache wegfliegt!', 'Zeig der Ente Kombos für {n} Punkte!'],
   ubud: ['Zeig ihm Tricks, bis er dir seine Krone gibt!', 'Spring im Dschungel über {n} Gaps!'],
   uluwatu: ['Sammle {n} Meter Flughöhe unter den Walen!', 'Grinde {n} Meter, bevor die Insel weg ist!'],
@@ -195,6 +199,7 @@ export const GROSSEREIGNISSE: Readonly<Record<string, readonly [string, string]>
   arroyo: ['Die Riesenechse ist los', 'Sie sind gelandet'],
   kohPhangan: ['Der Krake erwacht', 'Der Mond legt auf'],
   canggu: ['Der Drache lebt', 'Die große Ente'],
+  laternenbucht: ['Das große Lichterfest', 'Das große Lichterfest'],
   sriThanu: ['Alles steht unter Strom', 'Alles steht unter Strom'],
   ubud: ['König der Affen', 'Der Dschungel platzt'],
   uluwatu: ['Der Himmel ist ein Meer', 'Die Insel schwimmt weg'],

@@ -1,5 +1,6 @@
 /** Die drei Ebenen der Gießhalle. Maßangaben in der Draufsicht in x,z, dann Höhe. */
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { SCHLEUDERN } from './schleudern';
 import { STAHLWERK_HIMMEL } from './himmelOrte';
 import { xzy } from '../core/math';
@@ -256,7 +257,7 @@ for (const [i, name] of [
   'Grinde zwölf Meter auf der ersten Rückschiene.',
 ].entries())
   goal(name, { kind: 'gapsInCombo', gapIds: [gaps[i]!.id] });
-export const STAHLWERK: LevelDef = mitAnschluss({
+export const STAHLWERK: LevelDef = mitParkinseln(mitAnschluss({
   id: 'stahlwerk',
   name: 'Stahlwerk',
   size: { x: 152, z: 120 },
@@ -284,4 +285,4 @@ export const STAHLWERK: LevelDef = mitAnschluss({
   goals,
   decals: [],
   feeds: [],
-});
+}));

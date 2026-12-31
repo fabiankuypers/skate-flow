@@ -2,7 +2,7 @@
  * src/story/wegpfeil.ts: der große Pfeil am Boden vor dem Fahrer. Er zeigt die ganze Mission über zum nächsten Ziel, auch wenn man schon
  * genau darauf zufährt. Er wird nach der Welt und vor der Figur gezeichnet: Keine Rampe verdeckt ihn, und er verdeckt nie den Fahrer.
  */
-import { DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, Shape, Vector3 } from 'three';
+import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Shape, Vector3 } from 'three';
 import type { Vec3 } from '../core/types';
 import { TUNING } from '../core/tuning';
 
@@ -19,20 +19,41 @@ const pfeil = (rand: number): Shape => {
   return s;
 };
 
+/**
+ * Pfeil als kleiner Körper: Flanken dunkel, oben ein Verlauf vom Schaft zur hellen Spitze. Ohne Tiefentest gewinnt, was zuletzt
+ * gezeichnet wird, darum kommen erst die Flanken und dann die Oberseite.
+ */
+function koerper(rand: number, dicke: number, hinten: string, vorn: string, flanke: string): BufferGeometry {
+  const e = new ExtrudeGeometry(pfeil(rand), { depth: dicke, bevelEnabled: false }).rotateX(-Math.PI / 2), roh = e.index ? e.toNonIndexed() : e;
+  const p = roh.getAttribute('position'), n = roh.getAttribute('normal'), a = new Color(hinten), b = new Color(vorn), f = new Color(flanke), c = new Color(), seiten: number[] = [], oben: number[] = [];
+  for (let i = 0; i < p.count; i++) (n.getY(i) > 0.5 ? oben : n.getY(i) > -0.5 ? seiten : []).push(i);
+  const ort: number[] = [], farbe: number[] = [];
+  for (const i of [...seiten, ...oben]) {
+    ort.push(p.getX(i), p.getY(i), p.getZ(i));
+    if (n.getY(i) > 0.5) c.copy(a).lerp(b, Math.min(1, Math.max(0, (p.getX(i) + 1.15) / 2.2))); else c.copy(f).multiplyScalar(0.8 + 0.35 * n.getX(i));
+    farbe.push(c.r, c.g, c.b);
+  }
+  e.dispose();
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(ort, 3));
+  g.setAttribute('color', new Float32BufferAttribute(farbe, 3));
+  return g;
+}
+
 export class Wegpfeil {
   readonly group = new Group();
   private readonly dreh = new Vector3();
   private readonly soll = new Vector3();
-  private readonly teile: Mesh<ExtrudeGeometry, MeshBasicMaterial>[];
+  private readonly teile: Mesh<BufferGeometry, MeshBasicMaterial>[];
   private t = 0;
   private neu = true;
 
   constructor() {
     this.group.name = 'wegpfeil';
     this.group.visible = false;
-    this.teile = ([[0.13, '#14121c', 0.05], [0, '#ffe23c', 0.09]] as const).map(([rand, color, depth], i) => {
-      const m = new Mesh(new ExtrudeGeometry(pfeil(rand), { depth, bevelEnabled: false }).rotateX(-Math.PI / 2),
-        new MeshBasicMaterial({ color, toneMapped: false, depthTest: false, depthWrite: false, side: DoubleSide, fog: false }));
+    this.teile = ([[0.07, 0.1, '#241a10', '#241a10', '#14100c'], [0, 0.17, '#ff9d1c', '#ffe04a', '#a85a0a']] as const).map(([rand, dicke, hinten, vorn, flanke], i) => {
+      const m = new Mesh(koerper(rand, dicke, hinten, vorn, flanke),
+        new MeshBasicMaterial({ vertexColors: true, toneMapped: false, depthTest: false, depthWrite: false, side: DoubleSide, fog: false }));
       // Zwischen Welt (0) und Figur (2), siehe render/skater/durchblick.ts.
       m.renderOrder = 1 + i * 0.1;
       m.frustumCulled = false;

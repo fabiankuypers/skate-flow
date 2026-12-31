@@ -18,6 +18,7 @@ export const MAPS: readonly MapInfo[] = [
   { id: 'canggu', name: 'Canggu', place: 'Bali', text: 'Bambustürme, Villendächer und ein Riesendrachen, und die Brandung kannst du grinden.', ready: true },
   { id: 'uluwatu', name: 'Uluwatu', place: 'Bali', text: 'Von der Klippe am Seil durchs Felsentor, unter dir das Meer und die größte Welle Balis.', ready: true },
   { id: 'regenbogen', name: 'Regenbogen', place: 'Über den Wolken', text: 'Nachts wird hier der Regenbogen gedruckt, mitten in einem Lichterfest. Skate durch Papier-Halfpipes und flieg durch das Riesenplakat!', ready: true },
+  { id: 'laternenbucht', name: 'Laternenbucht', place: 'Vietnam', text: 'Ein Drache trägt dich vom Tempelhügel über tausend Laternen bis ans Meer, und eine Riesenlaterne hebt dich wieder hinauf.', ready: true },
   { id: 'northside', name: 'Northside Pool', place: 'Los Angeles', text: 'Das leere Freibad bei Nacht: tiefes Becken, Zehnmeterturm und schwebende Sprunginseln über dem Wasser.', ready: true },
   { id: 'galleria', name: 'Galleria', place: 'Los Angeles', text: 'Achterbahn unter der Glaskuppel: flieg durch Portale und grinde mitten durch den Riesendonut.', ready: true },
   { id: 'stahlwerk', name: 'Stahlwerk', place: 'Los Angeles', text: 'Glühende Hochöfen und Hochspannung: reite die elektrischen Kranbahnen unter dem Hallendach.', ready: true },

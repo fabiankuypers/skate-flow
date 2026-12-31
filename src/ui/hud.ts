@@ -12,6 +12,7 @@ import { lieferung } from './lieferung';
 import { TUNING } from '../core/tuning';
 import { UHR_ENG_S, uhrSchlag } from '../core/uhr';
 import { EFFEKT_NAMEN, type AufgabenArt, LETTERS, type Button, type Dir8, type GlyphSet, type LetterId, type SimSnapshot, type Vec3 } from '../core/types';
+import { wildesBrett } from '../data/bretter';
 import type { GoalDef } from '../data/goals';
 import { SPECIALS, trickName, type Trick } from '../data/tricks';
 import { el, setClass, setStyle, setText, svgIcon } from './dom';
@@ -76,7 +77,7 @@ const RUFE = ['', 'Läuft!', 'Heiß!', 'Brennt!', 'Unaufhaltsam!'] as const;
 const PFEIL: Readonly<Partial<Record<Dir8, string>>> = { U: '↑', D: '↓', L: '←', R: '→' };
 /** Eine Zeile Name und Tastenfolge, auch für Pause und Hilfe. */
 export function specialRow(trick: Trick, set: GlyphSet): HTMLElement {
-  return el('div', 'folge', el('span', 'folge__name', t(trick.name)),
+  return el('div', 'folge', el('span', 'folge__name', t(trick.name), el('span', 'folge__punkte', formatScore(trick.base))),
     el('span', 'folge__tasten', el('span', 'folge__pfeile', (trick.input.seq ?? []).map((d) => PFEIL[d] ?? '').join(' ')), trick.input.button !== 'none' ? glyphBadge(set, trick.input.button as Button) : null));
 }
 
@@ -165,6 +166,8 @@ export function createHud(container: HTMLElement): HudExt {
   let glyphs: GlyphSet = 'keyboard';
   let listed = '';
   let splashLeft = 0;
+  /** Punkte des Tricks, der gerade dazukam. */
+  let neuWert = 0;
   let landLeft = 0;
   let gapLeft = 0;
   let comboLeft = 0;
@@ -494,12 +497,14 @@ export function createHud(container: HTMLElement): HudExt {
       } else if (e.type === 'elementAdded') {
         retrigger(comboMult, 'is-pop');
         setText(neu, t(e.element.name));
+        neuWert = e.element.value;
         retrigger(neu, 'is-pop');
       }
       else if (e.type === 'goalCompleted') toast(t('Geschafft: {name}', { name: t(e.name) }), 4);
+      else if (e.type === 'wurf') { if (e.teil === 'fang') toast(t('Neues Brett: {name}', { name: t(wildesBrett(e.nr)?.name ?? '') }), 1.8); }
       else if (e.type === 'specialReady') retrigger(special, 'is-pop');
       else if (e.type === 'specialUsed') {
-        setText(splash, t(trickName(e.specialId)));
+        splash.replaceChildren(t(trickName(e.specialId)), ...(neuWert > 0 ? [el('span', 'spezial__punkte', `+${formatScore(neuWert)}`)] : []));
         splashLeft = 1.6;
         retrigger(splash, 'is-pop');
       }

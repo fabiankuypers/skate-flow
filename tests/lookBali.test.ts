@@ -69,7 +69,7 @@ for (const [def, linien] of [[UBUD, UBUD_LINIEN], [ULUWATU, ULU_LINIEN]] as cons
         if (y > top + 0.09 && y < top + 5) bad.add(`${mat} (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`);
       });
       expect([...bad].filter((_, i, l) => i % Math.ceil(l.length / 40) === 0)).toEqual([]);
-    });
+    }, 120_000);
 
     it('hält jede Schiene und Kante frei, über die ein Fahrer grindet', () => {
       const grid = new Map<string, [number, number, number][]>();

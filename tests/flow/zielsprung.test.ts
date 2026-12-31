@@ -6,7 +6,7 @@ import { buildLevel } from '../../src/levels/builder';
 import { railPointAt } from '../../src/sim/rails';
 import { Rider } from './harness';
 
-const KARTEN: LevelId[] = ['northside', 'galleria', 'westside', 'stahlwerk', 'oper', 'arroyo', 'kohPhangan', 'sriThanu', 'canggu', 'ubud', 'uluwatu', 'regenbogen'];
+const KARTEN: LevelId[] = ['northside', 'galleria', 'westside', 'stahlwerk', 'oper', 'arroyo', 'kohPhangan', 'sriThanu', 'laternenbucht', 'canggu', 'ubud', 'uluwatu', 'regenbogen'];
 
 describe.each(KARTEN)('Zielsprung %s', (karte) => {
   it('trägt zuverlässig auf die nächste Schiene und nie in einen Sturz', async () => {

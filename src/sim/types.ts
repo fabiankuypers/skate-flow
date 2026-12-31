@@ -60,6 +60,8 @@ export interface WeltRegel {
   /** Die Balance ruht: nach geschaffter Übung und in der ersten Manual-Übung. */
   readonly sicher?:boolean;
   readonly werk?: import('../flow/werk').WerkPlan;
+  /** Himmelstore, Inseln und Reisen der Karte bleiben offen (zu zweit). */
+  readonly offen?:boolean;
   /** Zählt ein Trick an dieser Stelle? */
   zaehlt(tick: number, pos: Vec3): boolean;
   /** Punkte mal beim Einlösen. */

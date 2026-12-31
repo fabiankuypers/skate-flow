@@ -1,4 +1,5 @@
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { SCHLEUDERN } from './schleudern';
 import { OPER_HIMMEL } from './himmelOrte';
 import { baenke, moebel, SAMT_Z, samtOben } from './opernmoebel';
@@ -218,7 +219,7 @@ ziel('Hol 150.000 Punkte in einem Lauf.', { kind: 'runScore', points: 150000 });
 ziel('Lande zwölf verschiedene Gaps in einem Lauf.', { kind: 'differentGaps', count: 12 });
 for (const gap of gaps.slice(0, 10))
   ziel('Grinde vierzehn Meter auf der Strecke ' + gap.name + '.', { kind: 'gapsInCombo', gapIds: [gap.id] });
-export const OPER: LevelDef = mitAnschluss({
+export const OPER: LevelDef = mitParkinseln(mitAnschluss({
   kameraWaende: [-1, 1].flatMap((v) => SAMT_Z.map((z) => ({ x: 112 + v * 84.6, z0: z - 4.4, z1: z + 4.4, oben: samtOben(v, z + 4.4) }))),
   id: 'oper',
   environment: 'oper',
@@ -256,4 +257,4 @@ export const OPER: LevelDef = mitAnschluss({
   npcs: [],
   decals: [],
   feeds: [],
-});
+}));

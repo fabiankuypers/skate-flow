@@ -48,6 +48,8 @@ export function lerpSnapshot(prev: SimSnapshot | null, curr: SimSnapshot, alpha:
     crouchCharge: lerp(p.crouchCharge, c.crouchCharge, a),
     posePhase: samePose ? phaseLerp(p.posePhase, c.posePhase, a) : c.posePhase,
     ...(c.griffPhase === undefined ? {} : { griffPhase: samePose && p.griffPhase !== undefined && c.griffPhase >= p.griffPhase ? lerp(p.griffPhase, c.griffPhase, a) : c.griffPhase }),
+    ...(c.schlag === undefined ? {} : { schlag: p.schlag !== undefined && c.schlag >= p.schlag ? lerp(p.schlag, c.schlag, a) : c.schlag }),
+    ...(c.wurf === undefined ? {} : { wurf: p.wurf !== undefined && c.wurf >= p.wurf ? lerp(p.wurf, c.wurf, a) : c.wurf }),
     ...(c.salto ? { salto: { ...c.salto, phase: p.salto && p.salto.id === c.salto.id && c.salto.phase >= p.salto.phase ? lerp(p.salto.phase, c.salto.phase, a) : c.salto.phase } } : {}),
     flipPhase: sameFlip ? lerp(p.flipPhase, c.flipPhase, a) : c.flipPhase,
     grind: sameRail && p.grind && c.grind ? { ...c.grind, contact: lerp3(p.grind.contact, c.grind.contact, a) } : c.grind,

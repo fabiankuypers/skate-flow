@@ -5,6 +5,7 @@
  * Unterschied zum vorigen Wert (das packt gzip auf ein Zehntel).
  */
 import type { SkaterSnapshot } from '../core/types';
+import { holePuffer } from '../render/holen';
 
 /** Bilder je Sekunde der Aufnahme. */
 export const LINIEN_HZ = 30;
@@ -81,11 +82,8 @@ const geladen = new Map<string, Promise<Linien>>();
 export function ladeLinien(karte: string): Promise<Linien> {
   let p = geladen.get(karte);
   if (!p) {
-    p = (async () => {
-      const r = await fetch(`${import.meta.env.BASE_URL}turnier/linien/${karte}.bin?v=1`);
-      if (!r.ok || !r.body) throw new Error(`Linien ${karte}: ${r.status}`);
-      return entpacken(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
-    })();
+    // holePuffer packt die gzip-Datei schon aus
+    p = holePuffer(`${import.meta.env.BASE_URL}turnier/linien/${karte}.bin`).then((b) => entpacken(new Uint8Array(b)));
     p.catch(() => geladen.delete(karte));
     geladen.set(karte, p);
   }

@@ -30,19 +30,6 @@ export function ring() {
     );
   return f.bau();
 }
-export function fontaene() {
-  const f = new Form();
-  for (let i = 0; i < 16; i++) {
-    const a = (i * Math.PI) / 8,
-      x = Math.cos(a),
-      z = Math.sin(a);
-    for (let j = 0; j < 5; j++) {
-      const h = j * 0.55;
-      f.kugel(j === 4 ? weiss : cyan, x * (0.5 + h * 0.48), h, z * (0.5 + h * 0.48), 0.09, 0.5 - j * 0.06, 0.09, true);
-    }
-  }
-  return f.bau();
-}
 export function insel(i: number) {
   const f = new Form(),
     c = [rosa, mint, gelb, cyan][i % 4];

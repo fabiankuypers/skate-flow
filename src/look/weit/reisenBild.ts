@@ -4,8 +4,8 @@
  * Luftballon mit Loch. Wal: liegt mit offenem Maul am Wellenende, schluckt den Fahrer, mag keine Sonnencreme und spuckt ihn aus dem
  * Blasloch. Krabben: spielen Padel, und am Wellenende ist der Fahrer der Ball. Nur Bild und Ton, keine Kollision. Kein Blitzen.
  */
-import { CanvasTexture, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Sprite, SpriteMaterial, SRGBColorSpace, Vector3 } from 'three';
-import { onSprache, t as text } from '../../core/sprache';
+import { Group, Quaternion, Vector3 } from 'three';
+import { t as text } from '../../core/sprache';
 import { TUNING as T } from '../../core/tuning';
 import { randRinge } from '../../levels/reisen';
 import type { TorRing } from '../../levels/tore';
@@ -17,55 +17,16 @@ import { Frame, type P3, type Tint } from '../kit';
 import { gongscheibe, gongtor } from '../ortBauThanu';
 import { eigenheit, klang, Vielfach, wuerfel, type Werkbank } from './eigenheit/basis';
 import type { Buehne } from './leben';
+import { entenrutsche } from './entenrutsche';
+import { flaeche, gemalt, klemm, Luft, wortblase, wortfrei } from './reisenTeile';
 import { RUMMEL as R } from './rummel';
 import { glied, riesenhaut, TAU, weich, type Riesenhaut } from './wahrzeichen/werkzeug';
 
-const klemm = (x: number): number => Math.max(0, Math.min(1, x));
 const Z = new Vector3(0, 0, 1);
-
-// ------------------------------------------------------------------ Schrift
-
-/** Tafel oder Sprechblase, die sich mit der Sprache neu malt. */
-function gemalt(b: Buehne, w: number, h: number, mal: (g: CanvasRenderingContext2D) => void): CanvasTexture {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), tx = new CanvasTexture(c);
-  c.width = w; c.height = h;
-  tx.colorSpace = SRGBColorSpace; tx.anisotropy = 4;
-  const neu = (): void => { if (!g) return; g.clearRect(0, 0, w, h); g.save(); mal(g); g.restore(); tx.needsUpdate = true; };
-  neu();
-  const ab = onSprache(neu), weg = tx.dispose.bind(tx);
-  tx.dispose = () => { ab(); weg(); };
-  (b as unknown as { own: { geometries: { dispose(): void }[] } }).own.geometries.push(tx);
-  return tx;
-}
-
-interface Blase { zeig(x: number, y: number, z: number, alter: number, dauer: number, gross?: number): void }
-/** Große Comic-Blase mit einem Wort. */
-function wortblase(b: Buehne, in_: Group, wort: string, farbe: string): Blase {
-  const tx = gemalt(b, 512, 320, (g) => {
-    g.lineJoin = 'round';
-    g.beginPath(); g.ellipse(256, 138, 238, 118, 0, Math.PI * 0.6, Math.PI * 2.45); g.lineTo(230, 306); g.closePath();
-    g.fillStyle = '#fffdf4'; g.fill(); g.lineWidth = 15; g.strokeStyle = farbe; g.stroke();
-    const teile = text(wort).split('\n');
-    g.fillStyle = farbe; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${teile.length > 1 ? 74 : 104}px "Arial Black", "Arial Rounded MT Bold", sans-serif`;
-    teile.forEach((z, i) => g.fillText(z, 256, 144 + (i - (teile.length - 1) / 2) * 78, 372));
-  });
-  const m = new SpriteMaterial({ map: tx, transparent: true, depthWrite: false, fog: false }), s = new Sprite(m);
-  s.name = 'spektakel:wortblase'; s.visible = false; s.renderOrder = 6; s.center.set(0.45, 0);
-  tx.addEventListener('dispose', () => m.dispose());
-  in_.add(s);
-  return {
-    zeig(x, y, z, a, dauer, gross = 3) {
-      s.visible = a > 0 && a < dauer;
-      if (!s.visible) return;
-      const q = gross * (1 - Math.exp(-a * 11) * Math.cos(a * 16)) * klemm((dauer - a) / 0.2);
-      s.position.set(x, y, z); s.scale.set(q * 1.6, q, 1);
-    },
-  };
-}
 
 // ------------------------------------------------------------------ Rand-Portale
 
-const PORTAL: Readonly<Record<string, readonly [Tint, Tint, Tint]>> = { canggu: ['#ff5fae', '#ffe066', '#fff1e4'], kohPhangan: ['#35dff0', '#c06bff', '#fff1e4'] };
+const PORTAL: Readonly<Record<string, readonly [Tint, Tint, Tint]>> = { canggu: ['#ff5fae', '#ffe066', '#fff1e4'], kohPhangan: ['#35dff0', '#c06bff', '#fff1e4'], oper: ['#b3202f', '#f0c069', '#d9a95a'] };
 
 /** Leuchtender Ring mit Wirbel an beiden Enden jedes Rand-Portals, davor glüht die Kante auf den letzten Metern. */
 function randPortale(b: Buehne, built: BuiltLevel): void {
@@ -74,9 +35,10 @@ function randPortale(b: Buehne, built: BuiltLevel): void {
   const fest = b.stueck((k) => {
     for (const { an, hinein } of ringe) {
       const F = new Frame([an.x, an.y, an.z], [-hinein.x, 0, -hinein.z]);
-      const B = (q: number, d: number): P3[] => Array.from({ length: 41 }, (_, n): P3 => { const a = (TAU * n) / 40; return F.p(Math.cos(a) * q, 2.35 + Math.sin(a) * q, d); });
+      const B = (q: number, d: number): P3[] => Array.from({ length: 53 }, (_, n): P3 => { const a = (TAU * n) / 52; return F.p(Math.cos(a) * q, 2.35 + Math.sin(a) * q, d); });
       for (const d of [-0.26, 0.26]) k.tube('paint', B(r, d), 0.17, 8, rand);
-      k.tube('glow', B(r - 0.05, 0), 0.22, 8, c, { shadow: false });
+      k.tube('lack', B(r - 0.05, 0), 0.22, 10, c);
+      k.tube('glow', B(r - 0.29, 0), 0.035, 6, hell, { shadow: false });
       k.tube('glow', B(r + 0.42, 0), 0.06, 6, hell, { shadow: false });
       k.halo(F.p(0, 2.35, 0), 5.2, c, 0.4);
       k.lamp(F.p(0, 2.35, 0.8), c, 46);
@@ -93,7 +55,7 @@ function randPortale(b: Buehne, built: BuiltLevel): void {
     return R.dx * hinein.x + R.dz * hinein.z < 0 && vor > -1 && vor < 13 && Math.hypot(x, z) < 14 && Math.abs(R.y - an.y) < 5;
   };
   const wirbel = ringe.flatMap((ring: TorRing) => ([[1, c], [-1, hell]] as const).map(([s, m]) => {
-    const g = b.stueck((k) => { for (let a = 0; a < 5; a++) k.tube('glow', Array.from({ length: 17 }, (_, j): P3 => { const u = j / 16, w = (a * TAU) / 5 + u * 3.2 * s; return [Math.cos(w) * u * 2.25, Math.sin(w) * u * 2.25, s * 0.05]; }), 0.08, 5, m, { shadow: false }); });
+    const g = b.stueck((k) => { for (let a = 0; a < 5; a++) k.tube('lack', Array.from({ length: 27 }, (_, j): P3 => { const u = j / 26, w = (a * TAU) / 5 + u * 3.2 * s; return [Math.cos(w) * u * 2.25, Math.sin(w) * u * 2.25, s * 0.05]; }), Array.from({ length: 27 }, (_, j) => 0.076 * Math.min(1, 0.25 + j / 5) * Math.sqrt(Math.max(0.004, 1 - (j / 26) ** 5))), 6, m, { shadow: false }); });
     g.position.set(ring.an.x, ring.an.y + 2.35, ring.an.z);
     return { ring, g, s, q: new Quaternion().setFromUnitVectors(Z, new Vector3(-ring.hinein.x, 0, -ring.hinein.z)) };
   }));
@@ -112,29 +74,6 @@ function randPortale(b: Buehne, built: BuiltLevel): void {
 }
 
 // ------------------------------------------------------------------ Gong
-
-/** Wölkchen Luft: kurze weiße Bälle, die wachsen, treiben und schrumpfen. */
-class Luft {
-  private readonly v: Vielfach;
-  private readonly p: { x: number; y: number; z: number; vx: number; vy: number; vz: number; a: number; d: number; r: number }[] = [];
-  private i = 0;
-  private readonly o = new Vector3();
-  private readonly q = new Quaternion();
-  private readonly n: number;
-  constructor(g: Group, n: number, farbe = '#ffffff', licht = 0.35) { this.n = n; this.v = new Vielfach(g, n, (f) => { f.kugel(0, 0, 0, 1, 1, 1, farbe, licht, 8, 12); }, 0.9); }
-  dazu(x: number, y: number, z: number, vx: number, vy: number, vz: number, d: number, r: number): void { this.p[this.i] = { x, y, z, vx, vy, vz, a: 0, d, r }; this.i = (this.i + 1) % this.n; }
-  schritt(dt: number, fall = 0): void {
-    this.p.forEach((e, i) => {
-      e.a += dt;
-      const u = e.a / e.d;
-      if (u >= 1) { this.v.weg(i); return; }
-      e.vy -= fall * dt;
-      e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
-      this.v.setze(i, this.o.set(e.x, e.y, e.z), this.q, e.r * (fall > 0 ? 1 - u * u : Math.sin(Math.PI * Math.min(1, 0.18 + 0.82 * u))));
-    });
-    this.v.fertig();
-  }
-}
 
 /** Wach wird er für so viele Sekunden, dann nickt er wieder ein. */
 const WACH_S = 7;
@@ -217,22 +156,6 @@ function gong(w: Werkbank, haut: Riesenhaut, o: { readonly x: number; readonly y
     schnarch += w.dt;
     if (wach > WACH_S && nah < 26 && schnarch > 4.4) { schnarch = 0; klang('reiseSchnarch', o, 0.8); }
   });
-}
-
-/** Ein Buchstabe ohne Blase, dunkel umrandet. */
-function wortfrei(b: Buehne, in_: Group, wort: string, farbe: string): Sprite {
-  const tx = gemalt(b, 128, 128, (g) => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 104px "Arial Black", Arial, sans-serif'; g.lineJoin = 'round'; g.lineWidth = 16; g.strokeStyle = '#2a1a3a'; g.strokeText(wort, 64, 68); g.fillStyle = farbe; g.fillText(wort, 64, 68); });
-  const m = new SpriteMaterial({ map: tx, transparent: true, depthWrite: false, fog: false }), s = new Sprite(m);
-  tx.addEventListener('dispose', () => m.dispose());
-  s.renderOrder = 5;
-  in_.add(s);
-  return s;
-}
-
-function flaeche(tx: CanvasTexture, w: number, h: number): Mesh {
-  const m = new MeshStandardMaterial({ name: 'spektakel:tafel', map: tx, roughness: 0.85 }), e = new PlaneGeometry(w, h), n = new Mesh(e, m);
-  n.position.z = 0.012;
-  return n;
 }
 
 // ------------------------------------------------------------------ Wal
@@ -453,5 +376,6 @@ export function reisenBild(b: Buehne, built: BuiltLevel): void {
     if (id === 'canggu') { gong(w, haut, GONG_C, [1, 0], 'C-GONG'); wal(w, haut); hupen(w); }
     if (id === 'kohPhangan') gong(w, haut, GONG_K, [0, 1], 'K-GONG');
     if (id === 'uluwatu') krabben(w, haut);
+    if (id === 'northside') entenrutsche(w, haut);
   }, true);
 }

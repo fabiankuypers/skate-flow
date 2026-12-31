@@ -12,12 +12,13 @@ import {
   nightStall, openShed, paintedWall, pallet, panel, pennants, pilings, pot, rampMural, rampWear, ropeCoil, scooter, shopfront, stains, tyre, waveBand, type Quarter, type StallSpec,
 } from '../ortBau';
 import { mural, placeAspect, placeQuad, placeSign } from '../ortKunst';
-import { acUnit, crate, dish, downspout, facade, patch, streetLight, trashCan, ventPipe, wallAc, waterTank } from '../parts';
+import { acUnit, crate, dish, downspout, facade, patch, streetLight, trashCan, tuft, ventPipe, wallAc, waterTank } from '../parts';
 import { leadTo } from '../rails';
 import type { CutRect } from '../theme';
 import { hills } from '../town';
 import { at, bungalow, leanTo, longboat, roof, stool, table } from '../tropenBau';
-import { bananaPlant, beach, boulder, bougainvillea, clump, coconut, farCoconut, fernBush, frangipani, greenBelt, jungleWall, sea } from '../tropenFlora';
+import { bananaPlant, boulder, bougainvillea, clump, coconut, farCoconut, fernBush, frangipani, greenBelt, jungleWall, sea } from '../tropenFlora';
+import { karstturm } from '../weit/bau';
 
 const S = -2, L1 = 1.25, L2 = 2.5;
 const ROT = '#c23b2e', GELB = '#e2ab3a', TEAL = '#2f8a86', BLAU = '#2f6f9f', CREME = '#ecdfc2', ROSA = '#d9788a', GRUEN = '#4f8f56', LILA = '#7a5a9a';
@@ -44,6 +45,57 @@ const lampPost = (k: Kit, x: number, y: number, z: number, h: number, tint: Tint
 
 // --- Pier, Strand und Meer -----------------------------------------------------------------------------------------------------------------
 
+/** Wasserlinie: x je z. */
+const KUESTE = (z: number): number => 26 + 1.6 * Math.sin(z * 0.11 + 0.8) + Math.max(0, z - 140) * 0.14 + Math.max(0, -10 - z) * 0.12;
+const weich = (t: number): number => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+
+/** Natürlicher Strand außerhalb der Karte: schließt am Kartenrand z0 genau an Strand, Bootsrampe und Kai an und wird nach 16 m zur Bucht mit Spülsaum, Strandwall und bewachsener Dünenkante. */
+function kueste(k: Kit, coast: (z: number) => number, z0: number, dir: 1 | -1): void {
+  const D = [0, 2.5, 5, 8, 11, 14, 17, 20.5, 24, 28, 32, 37, 42, 48, 54, 61, 69, 78, 88, 100, 114, 130, 150, 180, 220, 270, 330, 430];
+  const wild = (x: number, z: number): number => 0.5 * Math.sin(x * 0.31 + z * 0.17) + 0.3 * Math.sin(x * 0.11 - z * 0.43 + 1.7) + 0.2 * Math.sin(x * 0.77 + z * 0.61 + 0.6);
+  // Spalten: Abstand zur Wasserlinie draußen, feste x am Kartenrand
+  const AUSSEN = [-2.4, 0, 1.3, 3.4, 6, 9, 11.5, 14, 16, 18, 20, 22.5, 25.5, 29], INNEN = [-2.4, 0, 1.3, 3.4, 30.5, 33, 36, 38, 40, 42, 44, 45.5, 47.5, 50];
+  const kurve = (j: number, z: number): number => { const v = Math.max(0, j - 8) / 5; return v * (1.7 * Math.sin(z * 0.23) + 1.1 * Math.sin(z * 0.61 + 1) + 0.8 * Math.sin(z * 1.3 + 2)); };
+  const P = (i: number, j: number): P3 => {
+    const z = z0 + dir * D[i]!, w = weich(D[i]! / 16), c = coast(z), n = AUSSEN[j]! + kurve(j, z), xa = c + n, xi = j < 4 ? c + INNEN[j]! : INNEN[j]!, x = xi + (xa - xi) * w;
+    const yi = j === 0 ? S - 0.18 : x < 36.01 ? S : x < 44 ? S + ((x - 36) / 8) * -S : -0.055;
+    const h = weich((n - 7.5) / 12), wall = 0.14 * Math.exp(-(((n - 5) / 1.6) ** 2)), duene = weich((n - 15) / 5) * (0.3 + 0.55 * weich(0.5 + wild(x * 1.4, z * 1.2)));
+    const ya = j === 0 ? S - 0.2 : S - 0.02 + wall + h * (1.93 + 0.14 * wild(x, z)) + duene - 0.04 * wild(x * 3, z * 2) * (1 - h) * (j > 2 ? 1 : 0);
+    return [x, j === 13 ? -0.3 : yi + (ya - yi) * w, z];
+  };
+  const M = AUSSEN.length, N = D.length, Q = Array.from({ length: N }, (_, i) => Array.from({ length: M }, (_u, j) => P(i, j)));
+  const normale = (i: number, j: number): P3 => {
+    const a = Q[Math.min(N - 1, i + 1)]![j]!, b = Q[Math.max(0, i - 1)]![j]!, c = Q[i]![Math.min(M - 1, j + 1)]!, d = Q[i]![Math.max(0, j - 1)]!;
+    const u = [a[0] - b[0], a[1] - b[1], a[2] - b[2]] as const, v = [c[0] - d[0], c[1] - d[1], c[2] - d[2]] as const, m: P3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = (Math.hypot(...m) || 1) * (m[1] < 0 ? -1 : 1);
+    return [m[0] / l, m[1] / l, m[2] / l];
+  };
+  // Nasser Sand dunkel und kühl, Spülsaum mit Tang, oben trocken und hell
+  const ton = (i: number, j: number): Tint => { const w = weich(D[i]! / 9), b = [0.44, 0.5, 0.66, 0.9, 0.74, 1, 1.02, 1.04, 1, 1, 0.98, 0.96, 0.9, 0.78][j]! + 0.05 * wild(j * 5, D[i]! * 1.7), g = (j > 9 ? 1 : 0) * 0.06; const m = 1 + (b - 1) * w; return [m * (1 - g), m, m * (0.95 + 0.05 * m) * (1 - g)]; };
+  for (let i = 0; i + 1 < N; i++) for (let j = 0; j + 1 < M; j++) {
+    const e = dir > 0 ? [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const : [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]] as const;
+    k.poly('sand', e.map(([a, b]) => Q[a]![b]!), e.map(([a, b]) => [Q[a]![b]![0], Q[a]![b]![2]] as const), '#ffffff', { normals: e.map(([a, b]) => normale(a, b)), tints: e.map(([a, b]) => ton(a, b)) });
+  }
+  const hoehe = (x: number, z: number): number => { const d = Math.abs(z - z0); let i = 0; while (i + 2 < N && D[i + 1]! < d) i++; const t = (d - D[i]!) / (D[i + 1]! - D[i]!); const zeile = (q: readonly P3[]): number => { let j = 0; while (j + 2 < M && q[j + 1]![0] < x) j++; const u = Math.min(1, Math.max(0, (x - q[j]![0]) / (q[j + 1]![0] - q[j]![0]))); return q[j]![1] + (q[j + 1]![1] - q[j]![1]) * u; }; return zeile(Q[i]!) * (1 - t) + zeile(Q[i + 1]!) * t; };
+  // Bewuchs: Strandhafer in Gruppen auf der Düne, Büsche dahinter, Tang und Treibholz im Spülsaum
+  const r = rng(91 + dir);
+  for (let n = 0; n < 420; n++) {
+    const d = 3 + r() ** 1.6 * 120, z = z0 + dir * d, c = coast(z), q = 13 + r() * 13, x = Math.max(45.5 - Math.min(1, d / 16) * 4, c + q);
+    if (wild(x * 2.2, z * 1.7) < 0.05 + (19 - q) * 0.05) continue;
+    tuft(k, x, hoehe(x, z) - 0.04, z, 0.4 + r() * 0.55, n, r() < 0.55 ? 'grass' : 'grassGreen');
+  }
+  for (let d = 4; d < 120; d += 3.4 + d * 0.03) { const z = z0 + dir * d, x = coast(z) + 21 + r() * 4; clump(k, Math.max(48, x), hoehe(Math.max(48, x), z) - 0.1, z, 1 + r() * 0.9, Math.round(d * 7 + dir), 'broad'); }
+  for (let d = 7, n = 0; d < 90; d += 2.6 + r() * 5, n++) {
+    const z = z0 + dir * d, x = coast(z) + 5.6 + (r() - 0.5) * 1.6, y = hoehe(x, z), a = r() * 3.14, l = 0.5 + r() * 1.5;
+    if (n % 3 === 0 || r() < 0.4) k.tube('bark', [[x - Math.cos(a) * l, y + 0.04, z - Math.sin(a) * l], [x, y + 0.09, z + 0.1], [x + Math.cos(a) * l, y + 0.05, z + Math.sin(a) * l]], [0.07, 0.09, 0.04], 6, '#a99a86');
+    else for (let q = 0; q < 3; q++) { const u = x + (r() - 0.5) * 1.2, v = z + (r() - 0.5) * 1.8; tuft(k, u, hoehe(u, v) - 0.02, v, 0.12 + r() * 0.12, n * 3 + q, 'grass'); }
+  }
+  // Land dahinter: folgt der Bucht statt als Platte ins Meer zu ragen
+  for (let i = 0; i + 1 < N; i++) {
+    const a = z0 + dir * D[i]!, b = z0 + dir * D[i + 1]!, xa = (z: number, d: number): number => 44 + (Math.max(44, coast(z) + 20) - 44) * weich(d / 16), za = Math.max(a, b), zb = Math.min(a, b), da = Math.abs(za - z0), db = Math.abs(zb - z0);
+    k.quad('grass', [[xa(za, da), -0.05, za], [480, -0.05, za], [480, -0.05, zb], [xa(zb, db), -0.05, zb]], '#ffffff', [xa(zb, db), zb], { shadow: false });
+  }
+}
+
 function pierUndStrand(k: Kit, built: BuiltLevel): void {
   DECKS.forEach(([x0, z0, x1, z1], i) => pilings(k, x0, z0, x1, z1, 0, S, i + 1));
   // Belag: Laufbohlen in den Spuren heller geschliffen, ausgebesserte Felder
@@ -58,8 +110,8 @@ function pierUndStrand(k: Kit, built: BuiltLevel): void {
   }
   const tops = [38, 52, 66, 80, 94.6].map((z, i) => lampPost(k, 3.6, 0, z, 6.2, BUNT[i]!, 90));
   const ost = [51.5, 65, 78.5].map((z, i) => lampPost(k, 21.2, 0, z, 6.4, BUNT[i + 2]!, 270));
-  tops.forEach((t, i) => i && lightChain(k, tops[i - 1]!, t, 0.7, { every: 6, power: 0.8 }));
-  ost.forEach((t, i) => lightChain(k, tops[i + 1]!, t, 0.65, { every: 6, power: 0.8 }));
+  tops.forEach((t, i) => i && lightChain(k, tops[i - 1]!, t, 0.7, { every: 6, power: 2 }));
+  ost.forEach((t, i) => lightChain(k, tops[i + 1]!, t, 0.65, { every: 6, power: 2 }));
   // Pierkopf: Garküche, Tische, Netze, Körbe
   nightStall(k, at(18.4, 0, 55.4, 270), { w: 4.4, d: 2.2, seed: 3, tarp: PLANEN[1]!, goods: 'grill', sign: 'pla' });
   nightStall(k, at(18.4, 0, 61, 270), { w: 3.6, d: 2.2, seed: 4, tarp: PLANEN[2]!, goods: 'saft', sign: 'nam' });
@@ -86,7 +138,7 @@ function pierUndStrand(k: Kit, built: BuiltLevel): void {
   for (const [id, t] of [['K-PN', TEAL], ['K-PK', ROT], ['K-PS', TEAL]] as const) leadTo(k, built, id, { mat: id === 'K-PK' ? 'teak' : 'concRaw', tint: t, width: [2.6, 1.3], line: CREME, lengthM: 7 }, id === 'K-PN');
 
   // Strand: Wasserlinie bei x 24 bis 28, der Boden darunter liegt auf -2 m
-  const coast = (z: number): number => 26 + 1.6 * Math.sin(z * 0.11 + 0.8) + Math.max(0, z - 140) * 0.14 + Math.max(0, -10 - z) * 0.12;
+  const coast = KUESTE;
   const zs = [-420, -300, -210, -140, -90, -56, -30, -14, 0, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120, 130, 146, 166, 200, 250, 330, 440, 560];
   sea(k, { shore: zs.map((z) => [coast(z), z]), out: [-1, 0], y: S + 0.03, slope: 0.075, calm: 1 });
   for (let z = 2; z < 130; z += 6) {
@@ -94,10 +146,7 @@ function pierUndStrand(k: Kit, built: BuiltLevel): void {
     const x = coast(z);
     k.floor(x + 1.2, S + 0.012, z, 5.4, 'damp', 90 + (z % 11) - 5, '#8a7656');
   }
-  for (const [lo, hi] of [[0, 8], [19, zs.length - 1]] as const) {
-    const q = zs.slice(lo, hi + 1);
-    beach(k, q.map((z) => [Math.max(44, coast(z) + 18), z]), q.map((z) => [coast(z), z]), -0.06, S - 0.02);
-  }
+  kueste(k, coast, 0, -1); kueste(k, coast, 130, 1);
   // Longtail-Boote: das erste liegt genau unter der Kante K-LONGTAIL
   longtail(k, at(30, -1.925, 65.2, 0), { len: 16.2, tint: '#a5713f', band: '#d9432e', motor: false });
   longtail(k, at(19.6, -1.86, 31, 200), { len: 11, tint: '#8c6a46', band: TEAL, canopy: '#e6dcc4' });
@@ -143,6 +192,10 @@ function markt(k: Kit, built: BuiltLevel): void {
       top(f, a + 0.45, a + s - 0.35, t);
       shopfront(k, f.at(a + 0.45, 0), s - 0.8, 2.55, { kind, tint: t, seed: seed + i, roof: { out: 1.65, mat, y0: 2.7, y1: 2.26, tint: rt } });
       placeSign(k, 'phangan', f, a + s / 2, 2.34, Math.min(s * 0.62, 0.62 * placeAspect('phangan', sign)), sign, { d: 1.68, thick: 0.05 });
+      // Bougainvillea fällt zwischen den Läden vom Dach auf die Pfeiler
+      bougainvillea(k, f.p(Math.max(0.1, a - 0.55), 2.58, 0.2), f.p(Math.min(w - 0.1, a + 0.8), 2.58, 0.2), 0.62, seed * 7 + i);
+      // Ein großer Busch liegt auf dem Vordach auf und quillt über dessen Ecke, abwechselnd links und rechts vom Schild
+      { const m = (seed + i) % 2 ? a + s * 0.86 : a + s * 0.14, u0 = Math.max(0.2, m - 0.75), u1 = Math.min(w - 0.2, m + 0.75); bougainvillea(k, f.p(u0, 2.62, 1.05), f.p(u1, 2.62, 1.05), 0.85, seed * 13 + i); bougainvillea(k, f.p(u0 + 0.2, 2.5, 1.45), f.p(u1 - 0.1, 2.5, 1.45), 0.62, seed * 17 + i); }
       lampion(k, f.p(a + s * 0.24, 1.96, 1.35), 0.17, BUNT[(seed + i) % 6]!, 2);
       lampion(k, f.p(a + s * 0.76, 1.92, 1.35), 0.17, BUNT[(seed + i + 3) % 6]!, 2);
     });
@@ -193,8 +246,8 @@ function markt(k: Kit, built: BuiltLevel): void {
   for (const m of M) k.tube('bambooPole', [[m[0], 0, m[2]], m], 0.075, 7, '#cfae6e');
   const mid: P3 = [68.9, 8.2, 67.5];
   M.forEach((m, i) => {
-    lightChain(k, m, mid, 0.9, { every: 6, power: 0.9 });
-    lightChain(k, m, M[(i + 1) % 6]!, 0.7, { every: 7, power: 0.8 });
+    lightChain(k, m, mid, 0.9, { every: 6, power: 2 });
+    lightChain(k, m, M[(i + 1) % 6]!, 0.7, { every: 7, power: 2 });
     lampion(k, [m[0], 5.0, m[2] + 0.5], 0.3, BUNT[i]!, 2.6);
   });
   for (const [x, z, s] of [[73.6, 77.2, 1], [61.6, 77.4, 2], [73, 53.4, 3]] as const) foodCart(k, at(x, 0, z, s * 70), [GELB, ROT, TEAL][s - 1]!, s, [PLANEN[s]![0], CREME]);
@@ -283,6 +336,10 @@ function platz(k: Kit, built: BuiltLevel): void {
     k.poly('stucco', p, p.map((q): [number, number] => [q[0], q[1]]), z === 24 ? ROSA : TEAL, { normal: n });
   }
 
+  // Rollspuren und Laub auf der Bühne
+  stains(k, 83.6, 57.6, 90.2, 66.4, 0.407, 9, 83, ['skid', 'skid', 'litter']);
+  // Klebekreuze zeigen, wo die Band steht
+  for (const [x, z, t] of [[88.6, 60, '#e9e2cf'], [88.6, 64.2, '#d8452f'], [86.4, 62.1, '#e9e2cf']] as const) for (const [w, d] of [[0.34, 0.05], [0.05, 0.34]] as const) k.block('cloth', x, 0.408, z, w, 0.004, d, t);
   // Bühne: Rückwand im Osten, Boxentürme, Traverse, Scheinwerfer
   const b = new Frame([92, 0, 57.4], WEST);
   k.box('planks', new Frame([92.6, 0, 57], WEST), 0, 10, 0, 3.6, -0.3, 0, '#3f3a4a', 'b');
@@ -398,7 +455,7 @@ function hof(k: Kit, built: BuiltLevel): void {
   // Rampenkanten: Reifen, gelb-schwarze Kante, Warntafeln
   const kante = (f: Frame, w: number, h: number, spur: readonly [number, number] = [-9, -9]): void => {
     for (let a = 0; a < w - 0.05; a += 0.5) k.box('paint', f, a, Math.min(w, a + 0.5), h - 0.16, h - 0.004, 0, 0.012, Math.round(a / 0.5) % 2 ? '#2b2a28' : '#e2ab2a', 'tbu');
-    for (let a = 1.2; a < w; a += 2.6) if (a < spur[0] - 0.4 || a > spur[1] + 0.4) tyre(k, f.p(a, h - 0.62, 0.1), f.n, 0.34);
+    for (let a = 1.2; a < w; a += 2.6) if (a < spur[0] - 0.4 || a > spur[1] + 0.4) tyre(k, f.p(a, h - 0.62, 0.075), f.n, 0.34, true);
   };
   kante(new Frame([106, 0, 34], WEST), 11, L1, [6, 10]);
   kante(new Frame([106, 0, 50], SOUTH), 16, L1);
@@ -483,11 +540,12 @@ function rampen(k: Kit, built: BuiltLevel): void {
   rampWear(k, { facing: 'west', foot: 103.5, r: 2.5, y: 0 }, 82.3, 93.7, 5, 0.7);
   rampWear(k, { facing: 'east', foot: 110.5, r: 2.5, y: 0 }, 82.3, 93.7, 6, 0.7);
   rampMural(k, 'phangan', { facing: 'west', foot: 103.5, r: 2.5, y: 0 }, 88, 5.6, 'warnung', 0.72);
-  rampWear(k, Q_NORD, 60.5, 103.5, 1, 0.5);
+  rampWear(k, Q_NORD, 60.5, 103.5, 1, 0.5, [83, 11]);
   rampMural(k, 'phangan', Q_NORD, 83, 11, 'krake', 0.06);
-  rampWear(k, Q_SUED, 66.5, 117.5, 2, 0.35);
+  rampMural(k, 'phangan', Q_NORD, 68.5, 6.4, 'warnung', 0.45); rampMural(k, 'phangan', Q_NORD, 92.7, 7.4, 'bucht', 0.1);
+  rampWear(k, Q_SUED, 66.5, 117.5, 2, 0.35, [84, 12.6]);
   rampMural(k, 'phangan', Q_SUED, 84, 12.6, 'bucht', 0.06);
-  rampWear(k, Q_OST, 31.5, 95.5, 3, 0.8);
+  rampWear(k, Q_OST, 31.5, 95.5, 3, 0.8, [46, 10.6]);
   rampMural(k, 'phangan', Q_OST, 46, 10.6, 'krake', 0.08);
   rampWear(k, Q_OSTN, 14.5, 23.5, 4, 0.8);
   // Rückseiten nach außen
@@ -502,8 +560,6 @@ function rampen(k: Kit, built: BuiltLevel): void {
 
 function umland(k: Kit): void {
   const g = (x0: number, z0: number, x1: number, z1: number, y: number, m: 'grass' | 'asphalt' | 'concFloor' = 'grass'): void => k.quad(m, [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]], '#ffffff', [x0, z0], { shadow: false });
-  g(44, -300, 480, 0, -0.05);
-  g(44, 130, 480, 440, -0.05);
   g(164, 0, 480, 130, -0.05);
   g(44, -9, 170, 0, -0.02, 'asphalt');
   g(164, -9, 172, 139, -0.02, 'asphalt');
@@ -565,13 +621,15 @@ function umland(k: Kit): void {
   jungleWall(k, [[212, -40], [130, -44], [56, -46]], 0, 13, 31, 0.9);
   jungleWall(k, [[206, 176], [204, 60], [206, -46]], 0, 13, 32, 0.9);
   jungleWall(k, [[64, 172], [130, 170], [212, 174]], 0, 13, 33, 0.9);
-  hills(k, 116, 65, 118, 250, (a) => (62 + 12 * Math.sin(a * 2 + 0.4) + 9 * Math.sin(a * 5 + 1.2)) * Math.min(1, Math.max(0.02, (a - 4.3) / 0.55)) * Math.min(1, Math.max(0.02, (8.25 - a) / 0.55)), 43, 'hillGreen', 246, 474, '#8fa583');
+  hills(k, 116, 65, 118, 250, (a) => (62 + 12 * Math.sin(a * 2 + 0.4) + 9 * Math.sin(a * 5 + 1.2)) * (1.06 * Math.sin(1.5708 * Math.min(1, Math.max(0, (a - 4.3) / 0.62), Math.max(0, (8.25 - a) / 0.62))) ** 1.3 - 0.06), 43, 'hillGreen', 246, 474, '#8fa583');
   // Felsinseln vor dem Sonnenuntergang
-  berg(k, -330, -60, 74, 46, 5, 0.55, -2, '#7f9a72');
-  berg(k, -290, -122, 40, 27, 6, 0.6, -2, '#7f9a72');
-  berg(k, -350, 20, 52, 24, 8, 0.6, -2, '#7f9a72');
-  berg(k, -300, 232, 80, 38, 9, 0.6, -2, '#7f9a72');
-  berg(k, -250, 300, 46, 24, 10, 0.6, -2, '#7f9a72');
+  berg(k, -330, -60, 74, 46, 5, 0.55, -2, '#7f9a72', 0.5);
+  berg(k, -290, -122, 40, 27, 6, 0.6, -2, '#7f9a72', 0.5);
+  berg(k, -350, 20, 52, 24, 8, 0.6, -2, '#7f9a72', 0.5);
+  berg(k, -300, 232, 80, 38, 9, 0.6, -2, '#7f9a72', 0.5);
+  berg(k, -250, 300, 46, 24, 10, 0.6, -2, '#7f9a72', 0.5);
+  // Jede Insel hat ihre eigene Gestalt: langer Rücken, schlanke Nadel, flache Klippe. Gleiche Türme auf einer Linie lasen sich wie eine Kulisse
+  for (const [x, z, g, ...form] of [[-96, 290, 12, 0.72, 1.75, 28, 0.34], [-120, 252, 6.6, 1.35, 0.9, 0, 0.05], [-58, 330, 7, 0.55, 2.1, -18, -0.3], [-20, 352, 10, 1.15, 1.1, 70, 0.12], [-172, 336, 13, 0.6, 2, 150, 0.38], [-176, 268, 6, 0.5, 1.5, 40, -0.25]] as const) karstturm(k, x, z, g, S, Math.round(x - z), form);
   void [bale, bougainvillea, chair, crate, disc, drift, frangipani, leaningBoards, stool, longboat];
 }
 

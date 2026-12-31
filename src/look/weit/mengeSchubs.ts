@@ -2,8 +2,9 @@
  * src/look/weit/mengeSchubs.ts: wen der Fahrer umfährt, den schubst er aus dem Weg. Ohne Bild und ohne three, rechnet nur Lage und Laune.
  * Ablauf: Er dreht sich im Kreis und stolpert zur Seite, schüttelt die Faust und schimpft, beruhigt sich und geht zurück an seinen Platz.
  * Landet der Fahrer in der Nähe eine Kombo, ist sofort alles vergeben. Stürzt er, lacht der Geschubste ihn aus und ist quitt. Wer schlau ist,
- * springt beim nächsten Mal rechtzeitig zur Seite. Gestellt wird sich nur auf Boden, den es gibt (boden), sonst bleibt es beim Drehen.
+ * springt beim nächsten Mal rechtzeitig zur Seite. Schlägt er zu Fuß mit dem Brett zu, trifft es alle vor ihm auf einmal. Gestellt wird sich nur auf Boden, den es gibt (boden), sonst bleibt es beim Drehen.
  */
+import { TUNING } from '../../core/tuning';
 import type { Rempler, Rummel } from './rummel';
 
 /** Bodenhöhe an (x, z), falls man vom ersten Punkt aus gerade dorthin kommt, sonst null. */
@@ -48,7 +49,7 @@ export class Schubser {
   rege = false;
   private readonly orte: readonly Fussgaenger[];
   private readonly boden: Boden;
-  private x = Number.NaN; private y = 0; private z = 0; private t = Number.NaN; private tatN = -1;
+  private x = Number.NaN; private y = 0; private z = 0; private t = Number.NaN; private tatN = -1; private hiebN = -1;
 
   constructor(orte: readonly Fussgaenger[], boden: Boden) {
     this.orte = orte;
@@ -59,16 +60,19 @@ export class Schubser {
   schritt(R: Rummel): void {
     const neu = !(Math.abs(R.t - this.t) < 1), dt = neu ? 0 : Math.min(0.1, Math.max(0, R.t - this.t));
     this.t = R.t;
-    if (neu) { for (const g of this.wer) Object.assign(g, new Geschubst()); this.tatN = R.tat.n; }
+    if (neu) { for (const g of this.wer) Object.assign(g, new Geschubst()); this.tatN = R.tat.n; this.hiebN = R.hieb.n; }
     const vx = R.x - this.x, vz = R.z - this.z, weg = Math.hypot(vx, R.y - this.y, vz), faehrt = !neu && weg < 4 && R.tempo > TEMPO_MIN && !R.probe;
     // Eine gelungene Tat versöhnt, ein Sturz bringt sie zum Lachen
     let gut = false, sturz = false;
     if (R.tat.n !== this.tatN) { gut = (R.tat.art === 'bank' || R.tat.art === 'gap') && R.tat.kraft > 0.05; sturz = R.tat.art === 'sturz'; this.tatN = R.tat.n; }
+    const hieb = R.hieb.n !== this.hiebN && !R.probe;
+    this.hiebN = R.hieb.n;
     this.rege = false;
     for (let i = 0; i < this.orte.length; i++) {
       const p = this.orte[i]!, g = this.wer[i]!;
       g.freut = g.gestossen = false;
       if (faehrt && (g.phase === 'ruhe' || g.phase === 'heim' || g.phase === 'froh' || (g.phase === 'sauer' && g.seit > 1.1))) this.pruefe(p, g, R, vx, vz, dt);
+      if (hieb && g.phase !== 'flug') this.hiebe(p, g, R);
       if (g.phase === 'ruhe') continue;
       this.rege = true;
       g.seit += dt; g.a += dt; g.blaseAlter += dt;
@@ -88,6 +92,15 @@ export class Schubser {
     if (!g.schlau || g.phase !== 'ruhe' || dt <= 0 || R.luft) return;
     const rx = px - R.x, rz = pz - R.z, vorn = rx * fx + rz * fz, quer = rx * -fz + rz * fx;
     if (vorn > 0 && vorn < R.tempo * SCHLAU_S + TREFFER_M && Math.abs(quer) < TREFFER_M) this.stosse(p, g, R, quer, fx, fz, 0.2, true);
+  }
+
+  /** Steht er im Schwung des Bretts? Es kommt von rechts, also fliegt er mit voller Wucht nach vorn und links davon. */
+  private hiebe(p: Fussgaenger, g: Geschubst, R: Rummel): void {
+    const h = R.hieb, dx = p.x + g.dx - h.x, dz = p.z + g.dz - h.z, d = Math.hypot(dx, dz);
+    if (d > TUNING.F_SCHLAG_M || Math.abs(p.y + g.dy - g.hoch - h.y) > 1.2) return;
+    if (d > 0.4 && dx * h.dx + dz * h.dz < d * Math.cos((TUNING.F_SCHLAG_GRAD * Math.PI) / 180)) return;
+    // Quer zur Richtung (fx, fz) = rechts neben ihm heißt „links“ genau weg vom Schläger.
+    this.stosse(p, g, R, 1, h.dz, -h.dx, 1, false);
   }
 
   /** quer: auf welcher Seite der Fahrt er steht (plus = rechts von (fx, fz)). */

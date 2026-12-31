@@ -1,3 +1,4 @@
+import { holen, holePuffer } from '../render/holen';
 /**
  * src/audio/bank.ts: die geladenen Aufnahmen (public/ton, alle CC0, siehe public/CREDITS.md).
  * Alle Einzelschläge stecken in einer FLAC-Datei (probengenau, kein Codec-Vorlauf: der Pop sitzt), ton.json sagt,
@@ -79,13 +80,11 @@ export class TonBank {
   /** Lädt und dekodiert alles im Voraus. Wirft nie: was fehlt, bleibt synthetisch. */
   async lade(ctx: BaseAudioContext, basis: string): Promise<void> {
     const hol = async (datei: string): Promise<AudioBuffer> => {
-      const r = await fetch(basis + datei);
-      if (!r.ok) throw new Error(`${datei}: ${r.status}`);
-      return ctx.decodeAudioData(await r.arrayBuffer());
+      return ctx.decodeAudioData(await holePuffer(basis + datei));
     };
     this.hol = hol;
     try {
-      const r = await fetch(`${basis}ton.json`);
+      const r = await holen(`${basis}ton.json`);
       if (!r.ok) throw new Error(`ton.json: ${r.status}`);
       const liste = (await r.json()) as TonListe;
       const warte = FAHR_SCHLEIFEN.map(async (n) => {

@@ -24,6 +24,7 @@ import { BUTTONS } from '../core/types';
 import type { BoardConfig, InputFrame, InputTimeline, LevelId, RunMode, ScriptInput, SimSnapshot, Vec3 } from '../core/types';
 import { createFrameBuilder } from '../input/frameBuilder';
 import { rumbleForEvent } from '../input/rumble';
+import { createSchulter } from '../input/schulter';
 import type { InputSystem } from '../input/types';
 import { createFlowCamera } from '../flow/camera';
 import { cameraRaycast } from '../flow/cameraRay';
@@ -46,13 +47,14 @@ import { melodie } from '../story/spielarten/oper/klavier';
 import { createSkaterView } from '../render/skater/skaterView';
 import type { QualitySettings } from '../render/types';
 import { createDebugDriver } from '../sim/debug';
+import type { Nachfahrt } from './debugHook';
 import type { AudioEngine } from '../audio/types';
 import type { HudExt, ScreenPoint } from '../ui/hud';
 import { warmLook } from '../look/scene';
 import { RUMMEL } from '../look/weit/rummel';
 import { rummelHimmel } from '../look/weit/himmel';
 import { RummelLeiter } from './rummelLeiter';
-import { gerundet, type Spur } from './spur';
+import { BILDUHR, gerundet, type Spur } from './spur';
 import { setNacht } from '../look/theme';
 import { mitTurmrutsche } from '../look/themes/northside';
 import { TurnierBild, wasserFlaeche } from '../turnier/bild';
@@ -72,7 +74,9 @@ import { AUFTRAEGE } from '../story/kapitel';
 import { STATUS_ZEILEN, ZEILEN, type Zeile } from '../story/zeilen';
 import { Wegpfeil } from '../story/wegpfeil';
 import { Gespraech } from '../ui/gespraech';
-import { warmScene, type Stage, type StageScene } from './stage';
+import type { MehrSitzung } from '../mehr/typen';
+import { generalprobe } from '../look/generalprobe';
+import { gpuFertig, warmScene, type Stage, type StageScene } from './stage';
 
 /** Karten, deren Wahrzeichen seit dem Laden der Seite schon einmal gezeigt wurde. */
 const gesehen = new Set<string>();
@@ -105,6 +109,8 @@ export interface SessionOptions {
   readonly turnier?: { readonly plan: LaufPlan; readonly linien: Linien; readonly status: number; readonly story: boolean; /** Station der Geschichte, für das Gespräch davor. */ readonly station?: string; readonly wiederholung?: boolean;readonly hilfe?:boolean;readonly auslassen?:()=>void };
   /** Aufträge der Geschichte ab dieser Nummer. */
   readonly auftrag?: { readonly ab: number; geschafft(nr: number, gold: boolean): void; ende(): number | null };
+  /** Zu zweit: Freund, Feuerbälle und gemeinsame Runde (src/mehr/). */
+  readonly mehr?: MehrSitzung;
   readonly input: InputSystem;
   readonly audio: AudioEngine;
   readonly hud: HudExt;
@@ -168,6 +174,7 @@ export function createGameSession(opts: SessionOptions): GameSession {
     trophaeen: opts.trophaeen,
     ...(duell && T ? { regel: T.hilfe?{...duell.welt,faktor:(tick)=>duell.welt.faktor(tick)*2}:duell.welt, runLengthS: T.plan.runde.dauerS } : {}),
     ...(geschichte ? { regel: missionsRegel(() => geschichte) } : {}),
+    ...(opts.mehr ? { regel: opts.mehr.regel } : {}),
     ...(opts.mode === 'free' ? { runLengthS: TUNING.INT_FREE_SKATE_LENGTH_S } : {}),
   });
   const builder = createFrameBuilder();
@@ -202,7 +209,7 @@ export function createGameSession(opts: SessionOptions): GameSession {
       if (name.startsWith('menge:')) tribuene.push({ layers, maske: layers.mask });
     });
   }
-  const skaterView = createSkaterView(opts.board, opts.gold, geschichte?.oper?'#0c9485':null);
+  const skaterView = createSkaterView(opts.board, opts.gold, geschichte?.oper?'#0c9485':opts.mehr?.kleid??null);
   abgussVon(skaterView.rahmen);
   scene.add(skaterView.group);
   const turnierBild = duell ? new TurnierBild(duell, built) : null;
@@ -516,11 +523,13 @@ export function createGameSession(opts: SessionOptions): GameSession {
   const takeEvents = (): void => {
     const events = driver.takeEvents();
     bus.emitAll(events);
+    zuZweit?.nachTick(events, curr);
     auftragTakt(events);
     duellTakt(events);
   };
 
 
+  const schulter = createSchulter();
   const loop = new FixedLoop({
     onTick: () => {
       if(geschichte?.platz?.unfall||geschichte?.turm?.unfall||geschichte?.unten?.unfall||geschichte?.oper?.unfall||geschichte?.spiel?.unfall)return;
@@ -538,6 +547,8 @@ export function createGameSession(opts: SessionOptions): GameSession {
         if (raw.dpad === 'N' && Math.hypot(raw.stick.x, raw.stick.y) < 0.35) lenkpause = 0;
         else { lenkpause--; raw = { ...raw, dpad: 'N', stick: { x: 0, y: 0 } }; }
       }
+      raw = schulter(raw, curr.skater.state);
+      if (import.meta.env.DEV) raw = (window as Nachfahrt).__nachfahrt?.taste(tick) ?? raw;
       opts.spur?.eingabe(tick, raw);
       const frame = builder.next(raw, tick);
       lastLook = frame.look;
@@ -546,13 +557,26 @@ export function createGameSession(opts: SessionOptions): GameSession {
       const res = world.step(frame);
       prev = curr;
       curr = res.snapshot;
-      loop.setTimeScale(curr.timeScale*(lupe>0?0.6:1));
+      loop.setTimeScale(zuZweit ? 1 : curr.timeScale*(lupe>0?0.6:1));
       bus.emitAll(res.events);
+      zuZweit?.nachTick(res.events, curr);
       duellTakt(res.events);
       auftragTakt(res.events);
       opts.spur?.danach(tick, curr);
     },
   });
+
+  const zuZweit = opts.mehr?.beginne({
+    built, world, stand: () => curr, stage, scene, rig, skaterView, levelView, lighting, fx,
+    stelle(pos, dir) {
+      builder.reset();
+      world.teleport(pos, dir, TUNING.STORY_TEMPO);
+      prev = null;
+      curr = world.snapshot;
+      rig.snapTo(curr);
+    },
+  }) ?? null;
+  if (zuZweit) scene.add(zuZweit.group);
 
   // --- bus wiring -------------------------------------------------------------------------------
   bus.onAny((e) => {
@@ -631,7 +655,7 @@ export function createGameSession(opts: SessionOptions): GameSession {
     },
     async warm() {
       // Erst Figur und Bilder der Welt laden: spart das zweite Übersetzen der Shader.
-      await Promise.all([warmLook(scene, stage.renderer.renderer), skaterView.bereit, turnierBild?.bereit, auftragBild?.bereit]);
+      await Promise.all([warmLook(scene, stage.renderer.renderer), skaterView.bereit, turnierBild?.bereit, auftragBild?.bereit, zuZweit?.bereit]);
       durchblick(skaterView.rahmen);
       // Link every program of the run scene (level, skater, NPCs, FX meshes, hidden ones included:
       // three's compile walks all materials) through KHR_parallel_shader_compile before the first frame.
@@ -639,18 +663,12 @@ export function createGameSession(opts: SessionOptions): GameSession {
       await warmScene(stage.renderer.renderer, scene, rig.camera, post.ziel);
       // Generalprobe: alles einmal wirklich zeichnen, auch was sonst erst beim ersten Trick auftaucht
       // (Funken, Staub, Spur). Sonst hakt es genau beim ersten Sprung.
-      const put: (() => void)[] = [];
-      scene.traverse((o) => {
-        const { visible, frustumCulled } = o;
-        if (visible && !frustumCulled) return;
-        put.push(() => {
-          o.visible = visible;
-          o.frustumCulled = frustumCulled;
-        });
-        o.visible = true;
-        o.frustumCulled = false;
-      });
+      // Das erste Bild backt das Licht. Es muss vorher kommen, sonst stehen darin auch Dinge, die im Alltag unsichtbar sind.
       rig.snapTo(curr);
+      post.render(0);
+      const ruhe = generalprobe(scene);
+      rig.snapTo(curr);
+      zuZweit?.probe(curr);
       try {
         post.render(0);
         post.setGlowing(true);
@@ -664,7 +682,8 @@ export function createGameSession(opts: SessionOptions): GameSession {
         }
       } finally {
         leiter.ruhe();
-        for (const f of put) f();
+        ruhe();
+        zuZweit?.ruhe();
       }
       // Dieses Bild kann kurz zu sehen sein, also ein richtiges.
       levelView.update(curr, 0);
@@ -673,6 +692,8 @@ export function createGameSession(opts: SessionOptions): GameSession {
       if (geschichte) auftragBild?.update(geschichte.stand, curr.skater.pos, 0);
       fx.update(curr, 0);
       post.render(0);
+      // Nach einem Update baut der Grafikchip hier alle Pipelines neu. Wer früher losfährt, fährt in den Rückstau.
+      await gpuFertig(stage.renderer.renderer, TUNING.GENERALPROBE_WARTEN_S);
     },
     pause(reason) {
       if (paused || disposed) return;
@@ -681,6 +702,7 @@ export function createGameSession(opts: SessionOptions): GameSession {
       input.setRumbleLoop(null);
       input.exitPointerLock();
       audio.setPaused(true);
+      zuZweit?.pause(true);
       bus.emit({ type: 'pause', tick: world.tick, paused: true, reason });
       opts.spur?.raus(true);
     },
@@ -689,6 +711,7 @@ export function createGameSession(opts: SessionOptions): GameSession {
       paused = false;
       if (!scripted) loop.resume();
       audio.setPaused(false);
+      zuZweit?.pause(false);
       bus.emit({ type: 'pause', tick: world.tick, paused: false, reason: 'player' });
     },
     neustart() {
@@ -752,7 +775,8 @@ export function createGameSession(opts: SessionOptions): GameSession {
           if(n===0&&T?.hilfe)hud.toast(t(T.auslassen?'Deine Tricks zählen doppelt. Mit P kannst du diese Station überspringen.':'Deine Tricks zählen jetzt doppelt.'),T.auslassen?T.plan.runde.dauerS:4);
           audio.uiSound(n > 0 ? 'move' : 'confirm');
         }
-      } else if (!scripted && !paused) { loop.frame(dtS); opts.spur?.bild(dtS, stage.renderer.renderer.getPixelRatio(), VIEWPORT.heightPx); }
+      } else if (zuZweit?.steht && !scripted && !paused) input.nextTick();
+      else if (!scripted && !paused) { loop.frame(dtS); opts.spur?.bild(BILDUHR.echtMs, BILDUHR.rechenMs, stage.renderer.renderer.getPixelRatio() * (stage.quality.innen ?? 1), VIEWPORT.heightPx, stage.renderer.renderer.info); }
       else if (!scripted) input.nextTick(); // drain edges that arrive while paused
       if (meldungen.length) auswerten();
       if (disposed) return;
@@ -785,6 +809,7 @@ export function createGameSession(opts: SessionOptions): GameSession {
       himmel.update();
       bahnFrei(built, geschichte?.stand ?? null);
       levelView.update(view, dtS);
+      zuZweit?.vorFigur(view, dtS, alpha);
       const halb=geschichte?.unten?.l;
       if(halb?.art==='brett'&&!halb.luft&&view.skater.state!=='Grind'){
         skaterView.update({...view,skater:{...view.skater,pose:halb.n>=5?'crouch':'manual',posePhase:halb.brett.neigung*.5+.5}},dtF);
@@ -968,9 +993,10 @@ export function createGameSession(opts: SessionOptions): GameSession {
       if(!beiRudi)auftragBild?.teile.freieSicht(rig.camera.position);
       // Nur für den Schlussblick die Decke und den hängenden Donut vor der Kamera abschneiden.
       const ueberblick=standAuftrag?.platz?.art==='domino' && standAuftrag.fertig;
+      zuZweit?.nachKamera(rig.camera, stage.width, stage.height, dtS);
       const nah=rig.camera.near;
       if(ueberblick){rig.camera.near=44.5;rig.camera.updateProjectionMatrix();}
-      post.render(dtS);
+      if (zuZweit?.zeichne) zuZweit.zeichne(post, dtS); else post.render(dtS);
       if(ueberblick){rig.camera.near=nah;rig.camera.updateProjectionMatrix();}
       if(standAuftrag?.platz?.art==='foto')auftragBild?.platz.abzug(standAuftrag.platz,opts.canvas,rig.camera);
       if (beiRudi) for (const { layers, maske } of tribuene) layers.mask = maske;
@@ -998,8 +1024,8 @@ export function createGameSession(opts: SessionOptions): GameSession {
       }
     },
     resize(w, h) {
+      rig.setAspect(zuZweit?.format?.(w, h) ?? w / h);
       post.setSize(w, h);
-      rig.setAspect(w / h);
     },
     setQuality(q: QualitySettings) {
       lighting.setQuality(q);
@@ -1024,6 +1050,7 @@ export function createGameSession(opts: SessionOptions): GameSession {
       post.dispose();
       fx.dispose();
       skaterView.dispose();
+      zuZweit?.dispose();
       turnierBild?.dispose();
       probe?.geometry.dispose();probe?.material.dispose();
       werkBild?.dispose();

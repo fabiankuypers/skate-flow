@@ -10,7 +10,7 @@ import type { Buehne } from '../leben';
 import { eigenheit, gischt, klang, RUMMEL, TAU, Vielfach, weich, wuerfel, type Form } from './basis';
 
 // Bewusst Tiere: Dunkle Steinfiguren mit Menschengesicht sahen aus wie eine Karikatur der Leute dort.
-const STEIN = ['#9cc05c', '#86ad4c', '#b2d074', '#8fb87a'] as const, BAUCH = '#f1ecc6', MUND = '#c65a4e', FUSS = '#7fa645', BLATT = '#3fa36a', BLATTRAND = '#8fdc8a', BLUETE = '#ff8fb8', STIEL = '#5d8f3e', LEUCHT = 0.3;
+const STEIN = ['#77796a', '#6b6f60', '#828271', '#70745f'] as const, BAUCH = '#a89f88', MUND = '#4c3a33', FUSS = '#6d6f60', BLATT = '#33613a', BLATTRAND = '#6c8a4a', BLUETE = '#d9849f', STIEL = '#4d6a34', LEUCHT = 0.05;
 /** Verwitterter grüner Stein in festen Flecken. */
 const stein = (u: number, v: number): string => STEIN[Math.floor(wuerfel(Math.floor(u * 9) * 17 + Math.floor(v * 11), 3) * 3.999)]!;
 
@@ -53,13 +53,13 @@ function tanze(h: Haltung, art: number, p: number): void {
 export function eigenheitUbud(b: Buehne, built: BuiltLevel): void {
   eigenheit(b, built, (w) => {
     const N = PLAETZE.length, G = 1.28;
-    const teil = (n: number, bau: (f: Form) => void): Vielfach => { const v = new Vielfach(w.g, n, bau, 0.92); v.netz.castShadow = true; return v; };
+    const teil = (n: number, bau: (f: Form) => void): Vielfach => { const v = new Vielfach(w.g, n, bau, 0.92, 'stein'); v.netz.castShadow = true; return v; };
     const rumpf = teil(N, (f) => f.kugel(0, 0.02, 0, 0.42, 0.3, 0.34, stein, LEUCHT).kugel(0, 0.32, 0.03, 0.45, 0.42, 0.39, stein, LEUCHT).kugel(0, 0.24, 0.13, 0.35, 0.4, 0.34, BAUCH, LEUCHT));
     // Breites Froschmaul, Augen oben auf dem Kopf, keine Nase, keine Ohren
     const kopf = teil(N, (f) => {
       f.kugel(0, 0.24, 0.02, 0.5, 0.27, 0.4, stein, LEUCHT).kugel(0, 0.13, 0.07, 0.46, 0.2, 0.38, BAUCH, LEUCHT);
       f.rohr(Array.from({ length: 13 }, (_, i) => { const a = -1.15 + (i * 2.3) / 12; return [0.475 * Math.sin(a), 0.19 + 0.05 * a * a, 0.055 + 0.41 * Math.cos(a), 0.022] as [number, number, number, number]; }), MUND, 0.2, { n: 24, m: 6 });
-      for (const s of [-1, 1]) f.kugel(s * 0.25, 0.47, 0.06, 0.17, 0.17, 0.16, stein, LEUCHT).kugel(s * 0.26, 0.49, 0.13, 0.125, 0.125, 0.115, '#fffbe8', 0.42, 10, 14).kugel(s * 0.07, 0.31, 0.385, 0.016, 0.012, 0.012, STIEL, 0, 6, 8);
+      for (const s of [-1, 1]) f.kugel(s * 0.25, 0.47, 0.06, 0.17, 0.17, 0.16, stein, LEUCHT).kugel(s * 0.26, 0.49, 0.13, 0.125, 0.125, 0.115, '#ded3b4', 0.1, 10, 14).kugel(s * 0.07, 0.31, 0.385, 0.016, 0.012, 0.012, STIEL, 0, 6, 8);
     });
     const pupille = teil(N, (f) => { for (const s of [-1, 1]) f.kugel(s * 0.26, 0.49, 0.235, 0.066, 0.034, 0.022, '#15120e', 0, 6, 10); });
     const oberarm = teil(N * 2, (f) => f.rohr([[0, 0.02, 0, 0.12], [0, -0.2, 0, 0.1], [0, -0.38, 0, 0.085]], stein, LEUCHT, { n: 6, m: 10 }));

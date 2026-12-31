@@ -26,7 +26,7 @@ export function styleOf(
   tag: SurfaceTag,
   patch: Partial<EmitStyle> = {},
 ): EmitStyle {
-  return { surfaceId: p.id, material: defaultMaterial(p, ctx.env), role, tag, ...patch };
+  return { surfaceId: p.id, material: defaultMaterial(p, ctx.env), role, tag, ...(role === 'surface' && p.kind === 'ground' ? { ownPart: true } : {}), ...patch };
 }
 
 export const DOWN: Vec3 = { x: 0, y: -1, z: 0 };

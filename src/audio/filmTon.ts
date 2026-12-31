@@ -5,6 +5,7 @@
 import LIPPEN from '../film/lippen.json';
 import type { RummelBank } from './rummelBank';
 import { SILENT, filter, gain } from './synth';
+import { holePuffer } from '../render/holen';
 
 export interface Sprechprobe {
   /** Sekunden seit Beginn der Aufnahme. */
@@ -48,7 +49,7 @@ export class FilmTon {
     const w = this.wege();
     if (!w) return Promise.resolve(null);
     if (!p) {
-      p = fetch(new URL(`${import.meta.env?.BASE_URL ?? './'}story/${id}.mp3?v=${fassung(id)}`, document.baseURI)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((a) => w.ctx.decodeAudioData(a))
+      p = holePuffer(new URL(`${import.meta.env?.BASE_URL ?? './'}story/${id}.mp3?v=${fassung(id)}`, document.baseURI).href).then((a) => w.ctx.decodeAudioData(a))
         .catch((e: unknown) => { console.warn(`Stimme ${id} fehlt:`, e); return null; });
       this.puffer.set(id, p);
     }

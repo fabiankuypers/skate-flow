@@ -60,14 +60,14 @@ function rinne(k: Kit, built: BuiltLevel, r: RailDef): void {
   const st = stellen(built, r, 0.7);
   // Die Fahrlinie ist der fahrerseitige Rand; das Rohr hängt darunter.
   const bogen = Array.from({ length: 7 }, (_, i): [number, number] => { const a = (i / 6) * Math.PI; return [-Math.cos(a) * 0.13, 0.02 + Math.sin(a) * 0.13]; });
-  zug(k, 'bamboo', st, bogen, '#d9bd6a');
-  zug(k, 'bamboo', st, [...bogen].reverse().map(([q, u]): [number, number] => [q * 0.8, u * 0.8 + 0.01]), '#a98a45');
+  zug(k, 'bambooPole', st, bogen, '#d9bd6a');
+  zug(k, 'bambooPole', st, [...bogen].reverse().map(([q, u]): [number, number] => [q * 0.8, u * 0.8 + 0.01]), '#a98a45');
   zug(k, 'glow', st, [[0.1, 0.055], [-0.1, 0.055]], (i) => (i % 3 === 0 ? [0.32, 0.62, 0.66] : [0.2, 0.46, 0.52]));
   st.forEach((s, i) => {
     if (i % 3 !== 1) return;
     // Wo die Rinne fast auf dem Boden liegt, braucht sie keine Stöcke
-    if (s.p[1] - s.boden > 0.26)    for (const d of [-1, 1]) k.tube('bamboo', [[s.p[0] + s.q[0] * 0.24 * d, s.boden, s.p[2] + s.q[2] * 0.24 * d], [s.p[0] - s.q[0] * 0.12 * d, s.p[1] - 0.06, s.p[2] - s.q[2] * 0.12 * d]], 0.028, 6, '#b99645');
-    k.tube('bamboo', cutPath(st.map((e): P3 => [e.p[0], e.p[1] - 0.075, e.p[2]]), s.s - 0.05, s.s + 0.05), 0.145, 10, '#8a6a30');
+    if (s.p[1] - s.boden > 0.26)    for (const d of [-1, 1]) k.tube('bambooPole', [[s.p[0] + s.q[0] * 0.24 * d, s.boden, s.p[2] + s.q[2] * 0.24 * d], [s.p[0] - s.q[0] * 0.12 * d, s.p[1] - 0.06, s.p[2] - s.q[2] * 0.12 * d]], 0.028, 6, '#b99645');
+    k.tube('bambooPole', cutPath(st.map((e): P3 => [e.p[0], e.p[1] - 0.075, e.p[2]]), s.s - 0.05, s.s + 0.05), 0.145, 10, '#8a6a30');
   });
 }
 
@@ -75,17 +75,19 @@ const BRETT: readonly string[] = ['#f4efe2', '#f2a33c', '#2fa7a0', '#e8563f', '#
 /** Canggu: Bambusgeländer, dahinter stecken Surfbretter im Sand. */
 function bambus(k: Kit, built: BuiltLevel, r: RailDef): void {
   const st = stellen(built, r, 0.62), oben = st.map((s): P3 => [s.p[0], s.p[1] - 0.045, s.p[2]]);
-  k.tube('bamboo', oben, 0.05, 8, '#e0c274');
-  k.tube('bamboo', st.map((s): P3 => [s.p[0], Math.max(s.boden + 0.12, s.p[1] - 0.34), s.p[2]]), 0.032, 6, '#c9a95c');
+  k.tube('bambooPole', oben, 0.05, 8, '#c4a86c');
+  k.tube('bambooPole', st.map((s): P3 => [s.p[0], Math.max(s.boden + 0.12, s.p[1] - 0.34), s.p[2]]), 0.032, 6, '#ad9158');
   st.forEach((s, i) => {
     const h = s.p[1] - 0.1 - s.boden;
-    if (i % 4 === 0) { k.tube('bamboo', [[s.p[0], s.boden, s.p[2]], [s.p[0], s.p[1] - 0.05, s.p[2]]], 0.045, 7, '#b9984c'); return; }
-    if (h < 0.2 || h > 0.75) return;
+    if (i % 4 === 0) { k.tube('bambooPole', [[s.p[0], s.boden, s.p[2]], [s.p[0], s.p[1] - 0.05, s.p[2]]], 0.045, 7, '#9f8348'); return; }
+    if (h < 0.5 || h > 0.75) return; // unter niedrigen Stangen sähe ein Brett wie eine Scheibe aus
     // Brett: spitze Nase knapp unter der Stange, flach nach außen gelehnt.
     const f = BRETT[(i * 5 + r.id.length) % BRETT.length]!, g = BRETT[(i * 3 + 2) % BRETT.length]!;
+    // Schlank bleiben: Unter einer niedrigen Stange würde ein breites Brett zur Scheibe
+    const breit = Math.min(1, h / 0.68), umriss = [[0.09, 0], [0.13, 0.05], [0.165, 0.18], [0.185, 0.36], [0.18, 0.54], [0.155, 0.7], [0.115, 0.84], [0.06, 0.95], [0, 1]] as const;
     for (const seite of [-1, 1]) {
       const P = (a: number, y: number): P3 => [s.p[0] + s.t[0] * a + s.q[0] * seite * 0.045, s.boden + y * h, s.p[2] + s.t[2] * a + s.q[2] * seite * 0.045];
-      const rand: P3[] = [P(-0.13, 0), P(0.13, 0), P(0.21, 0.35), P(0.19, 0.66), P(0.1, 0.9), P(0, 1), P(-0.1, 0.9), P(-0.19, 0.66), P(-0.21, 0.35)], uv = rand.map((_, n): [number, number] => [n * 0.1, 0]);
+      const rand: P3[] = [...umriss.map(([a, y]) => P(a * breit, y)), ...[...umriss].reverse().slice(1).map(([a, y]) => P(-a * breit, y))], uv = rand.map((_, n): [number, number] => [n * 0.1, 0]);
       k.poly('paint', seite > 0 ? rand : [...rand].reverse(), uv, f);
       const Q = (a: number, y: number): P3 => { const p = P(a, y); return [p[0] + s.q[0] * seite * 0.004, p[1], p[2] + s.q[2] * seite * 0.004]; };
       const streif: P3[] = [Q(-0.03, 0.02), Q(0.03, 0.02), Q(0.025, 0.93), Q(-0.025, 0.93)];
@@ -134,8 +136,9 @@ function falz(k: Kit, built: BuiltLevel, r: RailDef): void {
     E([P(0, -0.24, 0.01), P(0, 0.24, 0.01), P(0, 0, e.p[1] - e.boden - 0.004)], '#ffd83a');
   }
   const kante = (i: number): Tint => (i < 2 || i > n - 3 ? '#ffd83a' : farbe(i));
-  zug(k, 'paint', st, [[-0.24, 'boden'], [0, 0.004]], kante);
-  zug(k, 'paint', st, [[0, 0.004], [0.24, 'boden']], (i) => { const f = farbe(i) as readonly [number, number, number]; return [f[0] * 0.6, f[1] * 0.6, f[2] * 0.6]; });
+  // Der Handlauf liegt obenauf: Reichte die Kante bis zur Linie, schnitte sie in Kurven durch ihn hindurch
+  zug(k, 'paint', st, [[-0.24, 'boden'], [0, 0.055]], kante);
+  zug(k, 'paint', st, [[0, 0.055], [0.24, 'boden']], (i) => { const f = farbe(i) as readonly [number, number, number]; return [f[0] * 0.6, f[1] * 0.6, f[2] * 0.6]; });
 }
 
 const KLEIDER = { mauer, rinne, bambus, laternen, treibholz, falz } as const;

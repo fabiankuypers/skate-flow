@@ -7,6 +7,7 @@
 
 import { Quaternion, Vector3 } from 'three';
 import type { SkaterSnapshot } from '../../core/types';
+import { FLAT_FLIP } from '../../data/tricks';
 import { wegZwischen, zielHaltung, type Weg } from './haltung';
 import { K, KANAELE, klemme, N_KANAL, spur, stufe, vektor, type Vektor } from './kanal';
 
@@ -159,12 +160,14 @@ export function createBewegung(): Bewegung {
       const variante = k.pose === 'grab' && k.grabId ? k.grabId : k.poseVariant;
       const neu = `${k.pose}|${variante ?? ''}|${k.stance}`;
       if (neu !== schluessel) seit = 0;
+      const imStand = k.flipId !== null && (k.pose === 'manual' || k.pose === 'noseManual') && variante !== null && FLAT_FLIP[variante] !== undefined;
       zielHaltung({
         pose: k.pose, variant: variante, phase: k.posePhase, ...(k.griffPhase === undefined ? {} : { griff: k.griffPhase }), charge: klemme(k.crouchCharge, 0, 1), seit, luftS, steig: k.vel.y, zeit,
         obenT: oben.x * s, obenN: -oben.z, tempo: k.pose === 'walk' && k.state === 'Climb' ? Math.abs(k.vel.y) : Math.hypot(k.vel.x, k.vel.z), rueck: k.fakie,
+        ...(imStand ? { dreh: k.flipPhase } : {}), ...(k.schlag === undefined ? {} : { schlag: k.schlag }), ...(k.wurf === undefined ? {} : { wurf: k.wurf }),
       }, ziel);
       // Läuft unter einem Grab noch ein Flip, warten Füße und Hand auf das Brett.
-      if (k.flipId && k.pose !== 'flip') {
+      if (k.flipId && k.pose !== 'flip' && !imStand) {
         const frei = stufe(0, 0.12, k.flipPhase) * (1 - stufe(0.78, 0.98, k.flipPhase));
         for (const c of ['ffLock', 'fbLock', 'gfW', 'gbW'] as const) ziel[K[c]] = (ziel[K[c]] as number) * (1 - frei);
         for (const c of ['ffH', 'fbH'] as const) ziel[K[c]] = (ziel[K[c]] as number) + (0.34 - (ziel[K[c]] as number)) * frei;

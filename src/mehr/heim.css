@@ -1,0 +1,65 @@
+/* src/mehr/heim.css: geteilter Bildschirm. Jedes Fenster trägt die Farbe seines Spielers, wie sein Shirt und seine Feuerbälle. */
+.ui:has(.heim:not([hidden])) .ui__hud .hud > :not(.hud__toasts) { display: none; }
+.heim__fenster { position: absolute; overflow: hidden; border-top: 5px solid var(--farbe); }
+.ui:not([data-seite='hud']) .heim > .heim__fenster { visibility: visible; }
+.ui:not([data-seite='hud']) .heim .heim__kasten { visibility: hidden; }
+.heim__kasten { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.heim .hud__left { left: calc(var(--links, 2.4vw) + 4.6em); }
+/* Vor hellem Himmel und vom Sofa aus lesbar: Punkte groß auf dunklem Grund. */
+.heim .hud__score { width: max-content; min-width: 2.2em; padding: 0 0.25em 0.04em; background: rgba(23, 20, 15, 0.72); font-size: clamp(44px, 4.7vw, 80px); }
+.heim .hud__score.is-running { transform: none; }
+/* Oben in der Mitte steht die Uhr. */
+.heim--2:not(.is-hoch) .heim__fenster:nth-child(2) { --links: 10vw; }
+.heim .hud__right { max-width: 40%; }
+.heim .combo { width: 96%; }
+.heim :is(.weltsatz, .hud__clock, .runde) { display: none; }
+.heim .zwei__rand { width: 52vmax; height: 52vmax; margin: -26vmax 0 0 -26vmax; }
+.heim .vorlauf { z-index: 5; }
+.heim__nr { position: absolute; left: var(--links, 2.4vw); top: 3vh; min-width: 1.35em; padding: 0 0.28em 0.04em; background: var(--farbe); color: var(--teer); text-shadow: none; text-align: center; font: 400 clamp(44px, 4.7vw, 80px)/1.04 var(--titel); }
+.heim__nr--klein { position: static; font-size: clamp(24px, 2.4vw, 40px); }
+.heim__krone { position: absolute; left: 0; right: 0; top: 100%; font-size: 1.25em; line-height: 1; color: var(--gelb); text-shadow: var(--rand); opacity: 0; transform: translateY(-0.3em); transition: opacity 0.25s, transform 0.25s; }
+.heim__krone.is-an { opacity: 1; transform: none; }
+/* Kronenjagd: statt der Punkte die Zeit mit Krone. */
+.heim__zeit { display: none; position: absolute; left: calc(var(--links, 2.4vw) + 4.6em); top: 3vh; padding: 0 0.25em 0.04em; background: rgba(23, 20, 15, 0.72); font: 400 clamp(44px, 4.7vw, 80px)/1 var(--titel); font-variant-numeric: tabular-nums; }
+.heim.is-jagd .heim__zeit { display: block; }
+.heim.is-jagd .hud__score { visibility: hidden; }
+/* Trennlinien zwischen den Fenstern */
+.heim__kreuz::before, .heim__kreuz::after { content: ''; position: absolute; background: var(--teer); }
+.heim__kreuz::before { left: calc(50% - 3px); top: 0; bottom: 0; width: 6px; }
+.heim__kreuz::after { left: 0; right: 0; top: calc(50% - 3px); height: 6px; }
+.heim--2 .heim__kreuz::after, .heim--2.is-hoch .heim__kreuz::before { display: none; }
+.heim--2.is-hoch .heim__kreuz::after { display: block; }
+.heim__mitte { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: auto; }
+.heim__mitte .zwei__uhr { padding: 0.08em 0.4em 0.14em; background: var(--teer); }
+/* Übereinander: am rechten Ende der Trennlinie. In der Mitte stünde die Uhr auf der Kombo von Spieler 1 und der Krone von Spieler 2. */
+.heim--2.is-hoch .heim__mitte { left: auto; right: 0; top: 50%; transform: translateY(-50%); }
+/* Über dem Kreuz: Darunter stehen die Nummern der unteren Spieler. */
+.heim__mitte--4 { top: 50%; transform: translate(-50%, -100%); }
+.heim:has(.heim__ergebnis:not([hidden])) .heim__mitte { left: 50%; right: auto; top: auto; bottom: 6vh; z-index: 2; padding: 0; background: none; transform: translateX(-50%); }
+.heim:has(.heim__ergebnis:not([hidden])) .heim__zeile { display: none; }
+/* Zu dritt gehört das vierte Feld dem Punktestand. */
+.heim__mitte--3 { left: 50%; right: 0; top: 50%; bottom: 0; transform: none; justify-content: center; gap: 1.6vh; padding: 2vh 3vw; background: var(--teer); }
+.heim__mitte--3 .zwei__uhr { font-size: clamp(48px, 6vw, 110px); }
+.heim__zeile { display: grid; grid-template-columns: auto 1fr 7em; align-items: center; gap: 0.6em; width: 100%; font: 400 clamp(24px, 2.4vw, 40px)/1.2 var(--titel); font-variant-numeric: tabular-nums; }
+.heim__zeile > :last-child { text-align: right; font-size: 0.9em; }
+.heim__balken { height: 0.8em; background: var(--farbe); transform-origin: left; transition: transform 0.3s ease-out; }
+.heim__ergebnis { left: 0; right: 0; top: 0; bottom: 0; transform: none; justify-content: center; background: rgba(23, 20, 15, 0.66); }
+.heim__ergebnis .zwei__saeulen { height: 40vh; }
+/* Unter dem Ergebnis stören die Pfeile. */
+.heim:has(.heim__ergebnis:not([hidden])) .zwei__marke { visibility: hidden; }
+
+.heimwahl { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: center; gap: 3.4vh; padding: 5vh 5vw; background: var(--teer); pointer-events: auto; }
+.heimwahl__karten { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.4vw; }
+.heimwahl__karte { display: flex; flex-direction: column; gap: 0.5em; min-height: 40vh; padding: 0.9em 1em 1em; background: rgba(246, 239, 224, 0.07); border-top: 0.4em solid var(--farbe); font-weight: 700; }
+.heimwahl__karte:not(.is-da) { opacity: 0.72; }
+.heimwahl__karte.is-bereit { background: var(--farbe); color: var(--teer); text-shadow: none; }
+.heimwahl__zahl { font: 400 clamp(54px, 6vw, 110px)/1 var(--titel); color: var(--farbe); }
+.heimwahl__karte.is-bereit .heimwahl__zahl { color: inherit; }
+.heimwahl__wort { font: 400 clamp(24px, 2.4vw, 42px)/1.15 var(--titel); }
+.heimwahl__tasten, .heimwahl__feuer > span { display: flex; align-items: center; gap: 0.3em; }
+.heimwahl__tasten { min-height: 2em; }
+.heimwahl__feuer { display: flex; flex-direction: column; gap: 0.45em; margin-top: auto; }
+.heimwahl__spiel { display: flex; align-items: center; gap: 0.7em; }
+.heimwahl p { font-size: 1.2em; }
+.ui .heimwahl__zu { align-self: flex-start; display: flex; align-items: center; gap: 0.4em; font-weight: 700; }
+@media (max-aspect-ratio: 1 / 1) { .heimwahl__karten { grid-template-columns: repeat(2, minmax(0, 1fr)); } .heimwahl__karte { min-height: 22vh; } }

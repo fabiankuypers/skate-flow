@@ -5,6 +5,8 @@
 
 import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace, type Texture } from 'three';
 import { TROPEN, type TropicLeaf } from './artTropen';
+import { faecher, halme, kleinlaub, krone, wedel } from './blattwerk';
+import { figur, schriftzug, type Zug } from './graffiti';
 import { drawText, textWidth, type TextStyle } from './glyphs';
 import { rng } from './noise';
 
@@ -14,6 +16,8 @@ export type Painter = (g: G2, w: number, h: number) => void;
 export type Cell = readonly [x: number, y: number, w: number, h: number, paint: Painter];
 
 export const ATLAS = 2048;
+/** Die Malerei braucht mehr Platz: neun Schriftzüge und zwei Figuren unter dem alten Quadrat. */
+const HOCH_MALEREI = 3072;
 
 const TEAL = '#1f5a5c', CREAM = '#efe2c4', RED = '#a93b30', INK = '#26241f';
 
@@ -366,44 +370,7 @@ function speckle(g: G2, w: number, h: number, seed: number, density: number, max
   g.restore();
 }
 
-/** Großes Stück: Schatten, Kontur, Füllung mit Verlauf, Glanzlichter, Tropfen. */
-function piece(text: string, c1: string, c2: string, line: string, back: string, seed: number): Painter {
-  return (g, w, h) => {
-    const r = rng(seed);
-    g.fillStyle = back;
-    for (let i = 0; i < 9; i++) {
-      g.beginPath();
-      g.ellipse(w * (0.12 + (i / 8) * 0.76), h * (0.52 + (r() - 0.5) * 0.12), h * (0.3 + r() * 0.12), h * (0.33 + r() * 0.08), 0, 0, 7);
-      g.fill();
-    }
-    const s: TextStyle = fit(text, { size: h * 0.6, weight: 0.36, fill: c1, spacing: -0.13, wobble: 1, round: true, slant: 0.06 }, w * 0.8);
-    drawText(g, text, w / 2, h * 0.52, { ...s, fill: line, outline: [line, 0.055], shadow: [line, 0.06, 0.07] });
-    const layer = document.createElement('canvas');
-    layer.width = w;
-    layer.height = h;
-    const l = layer.getContext('2d') as G2;
-    drawText(l, text, w / 2, h * 0.52, s);
-    l.globalCompositeOperation = 'source-atop';
-    const gr = l.createLinearGradient(0, h * 0.2, 0, h * 0.85);
-    gr.addColorStop(0, c1);
-    gr.addColorStop(0.55, c1);
-    gr.addColorStop(0.6, c2);
-    gr.addColorStop(1, c2);
-    l.fillStyle = gr;
-    l.fillRect(0, 0, w, h);
-    l.fillStyle = 'rgba(255,255,255,0.18)';
-    for (let i = 0; i < 26; i++) {
-      l.beginPath();
-      l.arc(r() * w, h * (0.2 + r() * 0.6), 2 + r() * h * 0.03, 0, 7);
-      l.fill();
-    }
-    g.drawImage(layer, 0, 0);
-    drawText(g, text, w / 2 - h * 0.025, h * 0.49, { ...s, weight: 0.03, fill: 'rgba(255,250,235,0.75)', spacing: s.spacing as number + 0.33 });
-    g.fillStyle = line;
-    for (let i = 0; i < 10; i++) g.fillRect(w * (0.12 + r() * 0.76), h * 0.8, 2 + r() * 2, h * (0.04 + r() * 0.14));
-    speckle(g, w, h, seed, 0.5);
-  };
-}
+const zug = (text: string, z: Zug, seed: number): Painter => (g, w, h) => { schriftzug(text, z, seed)(g, w, h); speckle(g, w, h, seed, 0.6); };
 
 const tag = (text: string, color: string, seed: number): Painter => (g, w, h) => {
   drawText(g, text, w / 2, h / 2, fit(text, { size: h * 0.56, weight: 0.075, fill: color, slant: 0.32, wobble: 1, round: true, spacing: 0.02 }, w * 0.8));
@@ -495,10 +462,20 @@ const DECALS: Readonly<Record<string, Cell>> = {
     }
     speckle(g, w, h, 92, 0.6);
   }],
-  g1: [1032, 0, 1016, 330, piece('SECO', '#d7b04a', '#b4532f', '#1c1d22', 'rgba(188,196,190,0.85)', 101)],
-  g2: [1032, 338, 1016, 330, piece('KAUZ', '#7fb3ae', '#2e6d78', '#231c22', 'rgba(214,184,160,0.8)', 102)],
-  g3: [1032, 676, 1016, 330, piece('ORO', '#c9c5bb', '#8b8f96', '#20242c', 'rgba(150,62,48,0.85)', 103)],
-  g4: [520, 856, 504, 200, piece('NIX', '#c4604c', '#7d2f3a', '#1d1b20', 'rgba(222,206,170,0.8)', 104)],
+  g1: [1032, 0, 1016, 330, zug('SECO', { art: 'block', farben: ['#f0cf62', '#d98a35', '#b4482c'], kontur: '#1c1d22', tiefe: '#6e2a22', schein: '#e9e2cf', nebel: '176,188,184' }, 101)],
+  g2: [1032, 338, 1016, 330, zug('KAUZ', { art: 'blase', farben: ['#a9d8cf', '#3f97a0', '#23586e'], kontur: '#1f1a22', tiefe: '#e2a04a', schein: '#f1e6cc', nebel: '212,178,150' }, 102)],
+  g3: [1032, 676, 1016, 330, zug('ORO', { art: 'chrom', farben: ['#ffffff'], kontur: '#16171c', tiefe: '#8f2f2b', schein: '#c9584a', nebel: '150,62,48' }, 103)],
+  g4: [520, 856, 504, 200, zug('NIX', { art: 'block', farben: ['#e58a6a', '#b8433f', '#6d2436'], kontur: '#1d1b20', tiefe: '#3d4a5e', schein: '#eadfc4', nebel: '214,198,162' }, 104)],
+  g5: [0, 2052, 1016, 330, zug('FUX', { art: 'wild', farben: ['#f6d06b', '#ef8b3b', '#cf4a2c'], kontur: '#201a1c', tiefe: '#2f5d6b', schein: '#dfeae6', nebel: '94,140,146' }, 105)],
+  g6: [1024, 2052, 1016, 330, zug('MIAU', { art: 'blase', farben: ['#f7c9d3', '#e07a9a', '#a43f6c'], kontur: '#221722', tiefe: '#5b3f7a', schein: '#f7f0e2', nebel: '196,168,196' }, 106)],
+  g7: [0, 2390, 1016, 330, zug('ZACK', { art: 'wild', farben: ['#d5e68a', '#7cb35a', '#2f7a55'], kontur: '#17201d', tiefe: '#c7b13c', schein: '#efeedd', nebel: '120,150,96' }, 107)],
+  g8: [1024, 2390, 1016, 330, zug('LUNA', { art: 'chrom', farben: ['#ffffff'], kontur: '#171522', tiefe: '#3c3f86', schein: '#8fb4d8', nebel: '78,84,140' }, 108)],
+  g9: [0, 2728, 1016, 330, zug('OLEK', { art: 'blase', farben: ['#fbe3a1', '#f2a75b', '#d9603f'], kontur: '#2a1a1c', tiefe: '#2b6f74', schein: '#f2ead6', nebel: '156,176,168' }, 109)],
+  f1: [1024, 2728, 330, 330, (g, w, h) => { figur(0, 121)(g, w, h); speckle(g, w, h, 122, 0.3); }],
+  f2: [1362, 2728, 330, 330, (g, w, h) => { figur(1, 123)(g, w, h); speckle(g, w, h, 124, 0.3); }],
+  t5: [1700, 2728, 340, 104, tag('FUX 3', '#7a2f62', 115)],
+  t6: [1700, 2840, 340, 104, tag('LUNA', '#e4ded0', 116)],
+  t7: [1700, 2952, 340, 104, tag('OLEK', '#23423f', 117)],
   t1: [520, 1064, 246, 90, tag('KAUZ', '#1d1d24', 111)],
   t2: [774, 1064, 246, 90, tag('17 SECO', '#2f4d77', 112)],
   t3: [520, 1162, 246, 90, tag('RIOS', '#7c2a2c', 113)],
@@ -711,72 +688,17 @@ const DECALS: Readonly<Record<string, Cell>> = {
 
 const FOLIAGE: Readonly<Record<string, Cell>> = {
   // Fächerblatt: Stiel unten Mitte, etwa 44 spitze Segmente, außen geschlitzt.
-  fan: [0, 0, 1024, 1024, (g, w, h) => fanLeaf(g, w, h, ['#6f7d42', '#8a944f', '#5b6a38'], 1)],
-  fanDry: [1024, 0, 1024, 1024, (g, w, h) => fanLeaf(g, w, h, ['#a98a58', '#c0a270', '#8a6c42'], 2)],
+  fan: [0, 0, 1024, 1024, (g, w, h) => faecher(g, w, h, ['#6f7d42', '#8a944f', '#5b6a38'], 1)],
+  fanDry: [1024, 0, 1024, 1024, (g, w, h) => faecher(g, w, h, ['#85786a', '#9a8b78', '#655a4d'], 2)],
   // Fiederwedel: Mittelrippe senkrecht, Fiedern zu beiden Seiten.
-  feather: [0, 1024, 512, 1024, (g, w, h) => {
-    const r = rng(7);
-    for (let i = 0; i < 74; i++) {
-      const t = i / 73, y = h * (0.985 - t * 0.95);
-      const len = w * 0.47 * Math.pow(Math.sin(Math.PI * (0.1 + t * 0.86)), 0.6);
-      for (const s of [-1, 1]) {
-        const l = len * (0.86 + r() * 0.2), rise = h * (0.05 + t * 0.045);
-        g.strokeStyle = ['#66763d', '#7f8b48', '#556433', '#8f9654'][Math.floor(r() * 4)] as string;
-        g.lineWidth = w * 0.017;
-        g.lineCap = 'round';
-        g.beginPath();
-        g.moveTo(w / 2, y);
-        g.quadraticCurveTo(w / 2 + s * l * 0.5, y - rise * 0.7, w / 2 + s * l, y - rise * (0.5 + r() * 0.6));
-        g.stroke();
-      }
-    }
-    g.strokeStyle = '#a89b62';
-    g.lineWidth = w * 0.02;
-    g.beginPath();
-    g.moveTo(w / 2, h);
-    g.lineTo(w / 2, h * 0.04);
-    g.stroke();
-  }],
-  grass: [512, 1024, 512, 512, (g, w, h) => blades(g, w, h, ['#b59c62', '#c9b27a', '#8f8248', '#7d7a40'], 90, 21)],
-  grassGreen: [1024, 1024, 512, 512, (g, w, h) => blades(g, w, h, ['#727c3e', '#8d9350', '#a89a58', '#5e6a34'], 80, 22)],
+  feather: [0, 1024, 512, 1024, wedel(['#66763d', '#7f8b48', '#4d5b2e', '#8f9654'], '#a89b62', 7, 0.03, 92, 1.1)],
+  grass: [512, 1024, 512, 512, (g, w, h) => halme(g, w, h, ['#a4966f', '#b8aa84', '#837b50', '#737443'], 90, 21)],
+  grassGreen: [1024, 1024, 512, 512, (g, w, h) => halme(g, w, h, ['#727c3e', '#8d9350', '#a89a58', '#5e6a34'], 80, 22)],
   // Heckenlaub: dichte kleine Blätter
-  hedge: [512, 1536, 512, 512, (g, w, h) => {
-    const r = rng(31);
-    for (let i = 0; i < 1500; i++) {
-      const x = r() * w, y = r() * h;
-      const e = Math.min(x, w - x, y, h - y);
-      if (e < 40 && r() < 0.6 - e / 90) continue;
-      g.fillStyle = ['#46552a', '#5b6a34', '#38451f', '#76823f', '#6a4a30'][Math.floor(r() * 4.15)] as string;
-      g.beginPath();
-      g.ellipse(x, y, 13, 6, r() * 6.28, 0, 7);
-      g.fill();
-    }
-  }],
+  hedge: [512, 1536, 512, 512, (g, w, h) => kleinlaub(g, w, h, rng(31))],
   // Krone aus der Ferne
-  crown: [1024, 1536, 512, 512, (g, w, h) => {
-    const r = rng(41);
-    for (let i = 0; i < 46; i++) {
-      const a = (i / 46) * 6.283 + r() * 0.1, l = w * (0.33 + r() * 0.13);
-      g.strokeStyle = i % 5 ? '#5a6838' : '#8d7a4c';
-      g.lineWidth = 11;
-      g.lineCap = 'round';
-      const x = w / 2 + Math.cos(a) * l, y = h * 0.44 + Math.sin(a) * l * 0.72 + h * 0.08;
-      g.beginPath();
-      g.moveTo(w / 2, h * 0.46);
-      g.quadraticCurveTo(w / 2 + Math.cos(a) * l * 0.6, h * 0.42 + Math.sin(a) * l * 0.5 - h * 0.04, x, y);
-      g.stroke();
-      g.lineWidth = 4;
-      for (let k = 0; k < 9; k++) {
-        const t = 0.35 + k * 0.08, bx = w / 2 + (x - w / 2) * t, by = h * 0.46 + (y - h * 0.46) * t - h * 0.02;
-        g.beginPath();
-        g.moveTo(bx, by);
-        g.lineTo(bx + Math.cos(a + 0.6) * 22, by + Math.sin(a + 0.6) * 22 + 8);
-        g.moveTo(bx, by);
-        g.lineTo(bx + Math.cos(a - 0.6) * 22, by + Math.sin(a - 0.6) * 22 + 8);
-        g.stroke();
-      }
-    }
-  }],
+  crown: [1024, 1536, 512, 512, krone(['#5a6838', '#6d7b42', '#3f4c26', '#7c8449'], '#8d7a4c', 41, 0.5)],
+  efeu: [1536, 1536, 512, 512, efeu],
   weed: [1536, 1024, 512, 512, (g, w, h) => {
     const r = rng(51);
     for (let i = 0; i < 34; i++) {
@@ -801,53 +723,20 @@ const FOLIAGE: Readonly<Record<string, Cell>> = {
   }],
 };
 
-function fanLeaf(g: G2, w: number, h: number, cols: readonly string[], seed: number): void {
-  const r = rng(seed);
-  const cx = w / 2, cy = h * 0.8, n = 46;
-  g.strokeStyle = cols[1] as string;
-  g.lineWidth = w * 0.02;
-  g.beginPath();
-  g.moveTo(cx, h);
-  g.lineTo(cx, cy);
-  g.stroke();
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1), a = Math.PI * (-0.17 + t * 1.34) + Math.PI, da = (Math.PI * 1.34) / n;
-    const len = h * 0.76 * (0.74 + 0.26 * Math.sin(Math.PI * t)) * (0.9 + r() * 0.1) * (Math.abs(t - 0.5) > 0.42 ? 0.72 : 1);
-    const lx = Math.min(w * 0.49 / Math.max(0.05, Math.abs(Math.cos(a))), len);
-    const tip = [cx + Math.cos(a) * lx, cy + Math.sin(a) * lx] as const;
-    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, len);
-    gr.addColorStop(0, cols[2] as string);
-    gr.addColorStop(0.55, cols[i % 2] as string);
-    gr.addColorStop(0.86, cols[1] as string);
-    gr.addColorStop(1, '#b49a62');
-    g.fillStyle = gr;
-    const m = lx * 0.62;
-    g.beginPath();
-    g.moveTo(cx, cy);
-    g.lineTo(cx + Math.cos(a - da * 0.54) * m, cy + Math.sin(a - da * 0.54) * m);
-    g.lineTo(tip[0] + (r() - 0.5) * 12, tip[1] + r() * 14);
-    g.lineTo(cx + Math.cos(a + da * 0.54) * m, cy + Math.sin(a + da * 0.54) * m);
-    g.fill();
-    g.strokeStyle = 'rgba(40,44,18,0.35)';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(cx, cy);
-    g.lineTo(cx + Math.cos(a) * lx * 0.9, cy + Math.sin(a) * lx * 0.9);
-    g.stroke();
-  }
-}
-
-function blades(g: G2, w: number, h: number, cols: readonly string[], n: number, seed: number): void {
-  const r = rng(seed);
-  for (let i = 0; i < n; i++) {
-    const x = w * (0.5 + (r() - 0.5) * 0.5), l = h * (0.35 + r() * 0.6), b = (x / w - 0.5) * w * 0.9 + (r() - 0.5) * w * 0.3;
-    g.fillStyle = cols[Math.floor(r() * cols.length)] as string;
-    const k = 4 + r() * 5;
-    g.beginPath();
-    g.moveTo(x - k, h);
-    g.quadraticCurveTo(x + b * 0.2 - k * 0.4, h - l * 0.6, x + b, h - l);
-    g.quadraticCurveTo(x + b * 0.2 + k * 0.8, h - l * 0.6, x + k, h);
-    g.fill();
+/** Efeu: gelappte Blätter hängen wie Dachziegel übereinander, unten dunkle, oben frische. Der Umriss ist zerfranst, damit keine Kachel zu sehen ist. */
+function efeu(g: G2, w: number, h: number): void {
+  const r = rng(77), ph = [r() * 6.3, r() * 6.3, r() * 6.3], LAPPEN = [[0, -1], [0.3, -0.46], [0.86, -0.42], [0.42, 0.06], [0.66, 0.5], [0.16, 0.36], [0, 0.5]] as const;
+  for (let i = 0; i < 250; i++) {
+    const a = r() * 6.283, rand = 0.36 * (1 + 0.2 * Math.sin(a * 2 + ph[0]!) + 0.16 * Math.sin(a * 5 + ph[1]!) + 0.1 * Math.sin(a * 9 + ph[2]!)), d = rand * Math.sqrt(r()), t = i / 250, s = w * (0.034 + r() * 0.03);
+    const farbe = (t < 0.4 ? ['#27361a', '#2f4120', '#22301a'] : t < 0.8 ? ['#44602c', '#52703a', '#3b5527', '#5d7434'] : ['#6d8a42', '#7e9a4c', '#668038', '#8d6a3c'])[Math.floor(r() * (t < 0.4 ? 3 : t < 0.8 ? 4 : 3.25))]!;
+    g.save(); g.translate(w * (0.5 + Math.cos(a) * d), h * (0.5 + Math.sin(a) * d)); g.rotate(Math.PI + (r() - 0.5) * 1.5); g.scale(s, s * (0.8 + r() * 0.3));
+    g.beginPath(); g.moveTo(0, -1);
+    for (const e of [1, -1]) for (const [x, y] of e > 0 ? LAPPEN.slice(1) : [...LAPPEN].reverse().slice(1)) g.lineTo(x * e, y);
+    g.closePath(); g.fillStyle = farbe; g.fill();
+    // Adern hell, eine Blatthälfte im Schatten
+    g.beginPath(); g.moveTo(0, -1); for (const [x, y] of LAPPEN.slice(1)) g.lineTo(x, y); g.closePath(); g.fillStyle = 'rgba(12,20,6,0.24)'; g.fill();
+    g.strokeStyle = 'rgba(206,214,150,0.42)'; g.lineWidth = 0.055; g.beginPath(); for (const [x, y] of [[0, -0.82], [0.62, -0.32], [-0.62, -0.32], [0.44, 0.36], [-0.44, 0.36]] as const) { g.moveTo(0, 0.4); g.lineTo(x, y); } g.stroke();
+    g.restore();
   }
 }
 
@@ -987,12 +876,13 @@ function bleed(g: G2, w: number, h: number): void {
   c.width = c.height = 0;
 }
 
-function atlas(cells: Readonly<Record<string, Cell>>, bg: string | null, name: string): Texture {
+function atlas(cells: Readonly<Record<string, Cell>>, bg: string | null, name: string, hoch = ATLAS): Texture {
   if (!canCanvas()) return blank();
   const c = document.createElement('canvas');
-  c.width = c.height = ATLAS;
+  c.width = ATLAS;
+  c.height = hoch;
   const g = c.getContext('2d', { willReadFrequently: true }) as G2;
-  if (bg) plain(g, ATLAS, ATLAS, bg);
+  if (bg) plain(g, ATLAS, hoch, bg);
   for (const [x, y, w, h, paint] of Object.values(cells)) {
     const t = document.createElement('canvas');
     t.width = w;
@@ -1004,13 +894,13 @@ function atlas(cells: Readonly<Record<string, Cell>>, bg: string | null, name: s
   }
   let tex: Texture;
   if (!bg) {
-    bleed(g, ATLAS, ATLAS);
+    bleed(g, ATLAS, hoch);
     // Rohdaten statt Canvas: ein Canvas speichert vormultipliziert und verlöre die Randfarbe wieder.
-    const src = g.getImageData(0, 0, ATLAS, ATLAS).data;
+    const src = g.getImageData(0, 0, ATLAS, hoch).data;
     const flipped = new Uint8Array(src.length);
     const row = ATLAS * 4;
-    for (let y = 0; y < ATLAS; y++) flipped.set(src.subarray(y * row, (y + 1) * row), (ATLAS - 1 - y) * row);
-    tex = new DataTexture(flipped, ATLAS, ATLAS, RGBAFormat);
+    for (let y = 0; y < hoch; y++) flipped.set(src.subarray(y * row, (y + 1) * row), (hoch - 1 - y) * row);
+    tex = new DataTexture(flipped, ATLAS, hoch, RGBAFormat);
     c.width = c.height = 0;
   } else tex = new CanvasTexture(c);
   tex.name = `look:${name}`;
@@ -1035,7 +925,7 @@ const once = (key: string, make: () => Texture): Texture => {
   return t;
 };
 
-export const createArtAtlas = (kind: 'sign' | 'decal'): Texture => once(kind, () => (kind === 'sign' ? atlas(SIGNS, '#b8ab92', 'schilder') : atlas(DECALS, null, 'malerei')));
+export const createArtAtlas = (kind: 'sign' | 'decal'): Texture => once(kind, () => (kind === 'sign' ? atlas(SIGNS, '#b8ab92', 'schilder') : atlas(DECALS, null, 'malerei', HOCH_MALEREI)));
 export const createFoliageAtlas = (): Texture => once('leaf', () => atlas(FOLIAGE, null, 'laub'));
 export const createTropicAtlas = (): Texture => once('leafT', () => atlas(TROPEN, null, 'tropenlaub'));
 /** Weitere Atlanten mit transparentem Grund (ortKunst.ts, weitere Orte): einmal zeichnen, danach aus dem Speicher. */
@@ -1057,8 +947,11 @@ export const createInteriorTexture = (): Texture => once('interior', () => {
 });
 
 export type SignName = 'loma' | 'mercado' | 'llantas' | 'lava' | 'pan' | 'surco' | 'cauce' | 'tacos' | 'foto' | 'hotel' | 'board1' | 'board2' | 'board3' | 'p1' | 'p2' | 'p3' | 'p4' | 'tariff' | 'street' | 'noskate' | 'stop' | 'clock' | 'door' | 'grille' | 'fan' | 'meter' | 'relief';
-export type DecalName = 'ader' | 'fisch' | 'falda' | 'g1' | 'g2' | 'g3' | 'g4' | 't1' | 't2' | 't3' | 't4' | 'pegel' | 'leak' | 'oil' | 'manhole' | 'bars' | 'yellow' | 'white' | 'skid' | 'crack' | 'grate' | 'paste' | 'litter' | 'ghost' | 'damp' | 'puddle' | 'warung';
-export type LeafName = 'fan' | 'fanDry' | 'feather' | 'grass' | 'grassGreen' | 'hedge' | 'crown' | 'weed' | TropicLeaf;
+export type DecalName = 'ader' | 'fisch' | 'falda' | 'g1' | 'g2' | 'g3' | 'g4' | 'g5' | 'g6' | 'g7' | 'g8' | 'g9' | 'f1' | 'f2' | 't1' | 't2' | 't3' | 't4' | 't5' | 't6' | 't7' | 'pegel' | 'leak' | 'oil' | 'manhole' | 'bars' | 'yellow' | 'white' | 'skid' | 'crack' | 'grate' | 'paste' | 'litter' | 'ghost' | 'damp' | 'puddle' | 'warung';
+/** Große Schriftzüge und Kürzel, aus denen Rampen und Wände ziehen. */
+export const ZUEGE = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'g9'] as const satisfies readonly DecalName[];
+export const KUERZEL = ['t1', 't2', 't3', 't4', 't5', 't6', 't7'] as const satisfies readonly DecalName[];
+export type LeafName = 'fan' | 'fanDry' | 'feather' | 'grass' | 'grassGreen' | 'hedge' | 'crown' | 'weed' | 'efeu' | TropicLeaf;
 
 export type UvRect = readonly [u0: number, v0: number, u1: number, v1: number];
 
@@ -1066,8 +959,8 @@ export type UvRect = readonly [u0: number, v0: number, u1: number, v1: number];
 export function artUv(kind: 'sign' | 'decal' | 'leaf', name: string): UvRect {
   const c = (kind === 'sign' ? SIGNS : kind === 'decal' ? DECALS : FOLIAGE[name] ? FOLIAGE : TROPEN)[name];
   if (!c) throw new Error(`look: Atlasfeld ${name} fehlt`);
-  const [x, y, w, h] = c;
-  return [(x + 1) / ATLAS, 1 - (y + h - 1) / ATLAS, (x + w - 1) / ATLAS, 1 - (y + 1) / ATLAS];
+  const [x, y, w, h] = c, H = kind === 'decal' ? HOCH_MALEREI : ATLAS;
+  return [(x + 1) / ATLAS, 1 - (y + h - 1) / H, (x + w - 1) / ATLAS, 1 - (y + 1) / H];
 }
 
 /** Seitenverhältnis Breite zu Höhe eines Feldes. */

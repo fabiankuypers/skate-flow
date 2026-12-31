@@ -1,8 +1,10 @@
 import { schild } from '../../../look/themes/northside';
-import { Group, CylinderGeometry, Mesh, MeshBasicMaterial, ConeGeometry, DoubleSide } from 'three';
+import { Group, CylinderGeometry } from 'three';
+import { lichtkegel } from '../nass';
 import { TUNING as T } from '../../../core/tuning';
 import { Form, gelb, weiss, leder, mint, rot } from '../modelle';
-import { messing, wein, gastBild } from './figuren';
+import { takt } from '../gaenger';
+import { messing, wein, gastBild, gastLaeufer } from './figuren';
 import { note, becken } from './requisiten';
 import { kreis, type Zeichnen } from './saalbild';
 import { tasteX, melodie } from './klavier';
@@ -62,7 +64,9 @@ export function klangBild(g: Group): Zeichnen {
     const f = new Form(),
       aktiv = new Form();
     f.box(leder, 0, -0.17, 0, 14, 0.5, 50);
-    f.box(weiss, 0, 0.15, 0, 13.63, 0.19, 49.9, 0.09);
+    f.box('#e9dfc8', 0, 0.12, 0, 13.6, 0.25, 49.9, 0.12);
+    // Schmale helle Kante vorn, damit jede Taste als eigener Körper lesbar ist
+    f.box('#f6eedc', 0, 0.2, 24.4, 13.3, 0.1, 0.5, 0.04);
     aktiv.box(i % 2 ? mint : gelb, 0, 0.205, 0, 13.54, 0.24, 49.84, 0.09, true);
     const rotForm = new Form();
     rotForm.box(rot, 0, 0.205, 0, 13.54, 0.24, 49.84, 0.09, true);
@@ -74,7 +78,7 @@ export function klangBild(g: Group): Zeichnen {
     n.scale.setScalar(3);
     o.position.x = tasteX(i);
     // Große Zahl auf jeder Taste. Die Kamera blickt immer nach -z, nur so steht sie aufrecht.
-    const zahl = schild([String(i + 1)], 9, 9, { grund: '#ffffff', farbe: '#2a1026', leuchtet: true });
+    const zahl = schild([String(i + 1)], 9, 9, { grund: null, farbe: '#2a1026', kontur: '#c9a24a' });
     zahl.rotation.set(-Math.PI / 2, 0, 0);
     zahl.position.set(0, 0.36, 2);
     o.add(an, nein, n, zahl);
@@ -137,12 +141,9 @@ export function nachtBild(g: Group): Zeichnen {
     return { o, schnarch };
   });
   const posten = [0, 1].map(() => {
-    const o = gastBild(true),
-      kegel = new Mesh(
-        new ConeGeometry(3.48, 12, 22, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 6),
-        new MeshBasicMaterial({ color: '#ffdc60', opacity: 0.34, transparent: true, side: DoubleSide, depthWrite: false }),
-      );
-    g.add(o, kegel);
+    const o = gastLaeufer(true),
+      kegel = lichtkegel(3.48, 12, '#ffd27a');
+    g.add(o.o, kegel);
     return { o, kegel };
   });
   const rand = kreis(rot, 1),
@@ -154,8 +155,10 @@ export function nachtBild(g: Group): Zeichnen {
   schuh.stab(leder, [0.5, -0.3, 0], [0.5, -0.91, 0], 0.13);
   const o = schuh.bau();
   g.add(f.bau(), rand, flach, ziel, paar, o);
+  const uhr = takt();
   return (l, p, t, ende, alarm) => {
-    const a = l.ruhe;
+    const a = l.ruhe,
+      dt = uhr(t);
     for (const k of [rand, flach]) {
       k.visible = (k === rand) === l.laut > 0.41;
       k.position.set(p.x, p.y + 0.13, p.z);
@@ -176,11 +179,10 @@ export function nachtBild(g: Group): Zeichnen {
     });
     posten.forEach(({ o, kegel }, i) => {
       const w = wache(i, t);
-      o.position.set(w.x, 5, w.z);
+      o.zu({ x: w.x, y: 5, z: w.z }, dt, { blick: { x: w.x + w.dx, y: 5, z: w.z + w.dz } });
       kegel.position.set(w.x, 6.63, w.z);
       kegel.lookAt(w.x + w.dx, 6.55, w.z + w.dz);
       kegel.visible = !a.husten;
-      o.rotation.y = Math.atan2(w.dz, -w.dx);
     });
     const phase = (t - a.einsatz) % (4 * T.OP_TAKT);
     const d = ende

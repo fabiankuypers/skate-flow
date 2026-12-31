@@ -13,7 +13,7 @@ import { beutezug, imWeg } from '../../src/levels/weit/beute';
 import { stationsOrt, weltOf } from '../../src/levels/weit/runde';
 
 const FERN = { x: 9999, y: 0, z: 9999 }, HZ = 120;
-const karten = (await Promise.all((['arroyo', 'kohPhangan', 'sriThanu', 'canggu', 'ubud', 'uluwatu', 'regenbogen', 'kronenturm', 'oper', 'westside', 'stahlwerk', 'galleria', 'northside'] as const).map(loadLevelDef))).map((d) => buildLevel(d));
+const karten = (await Promise.all((['arroyo', 'kohPhangan', 'sriThanu', 'laternenbucht', 'canggu', 'ubud', 'uluwatu', 'regenbogen', 'kronenturm', 'oper', 'westside', 'stahlwerk', 'galleria', 'northside'] as const).map(loadLevelDef))).map((d) => buildLevel(d));
 
 for (const b of karten) describe(`Rummel ${b.def.name}`, () => {
   const welt = weltOf(b.def.id)!, ids = welt.stationen.map((s) => s.id);
@@ -64,7 +64,7 @@ for (const b of karten) describe(`Rummel ${b.def.name}`, () => {
     p.voll(); p.step(1, HZ, FERN, 0, true);
     for (const id of ids) p.station(id, 2, FERN);
     for (let t = 3; t < 8; t++) p.step(t, HZ, FERN, 0, true);
-    expect(ev.filter((e) => e.type === 'wahnStart').map((e) => (e as { nr: number }).nr)).toEqual(b.def.id === 'ubud' ? [1, 1] : b.def.id === 'sriThanu' ? [0, 0] : [0, 1]);
+    expect(ev.filter((e) => e.type === 'wahnStart').map((e) => (e as { nr: number }).nr)).toEqual(b.def.id === 'ubud' ? [1, 1] : b.def.id === 'sriThanu' || b.def.id === 'laternenbucht' ? [0, 0] : [0, 1]);
   });
 });
 

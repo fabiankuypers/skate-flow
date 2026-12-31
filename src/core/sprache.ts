@@ -3,7 +3,7 @@
  * beide Fassungen stehen in src/core/woerterbuch.ts. Übersetzt wird nur dort, wo etwas angezeigt wird: t('Neu starten') oder mit Werten
  * t('Runde {nr}!', { nr: 3 }). Fahrkern und Karten liefern weiter deutsche Namen, auch die gehen an der Anzeige durch t().
  */
-import { GLEICHE_WOERTER, WOERTERBUCH } from './woerterbuch';
+import { GLEICHE_WOERTER, WOERTERBUCH, type Eintrag } from './woerterbuch';
 
 export type Sprache = 'en' | 'de';
 export const SPRACHEN: readonly Sprache[] = ['en', 'de'];
@@ -46,8 +46,12 @@ export function onSprache(f: () => void): () => void {
 /** Texte, für die bisher eine englische Fassung gesucht und nicht gefunden wurde. */
 export const fehlendeTexte = (): readonly string[] => [...fehlt];
 
+let dazu: Readonly<Record<string, Eintrag>> = {};
+/** Texte eines nachgeladenen Teils (src/mehr/woerter.ts). */
+export function mehrWoerter(w: Readonly<Record<string, Eintrag>>): void { dazu = w; fertig.clear(); }
+
 function wort(key: string): string | undefined {
-  const e = Object.hasOwn(WOERTERBUCH, key) ? WOERTERBUCH[key] : undefined;
+  const e = Object.hasOwn(WOERTERBUCH, key) ? WOERTERBUCH[key] : Object.hasOwn(dazu, key) ? dazu[key] : undefined;
   return e && (jetzt === 'en' ? e.en : e.de ?? key);
 }
 

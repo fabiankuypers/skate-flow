@@ -27,6 +27,7 @@ import { kugel } from "./finale";
 import type { Stand, Turm } from "./regel";
 import { schild } from "../../../look/themes/northside";
 import { stock } from "../../../levels/kronenturm";
+import { Nachlauf, takt } from "../gaenger";
 export type Bild = (
   l: Stand,
   p: Vec3,
@@ -281,7 +282,8 @@ function verfolgung(g: Group, cass: ReturnType<typeof akteur>): Bild {
   tafel.rotation.y = Math.PI;
   tafel.position.set(96, stock(43) + 4.2, 43);
   g.add(tafel, krone, hand, kreuz);
-  let alt = 0;
+  const uhr = takt(),
+    fahrt = new Nachlauf();
   return (l, p, t, ende, alarm) => {
     const k = kugel(l),
       sturz = l.n === 8;
@@ -295,23 +297,23 @@ function verfolgung(g: Group, cass: ReturnType<typeof akteur>): Bild {
         291,
       );
     }
-    const z = sturz ? 255 : l.n >= 9 ? p.z : k.z + 3 * Math.sin(t * 2.7);
+    const z = sturz ? 255 : l.n >= 9 ? p.z + 0.4 : k.z + 2.2 * Math.sin(t * 1.3);
     const x = sturz
       ? 81
       : l.n >= 9
         ? p.x - 1.6
-        : k.x - 3.1 + 1.15 * Math.sin(t * 1.7);
-    cass.update(
-      { x, y: stock(z) + 0.1, z },
-      { x: 0, y: 0, z: 1 },
-      t,
-      Math.max(0, Math.min(0.06, t - alt)),
+        : k.x - 3.1 + 0.9 * Math.sin(t * 1.1);
+    const dt = uhr(t),
+      { pos } = fahrt.zu({ x, y: 0, z }, dt, { tempo: 19, straff: 6 });
+    cass.fahre(
+      {
+        ort: { x: pos.x, y: stock(pos.z) + 0.03, z: pos.z },
+        dir: { x: 0, y: 0, z: 1 },
+        ruhig: l.n >= 7,
+        liegt: sturz && Math.hypot(pos.x - x, pos.z - z) < 2.5,
+      },
+      dt,
     );
-    alt = t;
-    if (sturz) {
-      cass.rahmen.rotation.x = 1.37 * Math.min(1, (t - l.stoss) * 2.65);
-      cass.rahmen.position.y += 0.39;
-    }
     runde(l, t, k.z);
     hand.visible = sturz;
     hand.position.set(81, 1.88 + 0.12 * Math.sin(6 * t), 254.4);
@@ -340,6 +342,7 @@ export class TurmBild {
   private bild?: Bild;
   private effekt?: Bild;
   private cass?: ReturnType<typeof akteur>;
+  private gegner: ReturnType<typeof akteur>[] = [];
   private ende = 0;
   private alarm = 0;
   readonly sub: Object3D;
@@ -361,11 +364,9 @@ export class TurmBild {
       if (l.art === "wind") this.bild = windBild(g);
       if (l.art === "zug") this.bild = paradeBild(g);
       if (w.punkte) {
-        if (l.art === "cass") {
-          this.cass = akteur("cass");
-          g.add(this.cass.group);
-        }
-        this.bild = gegnerBild(g, this.cass);
+        this.gegner = l.art === "cass" ? [akteur("cass")] : [akteur("ferro"), akteur("maestro")];
+        g.add(...this.gegner.map((a) => a.group));
+        this.bild = gegnerBild(g, this.gegner);
       }
       if (l.art === "buero") this.bild = bueroBild(g);
       if (l.art === "glas") this.bild = glasBild(g);
@@ -387,6 +388,8 @@ export class TurmBild {
     aufraeumen(this.kopf);
     this.cass?.dispose();
     this.cass = undefined;
+    for (const a of this.gegner) a.dispose();
+    this.gegner = [];
     this.art = undefined;
     this.bild = undefined;
     this.group.traverse((o) => {

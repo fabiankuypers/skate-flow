@@ -4,7 +4,7 @@ import type { Buehne } from '../leben';
 import { Vielfach } from '../eigenheit/basis';
 import { schein, stelle, wahrzeichen } from './werkzeug';
 
-const GOLD = '#d99a3a';
+const GOLD = '#d9a95a';
 /** Fünf Meter hohes Glas zwischen Messingpfosten: Man fährt daran entlang wie an einer Wand und sieht in die Tiefe. */
 export function glasbruestung(b: Buehne): void {
   wahrzeichen(b, (g) => {
@@ -32,19 +32,20 @@ export function glasbruestung(b: Buehne): void {
   });
 }
 
-/** Autos als kurze Lichtstriche auf dem Straßenraster (44 m) rund um den Turm. */
+/** Autos als kurze Lichtstriche auf dem Straßenraster rund um den Turm. */
 export function strassen(b: Buehne): void {
   wahrzeichen(b, (g) => {
-    const N = 150, autos = new Vielfach(g, N, (f) => { f.quader(0, 0.7, 0, 1.1, 0.6, 2.4, '#ffffff', 0.35, 0.3); f.quader(0, 0.7, -2.5, 0.9, 0.25, 0.2, '#fff4d0', 1); f.quader(0, 0.7, 2.5, 0.9, 0.25, 0.2, '#ff3a2e', 1); });
+    const N = 150, autos = new Vielfach(g, N, (f) => { f.kugel(0, 0.7, 0, 1.1, 0.6, 2.4, '#ffffff', 0.35, 6, 12, 0.3).kugel(0, 0.7, -2.5, 0.9, 0.25, 0.2, '#fff4d0', 1, 4, 8, 0.4).kugel(0, 0.7, 2.5, 0.9, 0.25, 0.2, '#ff3a2e', 1, 4, 8, 0.4); });
+    autos.netz.castShadow = false;
     const FARBEN = ['#ffcf5a', '#f4f0e6', '#e35242', '#58b7d6', '#ff9a4a'].map((c) => new Color(c)), p = new Vector3(), q = new Quaternion(), Y = new Vector3(0, 1, 0);
     for (let i = 0; i < N; i++) autos.farbe(i, FARBEN[(i * 7) % 5]!);
-    // Straßen liegen zwischen den Häusern: x = 62 + 44 i, z = 98 + 44 j; unter dem Turm fährt niemand
-    const X = [-114, -70, -26, 194, 238, 282], Z = [-78, -34];
+    // Die Ringstraße um den Turm (weit/stadt.ts)
+    const X = [-14, 182], Z = [-14, 334];
     b.jeBild((t) => {
       for (let i = 0; i < N; i++) {
         const quer = i % 4 === 3, r = i % 2 ? 1 : -1, tempo = 11 + (i % 5) * 1.6, s = (((i * 53.7 + t * tempo) % 460) + 460) % 460;
         if (quer) { p.set(84 + r * (s - 230), -42, Z[i % 2 ? 0 : 1]! + r * 2.4); q.setFromAxisAngle(Y, r > 0 ? -Math.PI / 2 : Math.PI / 2); }
-        else { p.set(X[(i * 5) % 6]! + r * 2.4, -42, 90 - r * (s - 230)); q.setFromAxisAngle(Y, r > 0 ? 0 : Math.PI); }
+        else { p.set(X[(i >> 1) % 2]! + r * 2.4, -42, 90 - r * (s - 230)); q.setFromAxisAngle(Y, r > 0 ? 0 : Math.PI); }
         autos.setze(i, p, q);
       }
       autos.fertig();

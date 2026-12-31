@@ -3,6 +3,7 @@
  * S-Kurven, in der Mitte der Dorfplatz mit Mandala, im Norden Café und Dampfkuppel, in der Mitte rechts das leere Eisbecken, im Osten
  * die Terrassen, im Süden der Garten mit den Hängematten. SRI_SPUREN folgt tests/flow/routes/sriThanu.ts; Festes hält Abstand dazu.
  */
+import { dickicht } from '../weit/dickicht';
 import type { BuiltLevel, RailDef } from '../../levels/types';
 import { promenade, S_KURVEN } from '../../levels/sriThanu';
 import { EAST, Frame, NORTH, SOUTH, WEST, type Kit, type P3 } from '../kit';
@@ -15,7 +16,7 @@ import {
 import { placeSign } from '../ortKunst';
 import { tuft } from '../parts';
 import { leadTo } from '../rails';
-import { at, daybed, parasol, stoneWall } from '../tropenBau';
+import { at, daybed, longboat, parasol, stoneWall } from '../tropenBau';
 import { bananaPlant, beach, bougainvillea, boulder, coconut, frangipani } from '../tropenFlora';
 import { dunst, meer } from '../wasser';
 
@@ -64,7 +65,7 @@ const belegt: Field = (x, z) => Math.min(...STEHT.map(([a, b, r]) => Math.hypot(
 
 function boden(k: Kit): void {
   const west: Field = (x, z) => promenade(Math.min(121, Math.max(7, z))) - 4.1 - x;
-  carpet(k, 'sand', [-16, 0, 32, 128], 0.007, (x, z) => Math.min(west(x, z), z - 7.1, 120.9 - z), { res: 1.4 });
+  carpet(k, 'sand', [-16, 0, 32, 128], 0.007, (x, z) => Math.min(west(x, z), z - 7.1, 120.9 - z), { res: 1.4, saum: false });
   carpet(k, 'sand', [-16, 0, 3, 7.2], 0.007, () => 1, { res: 3.2 }); carpet(k, 'sand', [-16, 120.8, 3, 128], 0.007, () => 1, { res: 3.2 });
   bohlenweg(k);
   // Gärten: Gras mit weichem Rand überall dort, wo niemand fährt
@@ -73,6 +74,7 @@ function boden(k: Kit): void {
   carpet(k, 'grass', [24, 7, 108, 121], 0.024, garten, { res: 1.1, edge: (a, b) => { const h = Math.sin(a[0] * 12.9 + a[2] * 78.2) * 43758.5; if (h - Math.floor(h) < 0.5) tuft(k, (a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2, 0.22, Math.floor(a[0] * 7 + a[2]), 'grassGreen'); } });
   const pflanzen: Field = (x, z) => Math.min(garten(x, z), belegt(x, z));
   streu(k, [38, 8, 107, 120], 0, pflanzen, 220, 7, { min: 1, tall: 0.16, s: 0.78, flowers: 0.26 });
+  dickicht(k, [30, 8, 107, 120], 0, pflanzen, 360, { abstand: 2.5, min: 2.1, dicht: 0.6, baum: 4.2 });
   // Dichte grüne Inseln in der Mitte der Gärten, Tontöpfe mit Bromelien am Wegrand
   const q = rng(19);
   for (let i = 0, t = 0; i < 74 && t < 1600; t++) { const x = 38 + q() * 68, z = 9 + q() * 110, v = pflanzen(x, z); if (v < 2.6) continue; i++; strauch(k, x, -0.1, z, 1 + q() * 1.1, i, q() < 0.18 ? 'bougain' : q() < 0.4 ? 'fern' : 'broad'); }
@@ -246,6 +248,9 @@ function kueste(k: Kit): void {
   for (const [x, z] of [[-41.4, 58.6], [-41.4, 69.4], [-31, 58.4], [-36.6, 69.6], [-26, 69.6], [-20, 58.4], [-20, 69.6]] as const) { k.tube('teak', [[x, -0.4, z], [x, 2.6, z]], 0.09, 8, '#8a6442'); papierlaterne(k, [x, 2.6, z + 0.26], 0.05, 0.24, '#ffcf90', 0.8); k.tube('teak', [[x, 2.55, z], [x, 2.55, z + 0.3]], 0.03, 6, '#8a6442'); }
   // Im Süden bleibt eine Lücke, dort kommt das Bojentau an
   for (const [a, za, b, zb] of [[-41.4, 58.6, -31, 58.4], [-31, 58.4, -20, 58.4], [-41.4, 69.4, -36.6, 69.6], [-26, 69.6, -20, 69.6]] as const) pennants(k, [a, 2.6, za], [b, 2.6, zb], 0.4, BUNT);
+  // Festgemachte Boote neben dem Steg, Hängekörbe an seinen Pfosten
+  for (const [i, [x, z, w]] of ([[-27.5, 55.6, 84], [-36.6, 73, 97], [-24.6, 73.4, 82]] as const).entries()) longboat(k, at(x, MEER_Y + 0.05, z, w), { len: 7 + (i % 2) * 1.6, tint: ['#8c5f3c', '#a8743f', '#e8e2d0'][i]!, band: ['#c9502f', '#2f8f94', '#d9743f'][i]!, canopy: null });
+  for (const [x, z, e] of [[-31, 58.4, 1], [-41.4, 69.4, -1], [-26, 69.6, -1], [-20, 58.4, 1], [-20, 69.6, -1]] as const) k.fundus('farn_b', [x, 1.75, z - e * 0.24], { dreh: x * 31, mass: 1.15, farbe: [1.25, 1.4, 1.1] });
   kissenkreis(k, -38.4, 0, 60.8, 6, 1.2, BUNT);
   daybed(k, -36, 0, 68.6, 270, '#f2ead8'); klangschale(k, -40.4, 0, 67.6, 0.36, '#2f8f94');
   // Zen-Felsen im flachen Wasser, Steintürme obenauf

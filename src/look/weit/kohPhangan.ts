@@ -1,10 +1,11 @@
 /** src/look/weit/kohPhangan.ts: Karstfelsen im Meer, der Mondballon, die Nachtfähre, Ladenhäuser mit Dächern, Hafenkran, Himmelslaternen. */
+import { dickicht } from './dickicht';
 import type { BuiltLevel } from '../../levels/types';
 import { MOND } from '../../levels/weit/kohPhangan';
 import { EAST, Frame, NORTH, SOUTH, WEST, scale, type Kit, type P3 } from '../kit';
 import { rng } from '../noise';
 import { lampion, lightChain, tyre } from '../ortBau';
-import { inRect, laneField, strauch, strecke, wiese } from '../ortBauBali';
+import { carpet, inRect, laneField, strauch, strecke, wiese } from '../ortBauBali';
 import { placeSign } from '../ortKunst';
 import { tuft, waterTank } from '../parts';
 import { coconut, farCoconut } from '../tropenFlora';
@@ -26,34 +27,64 @@ function felsen(k: Kit, built: BuiltLevel): void {
       if (r() < 0.75) tuft(k, x, f.y, z, 0.3 + r() * 0.4, j, 'grassGreen'); else strauch(k, x, f.y, z, 0.7 + r() * 0.6, j, 'broad');
     }
     for (const [x, z] of [[f.x1 - 2, f.z0 + 2.2], [f.x0 + 1.6, f.z1 - 1.8]] as const) coconut(k, x, f.y, z, 9 + i, x + z, undefined, 0.2);
+    // Dichter Saum an der Felskante, die Fahrkreuze bleiben frei
+    dickicht(k, [f.x0 + 0.5, f.z0 + 0.5, f.x1 - 0.5, f.z1 - 0.5], f.y, (x, z) => Math.min(innen(x, z) - 0.6, rampe === 'w' ? x - f.x0 - 6 : z - f.z0 - 6), 620 + i, { abstand: 2.1, min: 0.4, dicht: 0.75, baum: 4, ton: [0.92, 1, 0.84] });
+    // Büsche hängen über die Kante, nur neben den Fahrkreuzen
+    const kante = (x: number, z: number): void => { if (innen(x, z) > 1) k.fundus((['busch_a', 'busch_c', 'busch_b', 'farn_a'] as const)[Math.floor(r() * 4)]!, [x, f.y - 1.5 - r() * 0.7, z], { amRand: true, dreh: r() * 360, mass: 1.6 + r() * 1.1, farbe: [1.2, 1.36, 1.06] }); };
+    for (let a = 1; a < f.x1 - f.x0; a += 0.9 + r() * 0.8) { kante(f.x0 + a, f.z1 + 2.9); if (rampe === 'w') kante(f.x0 + a, f.z0 - 2.9); }
+    for (let a = 1; a < f.z1 - f.z0; a += 0.9 + r() * 0.8) { kante(f.x1 + 2.9, f.z0 + a); if (rampe === 'n') kante(f.x0 - 2.9, f.z0 + a); }
     // Kleine Bar aus Lichterketten an der Rampenseite
     const c: P3[] = [[f.x0 + 1, f.y + 3.4, f.z0 + 1], [f.x1 - 1, f.y + 3.4, f.z0 + 1]];
     for (const p of c) k.tube('bambooPole', [[p[0], f.y, p[2]], p], 0.06, 6, '#cfae6e');
     lightChain(k, c[0]!, c[1]!, 0.9, { gap: 0.8, every: 7, power: 0.5, halo: 0.3 });
   }
   for (const [x, z, a, h, s] of [[-206, 20, 18, 44, 1], [-186, -92, 14, 30, 2], [-196, 150, 20, 36, 3], [-92, 150, 8, 14, 4], [-60, -86, 9, 20, 5]] as const) {
-    felsgruppe(k, { x0: x - a, x1: x + a, z0: z - a * 0.8, z1: z + a * 0.8 }, MEER - 1, h, 640 + s, { amp: 3, notch: 3.4, gruen: 3 });
+    felsgruppe(k, { x0: x - a, x1: x + a, z0: z - a * 0.8, z1: z + a * 0.8 }, MEER - 1, h, 640 + s, { amp: 3.6, notch: 3.4, gruen: 3.4, zacken: 5, cell: 2.4 });
     k.quad('grass', [[x - a, h - 0.3, z + a * 0.8], [x + a, h - 0.3, z + a * 0.8], [x + a, h - 0.3, z - a * 0.8], [x - a, h - 0.3, z - a * 0.8]], '#7d8f55');
     for (let j = 0; j < 7; j++) farCoconut(k, x + Math.sin(j * 2.4) * a * 0.6, h - 0.3, z + Math.cos(j * 2.4) * a * 0.5, 8 + (j % 3) * 2, j + s * 10);
   }
 }
 
-/** Der Vollmond: ein leuchtender Ballon mit Kratern, mit Tauen an den Felsen festgemacht. */
+/** Der Vollmond: ein leuchtender Ballon mit Mondmeeren und Kratern, mit Tauen an den Felsen festgemacht. Vor Sonnenuntergang ist er blasser, dann trägt die Zeichnung. */
 function mond(k: Kit): void {
-  const { x, y, z, r } = MOND, n = 30, m = 44, q = rng(5), kr = Array.from({ length: 26 }, () => { const a = q() * 6.283, h = q() * 1.7 - 0.85, c = Math.sqrt(1 - h * h); return [Math.cos(a) * c, h, Math.sin(a) * c, 0.12 + q() * 0.32] as const; });
+  const { x, y, z, r } = MOND, n = 34, m = 56, tag = !k.nacht;
   const D = (i: number, j: number): P3 => { const b = (i / n) * Math.PI, a = (j / m) * Math.PI * 2; return [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)]; };
-  const hell = (d: P3): number => { let v = 1; for (const [a, b, c, w] of kr) { const e = Math.hypot(d[0] - a, d[1] - b, d[2] - c); if (e < w) v -= 0.3 * (1 - e / w) ** 0.5; } return Math.max(0.42, v + 0.05 * Math.sin(d[0] * 7 + d[1] * 5) * Math.sin(d[2] * 6)); };
+  // Die Zeichnung (Meere, Krater) rechnet der Stoff 'mondball' aus Länge und Breite
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-    const d = [D(i, j), D(i, j + 1), D(i + 1, j + 1), D(i + 1, j)] as const;
-    k.poly('glow', d.map((e): P3 => [x + e[0] * r, y + e[1] * r, z + e[2] * r]), [[0, 0], [1, 0], [1, 1], [0, 1]], '#ffffff', { normals: d, tints: d.map((e) => scale('#ffe6b0', 0.92 * hell(e))), shadow: false });
+    const e = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]] as const, d = e.map(([a, b]) => D(a, b));
+    k.poly('mondball', d.map((v): P3 => [x + v[0] * r, y + v[1] * r, z + v[2] * r]), e.map(([a, b]) => [(b / m) * Math.PI * 2, (a / n) * Math.PI] as const), tag ? [1, 1, 1] : [0, 0, 0], { normals: d, shadow: false });
   }
-  k.halo([x, y, z], r * 2.3, '#ffe9b8', 0.5);
+  k.halo([x, y, z], r * 2.3, '#ffe9b8', tag ? 0.28 : 0.5);
   for (const [a, b, c] of [[-113, 32, 3.4], [-128, 32, 3.4], [-116, 24, 60.6], [-134, 24, 60.6]] as const) k.wire([x + (a - x) * 0.32, y + (b - y) * 0.7, z + (c - z) * 0.22], [a, b, c], 1.1, 0.05, '#c9b78e');
   k.lamp([x, y - r - 2, z], '#ffe9b8', 6);
 }
 
+/** Startplatz: Mondkalender auf dem Boden. Acht Mondphasen um einen Ring, der Vollmond zeigt zum Mondseil. Dazu verwehter Sand und alte Fugen. */
+function mondkalender(k: Kit): void {
+  const cx = -112.6, cz = -21.6, y = 32.012, A = '#d9cba6', B = '#3d5a68', C = '#c9723f';
+  const T = (a: number, g: number, x = cx, z = cz, h = 0): P3 => [x + Math.cos(a) * g, y + h, z + Math.sin(a) * g];
+  const ring = (r0: number, r1: number, t: string, x = cx, z = cz, h = 0, n = 40): void => { const u = r0 === 0 ? 0.5 : 0.42; for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832; k.poly('coat', [T(b, r0, x, z, h), T(b, r1, x, z, h), T(a, r1, x, z, h), T(a, r0, x, z, h)], [[u, 0.5], [1 - 0.42, 0.5], [1 - 0.42, 0.5], [u, 0.5]], t, { normal: [0, 1, 0], shadow: false }); } };
+  ring(3.5, 3.62, A); ring(5.3, 5.55, B); ring(5.62, 5.7, A);
+  for (let i = 0; i < 56; i++) { const a = (i / 56) * 6.2832, l = i % 7 ? 0.16 : 0.42; k.poly('coat', [T(a + 0.014, 5.3 - l), T(a + 0.014, 5.3), T(a - 0.014, 5.3), T(a - 0.014, 5.3 - l)], [[0.45, 0.45], [0.55, 0.45], [0.55, 0.55], [0.45, 0.55]], A, { normal: [0, 1, 0], shadow: false }); }
+  // Phasen: dunkle Scheibe, darauf der helle Teil zwischen Rand und Schattengrenze
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI / 2 + (i / 8) * 6.2832, x = cx + Math.cos(a) * 4.45, z = cz + Math.sin(a) * 4.45, R = i === 0 ? 0.72 : 0.55, voll = Math.cos((i / 8) * 6.2832), n = 18;
+    ring(0, R, i === 0 ? C : B, x, z, 0.002, 22);
+    const s = i <= 4 ? 1 : -1, kante = (v: number): number => Math.sqrt(Math.max(0, 1 - v * v)) * R * 0.88;
+    if (i !== 4) for (let j = 0; j < n; j++) {
+      const v0 = -1 + (2 * j) / n, v1 = -1 + (2 * (j + 1)) / n, P = (v: number, e: number): P3 => [x + s * e * kante(v), y + 0.005, z + v * R * 0.88];
+      const c: P3[] = [P(v0, 1), P(v1, 1), P(v1, -voll), P(v0, -voll)];
+      const fl = (c[1]![0] - c[0]![0]) * (c[2]![2] - c[0]![2]) - (c[1]![2] - c[0]![2]) * (c[2]![0] - c[0]![0]) + (c[2]![0] - c[0]![0]) * (c[3]![2] - c[0]![2]) - (c[2]![2] - c[0]![2]) * (c[3]![0] - c[0]![0]);
+      k.poly('coat', fl > 0 ? c.reverse() : c, [[0.45, 0.45], [0.55, 0.45], [0.55, 0.55], [0.45, 0.55]], A, { normal: [0, 1, 0], shadow: false });
+    }
+  }
+  // Sand vom Strand, den der Wind an die Beete und die Rampe geweht hat
+  const sand = (f: (x: number, z: number) => number, r: readonly [number, number, number, number]): void => carpet(k, 'sand', r, y + 0.004, (x, z) => f(x, z) + 0.5 * Math.sin(x * 1.3 + z * 0.7) + 0.3 * Math.sin(x * 2.9 - z * 2.1), { res: 0.8, tint: '#cbb28c' });
+  sand((x, z) => 1.5 - (x + 125) * 0.9 - Math.abs(z + 20) * 0.05, [-125, -31, -120, -3]); sand((x, z) => 1.3 + (x + 99.4) * 0.8 - Math.abs(z + 24) * 0.12, [-104, -34, -99, -14]);
+}
+
 function faehre(k: Kit, built: BuiltLevel): void {
-  const d = flaeche(built, 'K-DECK'), WEISS = '#eee9dc', BLAU = '#1f5f86', ROT = '#b5402f', V = 0.3;
+  const d = flaeche(built, 'K-DECK'), WEISS = '#d5cfbf', BLAU = '#24536f', ROT = '#8f3a2c', V = 0.3;
   // Rumpf: rotes Unterwasserschiff, blaues Band, weiße Bordwand; vorn läuft er spitz zu
   const umriss: [number, number][] = [[d.x0 - V, d.z1 + V], [d.x0 - V, d.z0 + 4], [d.x0 + 2, d.z0 - 5], [d.x0 + 8, d.z0 - 13], [(d.x0 + d.x1) / 2, d.z0 - 18], [d.x1 - 8, d.z0 - 13], [d.x1 - 2, d.z0 - 5], [d.x1 + V, d.z0 + 4], [d.x1 + V, d.z1 + V], [d.x0 - V, d.z1 + V]];
   for (let i = 0; i + 1 < umriss.length; i++) {
@@ -61,7 +92,33 @@ function faehre(k: Kit, built: BuiltLevel): void {
     for (const [y0, y1, t, l0, l1] of [[-3, -1.2, ROT, 0, 0], [-1.2, 2.2, BLAU, 0, 0], [2.2, 5.92, WEISS, 0, 0]] as const) k.quad('steel', [[e(bx, mitte, l0), y0, bz], [e(ax, mitte, l0), y0, az], [ax === mitte ? ax : e(ax, mitte, l1), y1, az], [e(bx, mitte, l1), y1, bz]], t);
   }
   k.poly('steel', umriss.slice(1, 8).map(([x, z]): P3 => [x, 5.85, z]).reverse(), umriss.slice(1, 8).map(([x, z]): [number, number] => [x, z]).reverse(), '#8f9a94', { normal: [0, 1, 0] });
-  for (let z = d.z0 + 8; z < d.z1; z += 9) { tyre(k, [d.x1 + 0.55, 0.6, z], EAST, 0.6); for (const [x, f] of [[d.x1 + V, EAST], [d.x0 - V, WEST]] as const) { const q = new Frame([x, 3.4, z], f); k.box('steel', q, -1.1, 1.1, 0, 1, -0.02, 0.05, '#c9c4b4', 'b'); k.box('dark', q, -0.95, 0.95, 0.14, 0.86, 0, 0.07, '#2a3438', 'b'); } }
+  // Scheuerleiste, Reling-Verschanzung, Speigatten, Bullaugen, Namenszug, Festmacher und Rettungsringe: Eine Fähre ist nie eine glatte Wand
+  for (const [x, f] of [[d.x1 + V, EAST], [d.x0 - V, WEST]] as const) {
+    const L = d.z1 - d.z0 - 4, F = new Frame([x, 0, f === EAST ? d.z1 + V : d.z0 + 4], f);
+    for (const [y, h, t, c] of [[2.02, 0.3, 0.2, '#1a2126'], [5.62, 0.26, 0.12, '#c9c2b0'], [-1.26, 0.1, 0.03, '#c9c2b0']] as const) k.box('steel', F, 0.2, L, y, y + h, 0, t, c, 'b');
+    for (let a = 2.2; a < L - 1; a += 4.5) { k.box('dark', F, a - 0.32, a + 0.32, 5.12, 5.3, 0, 0.03, '#0d0f10', 'b'); k.box('steel', F, a - 0.4, a + 0.4, 5.02, 5.1, 0, 0.1, '#8d8778', 'b'); }
+    for (let a = 4.6; a < L - 2; a += 2.3) {
+      const c = F.p(a, 3.95, 0.02), an = Math.abs(Math.sin(a * 7.7)) > 0.55;
+      k.tube('messing', Array.from({ length: 13 }, (_, i): P3 => F.p(a + 0.24 * Math.cos(i * 0.5236), 3.95 + 0.24 * Math.sin(i * 0.5236), 0.04)), 0.045, 6, '#9a7a45', { cap: false, shadow: false });
+      k.tube(an ? 'glow' : 'dunkelglas', [c, F.p(a, 3.95, 0.05)], 0.22, 14, an ? scale('#ffb866', 0.55) : '#10161b', { shadow: false });
+    }
+  }
+  // Wasserlinie: nasser Algenrand mit unruhiger Oberkante und Seepocken, Plattenstöße, Rostläufer unter den Speigatten
+  for (const [x, f] of [[d.x1 + V, EAST], [d.x0 - V, WEST]] as const) {
+    const L = d.z1 - d.z0 - 4, F = new Frame([x, 0, f === EAST ? d.z1 + V : d.z0 + 4], f), hoch = (a: number): number => 0.72 + 0.2 * Math.sin(a * 0.9) + 0.13 * Math.sin(a * 2.7 + 1) + 0.07 * Math.sin(a * 7.1);
+    for (let a = 0.2; a < L - 0.1; a += 0.55) {
+      const b = Math.min(L, a + 0.55), P = (q: number, y: number, t: number): P3 => F.p(q, y, t);
+      k.quad('steel', [P(a, -0.4, 0.012), P(b, -0.4, 0.012), P(b, hoch(b) * 0.62, 0.012), P(a, hoch(a) * 0.62, 0.012)], '#141f12');
+      k.quad('steel', [P(a, hoch(a) * 0.62, 0.011), P(b, hoch(b) * 0.62, 0.011), P(b, hoch(b), 0.011), P(a, hoch(a), 0.011)], '#2f4324');
+    }
+    for (let a = 3; a < L - 1; a += 6) k.box('dark', F, a, a + 0.025, 0.9, 5.6, 0, 0.008, '#2a2d2e', 'b');
+    for (let a = 2.2, i = 0; a < L - 1; a += 4.5, i++) { k.decal(F, a, 5.02 - 2.4 - (i % 3) * 0.5, 0.8 + (i % 2) * 0.35, 'leak', '#b0683c', 2.4 + (i % 3) * 0.5, 0.02); if (i % 2) k.decal(F, a + 1.7, 0.55, 0.7, 'leak', '#a4552c', 1.5, 0.02); }
+  }
+  for (let z = d.z0 + 14; z < d.z1 - 4; z += 17) {
+    k.wire([d.x1 + 0.4, 5.3, z], [d.x1 + 5.4, 0.55, z + 6], 0.5, 0.045, '#a8946a');
+    k.tube('guss', [[d.x1 + 5.4, 0, z + 6], [d.x1 + 5.4, 0.5, z + 6], [d.x1 + 5.4, 0.62, z + 6]], [0.17, 0.15, 0.24], 10, '#23262a');
+  }
+  for (let z = d.z0 + 8; z < d.z1; z += 9) { tyre(k, [d.x1 + 0.55, 0.6, z], EAST, 0.6); }
   // Aufbauten mit Fensterbändern
   for (const [id, n] of [['K-SALON', 2], ['K-BRUECKE', 1]] as const) {
     const s = flaeche(built, id), H = s.y - s.y0 - 0.08;
@@ -69,7 +126,19 @@ function faehre(k: Kit, built: BuiltLevel): void {
       const g = f.n === SOUTH ? 1 : 0;
       if (g) continue; // Südseite trägt die Rampe
       k.box('steel', f, 0, w, 0, H, -0.2, 0, WEISS, 'btu');
-      for (let l = 0; l < n; l++) for (let a = 0.8; a + 1.5 < w; a += 2.1) { const y = 0.9 + l * 2.1 + (n === 1 ? 1.4 : 0); k.box('glow', f, a, a + 1.5, y, y + 1.05, 0.002, 0.03, scale('#ffcf86', 0.75), 'bltru'); }
+      for (let l = 0; l < n; l++) for (let a = 0.8; a + 1.5 < w; a += 2.1) { const y = 0.9 + l * 2.1 + (n === 1 ? 1.4 : 0); // Kabinenfenster: Rahmen, Scheibe, Vorhang, nur manche beleuchtet
+        const hell = Math.abs(Math.sin(a * 12.9 + l * 7.3 + w)) , an = hell > 0.42;
+        k.box('guss', f, a - 0.07, a + 1.57, y - 0.07, y + 1.12, 0, 0.05, '#6d747a', 'b');
+        if (!an) k.box('dunkelglas', f, a, a + 1.5, y, y + 1.05, 0.05, 0.056, '#10161b', 'bltru');
+        else {
+          // Kabine im Lampenlicht: oben hell, zu den Ecken und zum Boden dunkler, davor Umrisse von Lehne und Schirmlampe
+          const m = a + 0.45 + 0.6 * Math.abs(Math.sin(a * 5.1 + l)), T = (u: number, v: number): P3 => f.p(a + u * 1.5, y + v * 1.05, 0.056), L = (u: number, v: number): readonly [number, number, number] => scale('#ffb766', (0.28 + 0.8 * hell) * (0.2 + 0.8 * v ** 1.3) * (1 - 0.5 * Math.abs(u - (m - a) / 1.5)));
+          for (let i = 0; i < 4; i++) for (const [v0, v1] of [[0, 0.45], [0.45, 1]] as const) { const E = [[i / 4, v0], [(i + 1) / 4, v0], [(i + 1) / 4, v1], [i / 4, v1]] as const; k.poly('glow', E.map(([u, v]) => T(u, v)), E, '#ffffff', { normal: f.n, tints: E.map(([u, v]) => L(u, v)), shadow: false }); }
+          k.box('dark', f, m - 0.24, m + 0.2, y, y + 0.3 + 0.16 * hell, 0.057, 0.06, '#1c1410', 'bltru');
+        }
+        if (an) for (const [p, q] of [[a, a + 0.14 + 0.3 * hell], [a + 1.5 - 0.2, a + 1.5]] as const) k.box('cloth', f, p, q, y, y + 1.05, 0.056, 0.062, '#8a6a4a', 'bltru');
+        k.box('guss', f, a + 0.72, a + 0.78, y, y + 1.05, 0.05, 0.075, '#6d747a', 'b');
+        k.box('guss', f, a - 0.1, a + 1.6, y - 0.13, y - 0.07, 0, 0.12, '#8b9196', 'b'); }
       k.box('steel', f, 0, w, H - 0.32, H - 0.03, 0, 0.12, BLAU, 'b');
     }
   }
@@ -82,14 +151,16 @@ function faehre(k: Kit, built: BuiltLevel): void {
   for (let z = d.z0 + 2; z < d.z1; z += 6) for (const x of [d.x0 + 0.1, d.x1 - 0.1]) if (x < -30 || z < 48 || z > 62) lampion(k, [x, 5.2, z], 0.24, BUNT[Math.round(z) % 5]!, 0.6);
 }
 
+/** Haus an der Uferstraße: unten Läden mit Markisen, darüber Balkone, Glastüren und Zimmerlicht. */
+const HAUS = (tint: string, seed: number, front: string, laden: string, awn: string): Dachhaus => ({ tint, seed, front, trim: laden, awn, stock: 3.6, hotel: { putz: tint, holz: '#7a5a40', ziegel: '#a4583c', seed, licht: 0.45, laden } });
 const HAEUSER: readonly (readonly [string, Dachhaus])[] = [
-  ['K-HAUS1', { tint: '#e0a890', seed: 21, front: 'ws', trim: '#2f7f86', awn: '#e8862e' }], ['K-HAUS2', { tint: '#9fc2b8', seed: 22, front: 'nws', trim: '#8a5f3c', awn: '#c8382e' }], ['K-HAUS3', { tint: '#ece0c8', seed: 23, front: 'nws', trim: '#3a6f9a', awn: '#2f8f94' }],
-  ['K-HAUSN1', { tint: '#d9b86a', seed: 24, front: 'swo', trim: '#2f7f86', awn: '#c8382e' }], ['K-HAUSN2', { tint: '#c9b7d0', seed: 25, front: 'swo', trim: '#8a5f3c', awn: '#efe0c4' }], ['K-HAUSS1', { tint: '#b9cfa8', seed: 26, front: 'nwo', trim: '#a04030', awn: '#e0b04a' }], ['K-HAUSS2', { tint: '#e6cfa0', seed: 27, front: 'nwo', trim: '#2f7f86', awn: '#e06a8a' }],
+  ['K-HAUS1', HAUS('#d9a48c', 21, 'nws', '#2f7f86', '#d9822e')], ['K-HAUS2', HAUS('#a3bdb0', 22, 'nws', '#6f4a30', '#b83a2e')], ['K-HAUS3', HAUS('#e2d6bc', 23, 'nws', '#3a6f9a', '#2f7f86')],
+  ['K-HAUSN1', HAUS('#d2b277', 24, 'swo', '#2f7f86', '#b83a2e')], ['K-HAUSN2', HAUS('#d8cfc4', 25, 'swo', '#8a4a34', '#e2d3b4')], ['K-HAUSS1', HAUS('#b7c3a0', 26, 'nwo', '#a04030', '#d9a83e')], ['K-HAUSS2', HAUS('#dcc598', 27, 'nwo', '#2f7f86', '#c9604a')],
 ];
 
 export function dressKohPhanganWeit(k: Kit, built: BuiltLevel): void {
   felsen(k, built);
-  mond(k);
+  mond(k); mondkalender(k);
   faehre(k, built);
   for (const [id, s] of HAEUSER) { const f = flaeche(built, id); dachhaus(k, f, { ...s, fern: 'facA' }); dachflecken(k, f, s.seed, ['#8a7f6c', '#c9bfa8', '#6f8f8a', '#a8604a']); }
   const B = (id: string, ...a: [Parameters<typeof dachbild>[2], Parameters<typeof dachbild>[3], number, number, number, number]): void => dachbild(k, flaeche(built, id), ...a);

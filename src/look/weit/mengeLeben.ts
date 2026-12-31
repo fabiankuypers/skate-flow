@@ -12,6 +12,8 @@ export interface Kopf {
   /** Blick in Ruhe (0 = Süden) und Zufallszahl 0..1. */
   readonly yaw: number; readonly ph: number;
   readonly sitzt: boolean;
+  /** Sitzt auf einem Stuhl und bleibt auch bei Tricks sitzen. */
+  readonly stuhl?: boolean;
   /** Dreht im Großereignis Runden. */
   readonly rennt: boolean;
 }
@@ -108,11 +110,11 @@ export class Menge {
       // Aufregung: jeder steckt sich verschieden schnell an
       const wz = (g.laune > 0 ? 0.1 : 1) * Math.min(1, Math.max(wild * (0.72 + 0.5 * p.ph), wahn) * (0.55 + 0.45 * Math.max(auf, wahn)));
       d[q + 3] = sprung ? wz : d[q + 3]! + (wz - d[q + 3]!) * (1 - Math.exp(-dt * (1.2 + 3 * p.ph)));
-      const steht = p.sitzt && !weg && d[q + 3]! < 0.4 && !(d[q + 4]! < 2.4 && Math.abs(d[q + 5]!) > 0.3) ? 1 : 0;
+      const steht = p.stuhl ? (weg ? 0 : 2) : p.sitzt && !weg && d[q + 3]! < 0.4 && !(d[q + 4]! < 2.4 && Math.abs(d[q + 5]!) > 0.3) ? 1 : 0;
       d[q + 7] = sprung ? steht : d[q + 7]! + (steht - d[q + 7]!) * (1 - Math.exp(-dt * (steht ? 2.2 : 7)));
       d[q + 6] = sprung ? renn : d[q + 6]! + (renn - d[q + 6]!) * (1 - Math.exp(-dt * 4));
       // Körper und Kopf: Federn mit etwas Nachschwingen, der Kopf ist schneller
-      const zu = Math.atan2(dx, dz) + (wem === 0 ? Math.PI + 1.1 * (p.ph - 0.5) : 0), sitz = d[q + 7]!;
+      const zu = Math.atan2(dx, dz) + (wem === 0 ? Math.PI + 1.1 * (p.ph - 0.5) : 0), sitz = Math.min(1, d[q + 7]!);
       let ziel = p.yaw + 0.25 * Math.sin(r.t * 0.23 + p.ph * 40) * (1 - auf);
       if (auf > 0) ziel = p.yaw + dreh(zu - p.yaw) * auf * (1 - 0.75 * sitz);
       const lauf = r.t * (2.6 + p.ph) * (p.ph > 0.5 ? 1 : -1) + p.ph * 20;

@@ -4,6 +4,7 @@
  * gibt immer eine 2,5. Zeigen alle drei die 10, springen sie selbst. Im Becken rennt ein Schwall in Fahrtrichtung die Wand hoch zum Bademeister.
  */
 import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three';
+import { badeente } from '../entenrutsche';
 import type { BuiltLevel } from '../../../levels/types';
 import { NORTHSIDE } from '../../../levels/northside';
 import type { Buehne } from '../leben';
@@ -11,6 +12,7 @@ import { BADWELLEN } from './badwellen';
 import { eigenheit, feder, gischt, glied, klang, misch, Netz, riesenhaut, RUMMEL, schein, stelle, TAU, viele, Vielfach, weich, wuerfel, type Form, type Ort, type Werkbank } from './basis';
 
 const ROSA = '#ff4f93', WEISS = '#fff6ea', GELB = '#ffc93c', TUERKIS = '#35d6d0', ROT = '#ff4a3d', BLAU = '#2f7bff', SCHWARZ = '#1c1a2a', HOLZ = '#d9a05a';
+const LACK = '#e6e1d4', HEMD = '#f0ece0';
 const HAUT = ['#e8b48c', '#8a5638', '#f2c9a4'] as const;
 
 // --- Wasser ---------------------------------------------------------------------------------------------------------------------
@@ -65,7 +67,7 @@ function schwimmzeug(w: Werkbank): (o: Ort, kraft: number) => void {
   const je = 15, arten = [
     { r: 0.42, n: new Vielfach(w.g, je, (f) => f.kugel(0, 0, 0, 0.42, 0.42, 0.42, (u, v) => (u < 0.07 || u > 0.93 ? WEISS : [ROT, WEISS, BLAU, GELB, WEISS, TUERKIS][Math.floor(v * 5.999)]!), 0.3, 12, 24)) },
     { r: 0.2, n: new Vielfach(w.g, je, (f) => f.lage(0, 0, 0, Math.PI / 2).reif(0, 0, 0, 0.5, 0.2, (u) => (Math.floor(u * 8) % 2 ? ROSA : WEISS), 0.3, 24, 10)) },
-    { r: 0.3, n: new Vielfach(w.g, je, (f) => { f.kugel(0, 0, 0, 0.36, 0.28, 0.48, GELB, 0.34, 10, 16).kugel(0, 0.4, 0.24, 0.25, 0.25, 0.25, GELB, 0.34, 10, 14).rohr([[0, 0.36, 0.46, 0.11, 0.05], [0, 0.35, 0.62, 0.08, 0.03]], '#ff8330', 0.4, { n: 4, m: 8, bezug: [1, 0, 0] }); for (const s of [-1, 1]) f.kugel(s * 0.13, 0.46, 0.44, 0.045, 0.055, 0.04, SCHWARZ, 0, 6, 8); }) },
+    { r: 0.3, n: new Vielfach(w.g, je, (f) => { f.lage(0, -0.3, 0); badeente(f); f.lage(); }, 0.6) },
   ];
   interface Ding { x: number; y: number; z: number; vx: number; vy: number; vz: number; hx: number; hz: number; dreh: number; w: number; roll: number; art: number }
   const D: Ding[] = [];
@@ -96,9 +98,9 @@ function schwimmzeug(w: Werkbank): (o: Ort, kraft: number) => void {
       d.dreh += d.w * dt;
       const v = Math.hypot(d.vx, d.vz);
       d.roll += (v * dt) / a.r;
-      p.set(d.x, d.y + a.r + 0.05 + 0.035 * Math.sin(t * 1.7 + i), d.z);
+      p.set(d.x, d.y + a.r * 0.96 + 0.008 * Math.sin(t * 1.7 + i), d.z);
       q.setFromAxisAngle(HOCH, d.dreh);
-      if (d.art === 0) { if (v > 0.05) achse.set(d.vz / v, 0, -d.vx / v); else achse.set(1, 0, 0); q.premultiply(roll.setFromAxisAngle(achse, d.roll)); } else q.multiply(roll.setFromAxisAngle(achse.set(1, 0, 0), 0.09 * Math.sin(t * 1.4 + i) + 0.5 * Math.min(1, d.y)));
+      if (d.art === 0) { if (v > 0.05) achse.set(d.vz / v, 0, -d.vx / v); else achse.set(1, 0, 0); q.premultiply(roll.setFromAxisAngle(achse, d.roll)); } else q.multiply(roll.setFromAxisAngle(achse.set(1, 0, 0), 0.02 * Math.sin(t * 1.4 + i) + 0.5 * Math.min(1, d.y)));
       a.n.setze(z[d.art]!++, p, q);
     }
     for (const a of arten) a.n.fertig();
@@ -196,24 +198,28 @@ function bademeister(w: Werkbank, haut: ReturnType<typeof riesenhaut>, platsch: 
   const L = ([[33, 40.2], [40.3, 11.4], [22.5, 27.5], [59.6, 29.5]] as const).map(([x, z], i) => {
     const G = glied(w.b, haut, w.g, (f) => {
       // Hochstuhl
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.rohr([[sx * 0.62, 0, sz * 0.55, 0.07], [sx * 0.45, 2.1, sz * 0.4, 0.07]], WEISS, 0.16, { n: 3, m: 8 });
-      for (const y of [0.6, 1.2, 1.7]) f.quader(0, y, 0.52 - y * 0.05, 0.56, 0.05, 0.05, ROT, 0.2);
-      f.quader(0, 2.12, 0, 0.62, 0.08, 0.55, ROT, 0.22).quader(0, 2.7, -0.5, 0.62, 0.6, 0.07, ROT, 0.22);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { f.rohr([[sx * 0.62, 0, sz * 0.55, 0.05], [sx * 0.45, 2.1, sz * 0.4, 0.05]], LACK, 0, { n: 3, m: 4 }); f.quader(sx * 0.62, 0.03, sz * 0.55, 0.08, 0.03, 0.08, '#3a3d40'); }
+      for (const y of [0.35, 0.75, 1.15, 1.55, 1.9]) f.quader(0, y, 0.55 - y * 0.071, 0.62 - y * 0.08, 0.035, 0.05, LACK);
+      for (const sx of [-1, 1]) { f.rohr([[sx * 0.6, 0.25, 0.5, 0.025], [sx * 0.47, 1.85, -0.38, 0.025]], LACK, 0, { n: 2, m: 4 }); f.rohr([[sx * 0.6, 0.25, -0.5, 0.025], [sx * 0.47, 1.85, 0.38, 0.025]], LACK, 0, { n: 2, m: 4 }); f.quader(sx * 0.55, 2.5, 0.02, 0.045, 0.03, 0.5, LACK).quader(sx * 0.55, 2.3, 0.45, 0.03, 0.2, 0.03, LACK); }
+      for (let q = 0; q < 6; q++) f.quader(0, 2.12, -0.42 + q * 0.17, 0.58, 0.025, 0.072, q % 3 ? LACK : ROT);
+      for (let q = 0; q < 6; q++) f.quader(-0.46 + q * 0.184, 2.72, -0.52, 0.075, 0.56, 0.022, q % 5 ? LACK : ROT);
+      f.quader(0, 3.2, -0.52, 0.6, 0.045, 0.035, LACK);
     }, x, 0, z);
     G.rotation.y = Math.atan2(mx - x, mz - z);
     const mann = glied(w.b, haut, G, (f) => {
       const h = HAUT[i % 3]!;
-      f.kugel(0, 0.62, 0, 0.5, 0.6, 0.38, h, 0.14).kugel(0, 0.2, 0.1, 0.5, 0.28, 0.5, ROT, 0.25).kugel(0, 1.45, 0.04, 0.38, 0.42, 0.38, h, 0.16);
-      f.quader(0, 1.35, 0.4, 0.26, 0.09, 0.09, '#5a3a22').quader(0, 1.78, 0.05, 0.42, 0.1, 0.42, WEISS, 0.4).quader(0, 1.72, 0.42, 0.34, 0.03, 0.2, ROT, 0.3);
-      for (const s of [-1, 1]) f.kugel(s * 0.15, 1.52, 0.36, 0.08, 0.1, 0.06, WEISS, 0.6, 8, 10).kugel(s * 0.15, 1.52, 0.41, 0.04, 0.05, 0.03, SCHWARZ, 0, 6, 8).rohr([[s * 0.26, 0.15, 0.4, 0.15], [s * 0.3, 0.1, 0.8, 0.13], [s * 0.3, -0.6, 0.85, 0.11]], h, 0.14, { n: 8, m: 8 });
-      f.rohr([[-0.46, 0.95, 0, 0.13], [-0.7, 0.5, 0.2, 0.12], [-0.35, 0.3, 0.45, 0.1]], h, 0.14, { n: 8, m: 8 }).rohr([[0.46, 0.95, 0, 0.13], [0.75, 1.2, 0.3, 0.12], [0.6, 1.7, 0.45, 0.1]], h, 0.14, { n: 8, m: 8 });
-      f.kugel(0, 0.95, 0.38, 0.07, 0.07, 0.07, GELB, 0.6, 6, 8);
-    }, 0, 2.2, 0);
+      f.rohr([[0, 0.2, 0, 0.165, 0.11], [0, 0.4, 0, 0.17, 0.115], [0, 0.72, 0.01, 0.2, 0.13], [0, 0.98, 0, 0.215, 0.115], [0, 1.1, 0, 0.12, 0.09]], HEMD, 0, { n: 26, m: 24, bezug: [1, 0, 0] }).rohr([[0, 0.04, 0.02, 0.19, 0.15], [0, 0.26, 0, 0.19, 0.14]], ROT, 0, { n: 6, m: 20, bezug: [1, 0, 0] }).rohr([[0, 1.04, 0, 0.075], [0, 1.26, 0.02, 0.06]], h, 0, { n: 3, m: 8 }).kugel(0, 1.4, 0.04, 0.105, 0.15, 0.125, h).kugel(0, 1.33, 0.07, 0.08, 0.09, 0.09, h);
+      f.kugel(0, 1.475, 0.03, 0.118, 0.1, 0.14, ROT).quader(0, 1.468, 0.19, 0.09, 0.008, 0.07, ROT).quader(0, 1.42, 0.155, 0.09, 0.024, 0.016, SCHWARZ).kugel(0, 1.385, 0.168, 0.018, 0.028, 0.022, h);
+      for (const s of [-1, 1]) f.rohr([[s * 0.1, 0.1, 0.06, 0.1], [s * 0.13, 0.1, 0.34, 0.088]], ROT, 0, { n: 5, m: 10 }).rohr([[s * 0.13, 0.1, 0.32, 0.07], [s * 0.15, 0.08, 0.5, 0.058], [s * 0.15, -0.08, 0.56, 0.058], [s * 0.15, -0.2, 0.55, 0.06], [s * 0.15, -0.42, 0.53, 0.038]], h, 0, { n: 14, m: 10 }).kugel(s * 0.15, -0.47, 0.6, 0.045, 0.035, 0.12, h);
+      f.rohr([[-0.2, 0.98, 0, 0.066], [-0.28, 0.78, 0.03, 0.06]], HEMD, 0, { n: 4, m: 8 }).rohr([[-0.27, 0.8, 0.03, 0.045], [-0.33, 0.52, 0.08, 0.038], [-0.18, 0.24, 0.3, 0.028]], h, 0, { n: 10, m: 8 }).kugel(-0.16, 0.22, 0.35, 0.036, 0.022, 0.055, h);
+      f.rohr([[0.2, 0.98, 0, 0.066], [0.32, 0.88, 0.06, 0.06]], HEMD, 0, { n: 4, m: 8 }).rohr([[0.31, 0.89, 0.06, 0.045], [0.42, 0.96, 0.24, 0.038], [0.2, 1.38, 0.24, 0.028]], h, 0, { n: 10, m: 8 }).kugel(0.13, 1.46, 0.2, 0.04, 0.022, 0.05, h);
+      f.kugel(0, 0.82, 0.145, 0.018, 0.028, 0.018, GELB, 0, 6, 8);
+    }, 0, 2.2, 0.09);
     const schirm = glied(w.b, haut, mann, (f) => {
       f.rohr([[0, 0, 0, 0.035], [0, 1.35, 0, 0.035]], HOLZ, 0.1, { n: 3, m: 6 });
       f.netz.gitter(8, 32, (u, v, o) => { const a = v * TAU, r = 1.55 * u; o.x = Math.sin(a) * r; o.z = Math.cos(a) * r; o.y = 1.35 - 0.62 * u * u; o.c.set(Math.floor(v * 8) % 2 ? ROSA : WEISS); o.a = 0.34; });
     }, 0.6, 1.65, 0.45);
-    const brille = glied(w.b, haut, mann, (f) => { f.quader(0, 1.5, 0.42, 0.34, 0.19, 0.14, TUERKIS, 0.55).quader(0, 1.5, 0.36, 0.42, 0.24, 0.12, SCHWARZ, 0.05).rohr([[0.36, 1.25, 0.34, 0.06], [0.48, 1.5, 0.2, 0.06], [0.48, 2.25, 0.05, 0.06]], ROT, 0.4, { n: 8, m: 8 }); });
+    const brille = glied(w.b, haut, mann, (f) => { f.quader(0, 1.42, 0.24, 0.17, 0.095, 0.07, TUERKIS, 0.55).quader(0, 1.42, 0.2, 0.21, 0.12, 0.06, SCHWARZ, 0.05).rohr([[0.18, 1.3, 0.2, 0.024], [0.24, 1.42, 0.1, 0.024], [0.24, 1.9, 0.03, 0.024]], ROT, 0.2, { n: 8, m: 8 }); });
     schirm.scale.setScalar(0.001); brille.visible = false;
     return { x, y: 2, z, G, mann, schirm, brille, wie: 0, seit: 99, zuletzt: -99, aus: 0, ziel: 0, sx: 0, sz: 0 };
   });

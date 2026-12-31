@@ -1,6 +1,6 @@
 /** Der Speicherzeiger ist die nächste Station, ab eins. Am Bauende wartet er auf die nächste Datenzeile. */
 import type { MapId } from '../core/types';
-import type { StoryProgress } from '../save/types';
+import { SZENEN_ZAHL, type StoryProgress } from '../save/types';
 import type { FilmId } from '../film/filme';
 import type { TurnierDef } from '../turnier/typen';
 import { CAB, POOL, PRIME, SCHICHT } from './turniere';
@@ -103,6 +103,9 @@ export function ziel(s: StoryProgress): number {
   if (s.auftrag >= 3) return schon(7, s.auftrag) ? 8 : 7;
   return s.auftrag === 2 ? 6 : s.auftrag === 1 ? 3 : 1;
 }
+
+/** Die ganze Geschichte ist geschafft, auch wenn gerade ein Kapitel von vorn läuft. */
+export const durchgespielt = (s: StoryProgress): boolean => ziel(s) > FOLGE.length || s.szenen >= SZENEN_ZAHL;
 
 // Alter Manual, Beet und kurzer Grind gelten weiter. Nur der ganze Grind ist neu.
 const schon = (nr: number, alt: number): boolean => (nr === 7 && alt >= 7) || (nr === 10 && alt >= 4) || (nr === 11 && alt >= 5);

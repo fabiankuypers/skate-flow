@@ -15,6 +15,16 @@ export function tomate() {
   f.stab('#348043', [0, 0.7, 0], [0.07, 1.05, 0], 0.082);
   return f.bau();
 }
+/** Betonsäule der Galleria mit violettem Prallpolster. Die leuchtenden Ringe warnen: hier bleibt der Teig kleben. */
+function klebesaeule(f: Form, x: number, y: number, z: number, hoch: number) {
+  const rund = (c: string, u: number, o: number, r: number, licht = false) => f.teil(new CylinderGeometry(r, r, o - u, 28), c, x, y + (u + o) / 2, z, licht);
+  rund('#8b8783', 0, hoch, 0.62);
+  rund('#5d5a58', 0, 0.16, 0.8);
+  rund('#5d5a58', hoch - 0.3, hoch, 0.78);
+  // Polster aus einzelnen Wülsten
+  for (let i = 0; i < 5; i++) f.teil(new TorusGeometry(0.6, 0.2, 12, 28).rotateX(Math.PI / 2), '#6b4785', x, y + 0.46 + i * 0.37, z);
+  for (const h of [0.2, 2.18, 4.6]) rund(rot, h, h + 0.1, 0.74, true);
+}
 function artikel(art: number, i: number) {
   if (!art) return tomate();
   const f = new Form();
@@ -76,14 +86,12 @@ export function markt(g: Group): Bild {
   const bonus = brezel.bau();
   g.add(bonus);
   for (const { x, z } of saeulen) {
-    s.stab('#766080', [x, 0, z], [x, 9, z], 0.74);
-    for (const h of [0.32, 1, 4, 8.5]) s.stab(rot, [x, h, z], [x, h + 0.19, z], 0.78, true);
+    klebesaeule(s, x, 0, z, 9);
   }
   for (let i = 0; i < 14; i++) s.box(i % 2 ? weiss : rot, 24 + i * 0.62, 3.61, 18, 0.62, 0.48, 1, 0.1);
   g.add(s.bau());
   const kleber = new Form();
-  kleber.stab('#8e719d', [0, -2, 0], [0, 6, 0], 0.73);
-  for (const h of [1, 3, 5]) kleber.stab(rot, [0, h, 0], [0, h + 0.16, 0], 0.8, true);
+  klebesaeule(kleber, 0, -2, 0, 8);
   const pfahl = kleber.bau();
   g.add(pfahl);
   const teile = dinge.map(({ art, i }) => {

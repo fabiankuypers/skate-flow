@@ -36,6 +36,7 @@ import { createGameRenderer } from '../render/renderer';
 import { createEnvironment, type GameEnvironment } from '../render/sky';
 import type { GameRenderer, QualitySettings } from '../render/types';
 import { restSnapshot } from '../core/mock';
+import { adresse, vorladen } from '../render/holen';
 import { raeumeLook, warmLook } from '../look/scene';
 import { istNacht, lookThemeFor, setNacht } from '../look/theme';
 import { TUNING } from '../core/tuning';
@@ -62,6 +63,18 @@ export function warmScene(renderer: WebGLRenderer, scene: Object3D, camera: Came
   } catch {
     return Promise.resolve();
   }
+}
+
+/** Wartet, bis der Grafikchip alles Angefangene geschafft hat (höchstens hoechstensS). Ohne das hing das erste Bild einer Karte bis zu 0,2 s hinter dem Backen. */
+export async function gpuFertig(gl: WebGLRenderer, hoechstensS = 0.5): Promise<void> {
+  const c = gl.getContext() as WebGL2RenderingContext, f = c.fenceSync?.(c.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!f) return;
+  c.flush();
+  for (const ab = performance.now(); performance.now() - ab < hoechstensS * 1000; ) {
+    await new Promise((r) => setTimeout(r, 12));
+    if (c.getSyncParameter(f, c.SYNC_STATUS) === c.SIGNALED) break;
+  }
+  c.deleteSync(f);
 }
 
 /** Renderer names of software GL: the browser is drawing without the graphics card. */
@@ -117,7 +130,11 @@ function neuerRegler(hz: number): Regler {
   return new Regler(stufen, nr < 0 ? ersteStufe(stufen) : nr, nr >= 0, hz);
 }
 
-const einstellung = (s: Stufe): QualitySettings => ({ ...qualitySettings(s.preset), pixelRatioCap: s.schaerfe });
+/** Die schönen Stufen füllen immer den ganzen Bildschirm und rechnen innen mit weniger Punkten, die schnellen verkleinern das Bild selbst. */
+const einstellung = (s: Stufe): QualitySettings => {
+  const q = qualitySettings(s.preset), voll = Math.min(window.devicePixelRatio || 1, 2);
+  return s.preset === 'ultra' && s.schaerfe < voll - 0.01 ? { ...q, pixelRatioCap: voll, innen: s.schaerfe / voll } : { ...q, pixelRatioCap: s.schaerfe };
+};
 
 /** Something the stage draws each frame (the menu backdrop or a run). */
 export interface StageScene {
@@ -133,6 +150,8 @@ export interface Stage {
   readonly renderer: GameRenderer;
   readonly materials: GameMaterialRegistry;
   readonly quality: QualitySettings;
+  /** Die Dateien einer Karte schon holen, während sie in der Auswahl angesehen wird. */
+  vorladen(id: LevelId): Promise<void>;
   /** Cached BuiltLevel (buildLevel runs once per level per page). */
   level(id: LevelId): Promise<BuiltLevel>;
   environment(preset: EnvironmentPreset): GameEnvironment;
@@ -140,6 +159,8 @@ export interface Stage {
   halte(id: LevelId, preset: EnvironmentPreset): () => void;
   /** The scene drawn by frame(); null draws nothing (a black frame never shows: the UI covers it). */
   setScene(scene: StageScene | null): void;
+  /** Eine Karte macht sich startklar: Eine noch unfertige Menükulisse wartet so lange und verfällt, wenn der Lauf beginnt. */
+  vorrang(start: Promise<void> | undefined): Promise<void>;
   /** Build the Market Street flythrough backdrop and make it the current scene. */
   showMenuBackdrop(id?:LevelId,tafel?:string): Promise<void>;
 
@@ -159,6 +180,9 @@ export function createStage(canvas: HTMLCanvasElement, option: QualityOption, hz
   const anfang = (o: QualityOption): QualitySettings => {
     if (regler) hz = regler.bildschirm;
     regler = null;
+    // „Sehr hoch“ von Hand gewählt: dieselbe Schärfe wie die schönste Stufe der Automatik. Volle Retina-Auflösung sieht 1:1 gleich aus,
+    // kostet aber fast doppelt so viele Punkte: am 30.12.2026 fielen Läufe damit von 118 auf 45 Bilder.
+    if (o === 'ultra') return einstellung(stufenFuer(window.devicePixelRatio)[0]!);
     if (o !== 'auto') return qualitySettings(o);
     if (fest) return qualitySettings(fest);
     dpr = window.devicePixelRatio;
@@ -178,7 +202,10 @@ export function createStage(canvas: HTMLCanvasElement, option: QualityOption, hz
   let width = 1;
   let height = 1;
   let frames = 0;
-  let menuToken = 0;
+  let menuToken = 0, angesehen = 0, karteAngesehen: LevelId | null = null;
+  let startklar: Promise<void> = Promise.resolve();
+  /** Dateien je Karte (tools/vorladeliste.mjs). Fehlt eine, lädt sie erst beim Start. */
+  let listen: Promise<Partial<Record<LevelId, readonly string[]>>> | null = null;
 
   /** Himmel, Bilder und Kartendaten freigeben, die keine Szene mehr braucht. Ohne das wuchs der Speicher mit jeder besuchten Karte. */
   const raeumeAuf = (): void => {
@@ -206,8 +233,9 @@ export function createStage(canvas: HTMLCanvasElement, option: QualityOption, hz
   };
 
   const resize = (): void => {
-    width = Math.max(1, window.innerWidth);
-    height = Math.max(1, window.innerHeight);
+    // Verdecktes oder eingeklapptes Fenster meldet Größe null: Die Bildpuffer dahinter brauchen ein paar Punkte.
+    width = Math.max(16, window.innerWidth);
+    height = Math.max(16, window.innerHeight);
     renderer.resize(width, height);
     scene?.resize(width, height);
     // Fenster auf einen anderen Bildschirm gezogen: andere Stufen.
@@ -230,6 +258,18 @@ export function createStage(canvas: HTMLCanvasElement, option: QualityOption, hz
         p.catch(() => levels.delete(id));
       }
       return p;
+    },
+    async vorladen(id) {
+      if (id === karteAngesehen) return;
+      karteAngesehen = id;
+      const nr = ++angesehen;
+      // Wer nur über die Karten huscht, lädt nichts
+      await new Promise((r) => setTimeout(r, TUNING.VORLADEN_NACH_MS));
+      if (nr !== angesehen || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+      const basis = import.meta.env.BASE_URL;
+      listen ??= fetch(adresse(`${basis}vorladen/karten.json`), { priority: 'high' }).then((r) => (r.ok ? r.json() as Promise<Partial<Record<LevelId, readonly string[]>>> : {})).catch(() => ({}));
+      const [l, def] = await Promise.all([listen, loadLevelDef(id)]), theme = lookThemeFor(def.environment), dateien = l[id];
+      if (nr === angesehen && theme && dateien) vorladen(theme.id, dateien.map((d) => basis + d));
     },
     environment(preset) {
       const key = himmelVon(preset);
@@ -257,9 +297,14 @@ export function createStage(canvas: HTMLCanvasElement, option: QualityOption, hz
         raeumeAuf();
       }
     },
+    async vorrang(start) {
+      startklar = Promise.resolve(start).catch(() => undefined);
+      await start;
+    },
     async showMenuBackdrop(id:LevelId='arroyo',tafel?:string) {
       const token = ++menuToken;
       const built = await stage.level(id);
+      await startklar;
       if (token !== menuToken) return; // a run started meanwhile
       setNacht(id==='westside'||!!tafel?.startsWith('K7_'));
       const lassLos = stage.halte(id, built.def.environment), env = stage.environment(built.def.environment);
@@ -307,7 +352,9 @@ export function createStage(canvas: HTMLCanvasElement, option: QualityOption, hz
       // Compile off the main thread before the first backdrop frame (first-playable finding).
       // Nicht auf fehlende Bilder warten: Das Menü soll auch bei langsamer Leitung sofort dastehen.
       await warmLook(s, renderer.renderer, false);
-      await warmScene(renderer.renderer, s, fly.camera, post.ziel);
+      await startklar;
+      if (token === menuToken) await warmScene(renderer.renderer, s, fly.camera, post.ziel);
+      await startklar;
       if (token !== menuToken) {
         menuScene.dispose();
         return;

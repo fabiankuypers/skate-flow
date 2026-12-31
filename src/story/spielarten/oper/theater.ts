@@ -1,21 +1,10 @@
-import {
-  Group,
-  InstancedMesh,
-  Matrix4,
-  SphereGeometry,
-  Mesh,
-  MeshStandardMaterial,
-  RingGeometry,
-  BufferAttribute,
-  Color,
-  TorusGeometry,
-  DoubleSide,
-  Vector3,
-} from 'three';
+import { Group, Mesh, RingGeometry, TorusGeometry, Vector3 } from 'three';
 import { Form, gelb, mint } from '../modelle';
-import { messing, wein, gastBild, torte } from './figuren';
+import { takt } from '../gaenger';
+import { messing, wein, gastLaeufer, torte } from './figuren';
 import { stern, kulisse, farben } from './requisiten';
 import { kreis, type Zeichnen } from './saalbild';
+import { buehnenstoff } from './stoff';
 import { akt, krater, sternOrt, woge } from './buehne';
 import { kellner, lift, liftY, maestro, tuer, vorhaenge } from './konditorei';
 
@@ -26,28 +15,11 @@ export function szeneBild(g: Group): Zeichnen {
     return a;
   });
   const scheibe = new RingGeometry(0, 20, 120, 60).rotateX(-Math.PI / 2);
-  const stoff = new MeshStandardMaterial({ side: DoubleSide, roughness: 0.7, vertexColors: true });
+  const stoff = buehnenstoff();
   const boden = new Mesh(scheibe, stoff);
   const vertex = scheibe.attributes.position;
-  const nuancen = new BufferAttribute(new Float32Array(vertex.count * 3), 3);
-  scheibe.setAttribute('color', nuancen);
-  const sand = new Color('#c8691f'),
-    hell = new Color('#ffcf6e'),
-    wasser = new Color('#0d3f9c'),
-    welle = new Color('#38a5ea'),
-    schaum = new Color('#eafcff'),
-    lichtton = new Color();
   boden.position.set(112, 5.087, 34);
   g.add(boden);
-  // Schaumkronen auf den Wellenkämmen, wie bei der Kulisse dahinter.
-  const kronen = new InstancedMesh(
-    new SphereGeometry(0.62, 10, 7),
-    new MeshStandardMaterial({ color: '#f4fdff', roughness: 0.6 }),
-    96,
-  );
-  kronen.frustumCulled = false;
-  const ballen = new Matrix4();
-  g.add(kronen);
   const orte = krater.map((c) => {
     const a = new Form();
     a.teil(new TorusGeometry(4, 0.48, 8, 36).rotateX(Math.PI / 2), '#8474ab', 0, 0, 0);
@@ -68,39 +40,10 @@ export function szeneBild(g: Group): Zeichnen {
   g.add(preis, licht, wirbel);
   return (l, p, t, ende, alarm) => {
     const b = l.buehne;
-    stoff.color.set(['#ffffff', '#ffffff', '#b9acdf', '#96edf9', '#ffe4ab'][ende ? 4 : akt(l)]);
-    for (let j = 0; j < vertex.count; j++) {
-      const h = akt(l) < 2 ? woge(l, 112 + vertex.getX(j), 34 + vertex.getZ(j)) : 0;
-      vertex.setY(j, h);
-      // Höhenstreifen machen Täler und Kämme lesbar.
-      const stufe = akt(l) === 0 ? h / 1.24 : h / 1.75,
-        linie = (stufe * 5) % 1 < 0.22 ? 0.82 : 1;
-      if (akt(l) === 0) lichtton.copy(sand).lerp(hell, stufe).multiplyScalar(linie);
-      else if (akt(l) === 1) {
-        lichtton.copy(wasser).lerp(welle, stufe).multiplyScalar(linie);
-        lichtton.lerp(schaum, Math.min(1, Math.max(0, (stufe - 0.82) / 0.16)));
-      }
-      else lichtton.set(0xffffff);
-      nuancen.setXYZ(j, lichtton.r, lichtton.g, lichtton.b);
-    }
-    nuancen.needsUpdate = true;
+    stoff.akt.value = ende ? 4 : akt(l);
+    for (let j = 0; j < vertex.count; j++) vertex.setY(j, akt(l) < 2 ? woge(l, 112 + vertex.getX(j), 34 + vertex.getZ(j)) : 0);
     vertex.needsUpdate = true;
     scheibe.computeVertexNormals();
-    kronen.visible = akt(l) === 1 && !ende && !alarm;
-    if (kronen.visible) {
-      const lauf = 3 * (l.zeit - b.seit),
-        abstand = (2 * Math.PI) / 0.56,
-        erste = Math.ceil((14 * 0.56 + lauf) / (2 * Math.PI)) * abstand - lauf / 0.56;
-      for (let i = 0; i < 96; i++) {
-        const z = erste + Math.floor(i / 24) * abstand,
-          x = 112 + ((i % 24) - 11.5) * 1.62,
-          hoch = woge(l, x, z),
-          gross = hoch > 1 ? 0.75 + 0.3 * Math.sin(i * 2.4 + t * 3) : 0;
-        ballen.makeScale(gross, gross * 0.55, gross).setPosition(x, 5.05 + hoch, z);
-        kronen.setMatrixAt(i, ballen);
-      }
-      kronen.instanceMatrix.needsUpdate = true;
-    }
     himmel.forEach((o, i) => {
       const u = Math.min(1, Math.max(0, (t - b.seit) * 2)),
         auf = i === akt(l);
@@ -165,9 +108,10 @@ export function torteBild(g: Group): Zeichnen {
   tuerblatt.box(wein, 0, 2, 0, 6, 4, 0.34, 0.12);
   tuerblatt.box(messing, 0, 2.5, 0, 5.4, 1.21, 0.38, 0.09);
   const blatt = [tuerblatt.bau(), tuerblatt.bau()];
-  const leute = Array.from({ length: 4 }, () => gastBild(false));
+  const leute = Array.from({ length: 4 }, (_, i) => gastLaeufer(false, i * 0.23)),
+    uhr = takt();
   const hub = kreis(mint, 4.2);
-  g.add(stapel, f.bau(), ...leute, ...blatt, hub);
+  g.add(stapel, f.bau(), ...leute.map((v) => v.o), ...blatt, hub);
   const ziel = new Vector3(maestro.x, 12.76, maestro.z);
   return (l, p, t, ende, alarm) => {
     stapel.position.set(p.x, p.y + 1.83, p.z);
@@ -183,10 +127,8 @@ export function torteBild(g: Group): Zeichnen {
     docht.position.y = l.stock * 0.47;
     flamme.visible = !ende;
     flamme.scale.y = 1 + 0.14 * Math.sin(t * 21);
-    leute.forEach((o, i) => {
-      o.position.copy(kellner(i, t));
-      o.rotation.y = Math.cos(t * 1.43 + i) > 0 ? Math.PI : 0;
-    });
+    const dt = uhr(t);
+    leute.forEach((o, i) => o.zu(kellner(i, t), dt));
     blatt.forEach((o, i) => o.position.set(43 + (i ? 1 : -1) * (3 + tuer(l.zeit)), 10, 80));
     hub.position.set(lift.x, l.kueche.fahrt < 0 ? 5.08 : liftY(l) + 0.08, lift.z);
   };

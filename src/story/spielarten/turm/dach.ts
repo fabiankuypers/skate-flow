@@ -1,4 +1,5 @@
-import { BoxGeometry, Group, TorusGeometry, type Object3D } from "three";
+import { BoxGeometry, Group, InstancedMesh, Matrix4, TorusGeometry, type Object3D } from "three";
+import { hochhaus } from "./stoff";
 import {
   Form,
   gelb,
@@ -10,37 +11,19 @@ import {
   taxi,
   kugel,
 } from "../modelle";
-import { ente, type akteur } from "../oper/figuren";
+import { akteur, ente } from "../oper/figuren";
 import { schild } from "../../../look/themes/northside";
 import type { Bild } from "./bild";
 import { paare } from "./staffel";
 import { boeen, daecher, first, heli } from "./wind";
 import { freunde, rudi } from "./parade";
-import { person, hund, orange, rosa, wein, blau } from "./personal";
+import { person, laeufer, hund, orange, rosa, wein, blau } from "./personal";
+import { Begleiter, bodenKarte } from "../mitfahrer";
+import { Gaenger, Nachlauf, Spur, takt } from "../gaenger";
 import { fest } from "./fest";
 import { KRONENTURM, stock } from "../../../levels/kronenturm";
-// Die Begleiter fahren über dieselben Tische, Rampen und Podeste wie Sub.
-function untergrund(x: number, z: number) {
-  let y = stock(z);
-  for (const b of KRONENTURM.primitives) {
-    if (b.kind !== "box" && b.kind !== "bank" && b.kind !== "stairs") continue;
-    // Die Himmelswelt schwebt weit darüber.
-    if (b.kind === "box" && (b.y0 ?? 0) > 45) continue;
-    const { x0, x1, z0, z1 } = b.rect;
-    if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-    if (b.kind === "box") y = Math.max(y, (b.y0 ?? 0) + b.height);
-    else if (b.kind === "stairs")
-      y = Math.max(y, b.topY - (b.drop * (z - z0)) / (z1 - z0));
-    else {
-      const u = (x - x0) / (x1 - x0);
-      y = Math.max(
-        y,
-        b.yLow + (b.yHigh - b.yLow) * (b.downhill === "west" ? u : 1 - u),
-      );
-    }
-  }
-  return y;
-}
+// Die Begleiter fahren über dieselben Tische, Rampen und Podeste wie Sub. Die Himmelswelt schwebt weit darüber.
+const untergrund = bodenKarte(stock, KRONENTURM.primitives, 45);
 const farben = [mint, rosa, orange, wein];
 export function staffelBild(g: Group, kopf: Group): Bild {
   const huete = farben.map((c, i) => {
@@ -160,51 +143,17 @@ export function staffelBild(g: Group, kopf: Group): Bild {
   };
 }
 export function windBild(g: Group): Bild {
-  const haeuser = new Form();
+  const haeuser = new Form(),
+    ort = new Matrix4();
+  const haus = new InstancedMesh(new BoxGeometry(14.4, 29.4, 14.4), hochhaus(), daecher.length);
+  haus.frustumCulled = false;
+  haus.receiveShadow = true;
+  g.add(haus);
   for (const [i, a] of daecher.entries()) {
     const farbe = [mint, orange, rosa, gelb, blau][i % 5];
-    haeuser.box("#102544", a.x, first - 15, a.z, 14.4, 29.4, 14.4);
-    haeuser.box("#25537a", a.x, first - 0.37, a.z, 15, 0.71, 15);
-    haeuser.box(
-      i % 2 ? "#305875" : "#416991",
-      a.x,
-      first - 0.03,
-      a.z,
-      14.7,
-      0.06,
-      14.7,
-    );
+    haus.setMatrixAt(i, ort.makeTranslation(a.x, first - 14.7, a.z));
+    haeuser.box("#6d747c", a.x, first - 0.42, a.z, 15, 0.7, 15);
     for (const d of [-1, 1]) {
-      for (let j = 0; j < 8; j++) {
-        const h = first - 2 - j * 3.42;
-        haeuser.box("#33608b", a.x, h, a.z, 14.59, 2, 14.59);
-        for (let l = -3; l <= 3; l++) {
-          if ((i * 3 + j + l + 9) % 5 === 0) continue;
-          const c = (l + j) % 3 === 0 ? "#ffe3ad" : "#82e1f4";
-          haeuser.box(
-            c,
-            a.x + l * 1.93,
-            h,
-            a.z + d * 7.31,
-            1.53,
-            1.31,
-            0.04,
-            0,
-            true,
-          );
-          haeuser.box(
-            c,
-            a.x + d * 7.31,
-            h,
-            a.z + l * 1.93,
-            0.04,
-            1.31,
-            1.53,
-            0,
-            true,
-          );
-        }
-      }
       for (const j of [0, 1]) {
         const breite = j ? 6.96 : 7.39;
         haeuser.box(
@@ -351,41 +300,52 @@ export function windBild(g: Group): Bild {
     segel.rotation.x = alarm ? 1.5 : 0.17 * Math.sin(10 * t);
   };
 }
+/** Kleine Sprünge der Mitfahrer, jeder in seinem Takt: Hocke, dann eine halbe Sekunde Luft. */
+function hopser(t: number, i: number) {
+  const u = (t * (0.23 + 0.017 * (i % 4)) + i * 0.37) % 1;
+  return { hoch: u < 0.13 ? 3.6 * (u / 0.13) * (1 - u / 0.13) * (0.8 + 0.1 * (i % 5)) : 0, hocke: Math.max(0, (u - 0.93) / 0.07) };
+}
 export function paradeBild(g: Group): Bild {
   const feier = fest(g);
-  const alle = [
-    person(mint, 1),
-    person(rosa, 2),
-    person(orange, 3),
-    person(wein, 4),
+  // Wer Beine hat, fährt auf dem eigenen Brett. Taxi, Enten und Hund rollen oder laufen mit.
+  const fahrer = (c: string, hut: number, i: number) => laeufer(c, hut, true, (i * 0.31) % 1);
+  const alle: (Group | Gaenger)[] = [
+    fahrer(mint, 1, 0),
+    fahrer(rosa, 2, 1),
+    fahrer(orange, 3, 2),
+    fahrer(wein, 4, 3),
     ente(),
     taxi(),
     person(blau, 5, true),
     kugel(),
-    person(weiss, 6),
+    fahrer(weiss, 6, 8),
     hund(),
-    person(rot, 7),
-  ];
-  const reihe = [
-    person(gelb, 8),
+    fahrer(rot, 7, 10),
+    fahrer(gelb, 8, 11),
     person(blau, 4, true),
     ente(true),
-    person(rot, 5),
+    fahrer(rot, 5, 14),
     taxi(),
     hund(),
-    person(wein, 7),
-    person(mint, 6),
+    fahrer(wein, 7, 17),
+    fahrer(mint, 6, 18),
   ];
-  for (const o of [...alle, ...reihe]) o.scale.multiplyScalar(0.94);
-  for (const o of [alle[5], reihe[4]]) o.scale.setScalar(0.54);
-  g.add(...reihe);
+  const schar = alle.map((a, i) => {
+    const o = a instanceof Gaenger ? a.o : a;
+    if (i === 5 || i === 15) o.scale.setScalar(0.54);
+    else o.scale.multiplyScalar(0.94);
+    g.add(o);
+    return { o, gross: o.scale.clone(), figur: a instanceof Gaenger ? a : undefined, lauf: new Nachlauf(), da: 1 };
+  });
+  const spur = new Spur(),
+    uhr = takt();
   const gruppe = person(orange, 9),
     brot = stulle();
   gruppe.position.copy(rudi);
   brot.scale.setScalar(0.43);
   brot.position.set(0.56, 1.38, 0);
   gruppe.add(brot);
-  g.add(gruppe, ...alle);
+  g.add(gruppe);
   const schildchen = freunde.map((a, i) => {
     const f = new Form();
     f.kugel(i % 2 ? mint : gelb, 0, 0, 0, 0.61, 0.8, 0.61, true);
@@ -397,78 +357,60 @@ export function paradeBild(g: Group): Bild {
   });
   return (l, p, t, ende) => {
     feier(l, p, t, ende);
-    alle.forEach((o, i) => {
+    const dt = uhr(t);
+    spur.merke(p);
+    schar.forEach(({ o, gross, figur, lauf, da }, i) => {
+      const gast = i < 11,
+        j = gast ? l.reihe.indexOf(i) : i - 11,
+        wartet = gast && j < 0,
+        kugelig = i === 7;
+      if (gast) {
+        schildchen[i].visible = wartet;
+        schildchen[i].position.y = 3.45 + 0.32 * Math.sin(i + t * 4);
+      }
+      if (!gast && l.n <= j + 2) {
+        o.visible = false;
+        lauf.weg();
+        return;
+      }
       o.visible = true;
-      const j = l.reihe.indexOf(i),
-        q =
-          j < 0
-            ? freunde[i]
-            : (l.spur[
-                Math.max(0, l.spur.length - 1 - 4 * (1 + Math.floor(j / 2)))
-              ] ?? p);
-      const v =
-        l.spur[Math.max(0, l.spur.length - 4 * (1 + Math.floor(j / 2)))] ?? p;
-      const seite = j < 0 ? 0 : (j % 2 ? -1 : 1) * 2.85;
-      schildchen[i].visible = j < 0;
-      schildchen[i].position.y = 3.45 + 0.32 * Math.sin(i + t * 4);
-      o.position.set(
-        q.x - seite * l.blick.z,
-        q.y +
-          0.12 +
-          (i === 7 ? 1.8 : 0) +
-          (ende ? Math.sin(ende * 3.1) * 2.1 : 0),
-        q.z + seite * l.blick.x,
-      );
-      o.rotation.y =
-        i === 7
-          ? t * 3
-          : j < 0
-            ? Math.atan2(q.z - p.z, p.x - q.x)
-            : Math.atan2(q.z - v.z, v.x - q.x);
-    });
-    reihe.forEach((o, i) => {
-      o.visible = l.n > i + 2;
-      const h = l.spur[Math.max(0, l.spur.length - 5 * (i + 2))] ?? p;
-      const d = i % 2 ? 1 : -1;
-      o.position.set(
-        h.x - d * l.blick.z * 4.65,
-        h.y + 0.12 + (ende ? 2.16 * Math.sin(ende * 3.1) : 0),
-        h.z + d * l.blick.x * 4.65,
-      );
-      o.rotation.y = -Math.atan2(l.blick.z, l.blick.x);
-    });
-    // Erst zum Schlusssprung wechselt der Blick auf die ganze Gruppe.
-    const alleDabei = [...alle, ...reihe];
-    if (ende)
-      alleDabei.forEach((o, i) => {
-        const r = i < 11 ? i - 5 : i - 14.5;
-        const sprung =
-          Math.max(0, Math.sin(Math.min(1, ende / 1.24) * Math.PI)) * 2.45;
-        o.position.set(
-          p.x + r * (i < 11 ? 1.52 : 2.08),
-          0.13 + sprung + (i === 7 ? 1.68 : 0),
-          p.z - (i < 11 ? 3.9 : 7.3) + 0.04 * r * r,
-        );
+      let hoch = 0,
+        hocke = 0;
+      if (ende) {
+        // Zum Schluss stehen alle in zwei Reihen und springen gemeinsam.
+        const r = gast ? i - 5 : i - 14.5;
+        lauf.weg();
+        hoch = Math.max(0, Math.sin(Math.min(1, ende / 1.24) * Math.PI)) * 2.45;
+        o.position.set(p.x + r * (gast ? 1.52 : 2.08), 0.13 + hoch + (kugelig ? 1.68 : 0), p.z - (gast ? 3.9 : 7.3) + 0.04 * r * r);
         o.rotation.y = -Math.PI * 0.5;
-      });
-    else
-      alleDabei.forEach((o, i) => {
-        if (!o.visible && i >= 11) return;
-        o.position.y = Math.max(
-          o.position.y,
-          untergrund(o.position.x, o.position.z) + 0.12,
-        );
-        const hinten =
-          (o.position.x - p.x) * l.blick.x + (o.position.z - p.z) * l.blick.z;
-        const quer =
-          (o.position.z - p.z) * l.blick.x - (o.position.x - p.x) * l.blick.z;
-        o.visible = !(hinten < -0.4 && hinten > -9 && Math.abs(quer) < 1.24);
-      });
+      } else {
+        // Jeder rollt auf dem Weg, den Sub gefahren ist, in seiner Reihe und mit eigenen Schwüngen.
+        const reihe = Math.floor(j / 2),
+          seite = (j % 2 ? -1 : 1) * ((gast ? 1.75 : 3.5) + 0.35 * Math.sin(t * 1.3 + i * 1.7)),
+          ort = wartet ? freunde[i] : spur.vor((gast ? 1.8 : 3) + reihe * 2.1 + 0.3 * Math.sin(t * 0.9 + i), seite);
+        lauf.zu(ort, dt, { tempo: 15, straff: 9, blick: p });
+        const boden = untergrund(lauf.pos.x, lauf.pos.z);
+        if (figur && !wartet && lauf.v > 2) ({ hoch, hocke } = hopser(t, i));
+        // Springt Sub, springen sie an derselben Stelle.
+        hoch = Math.max(hoch, lauf.pos.y - boden);
+        o.position.set(lauf.pos.x, boden + hoch + 0.12 + (kugelig ? 1.8 : 0), lauf.pos.z);
+        o.rotation.y = kugelig ? t * 3 : lauf.yaw;
+        if (!figur && !kugelig) o.rotation.z = 0.05 * Math.sin(t * 9 + i) * Math.min(1, lauf.v / 4);
+      }
+      figur?.rolle(ende ? 0 : lauf.v, dt, hoch, hocke);
+      // Zwischen Kamera und Sub macht jeder weich Platz, statt zu blinken.
+      const hinten = (o.position.x - p.x) * l.blick.x + (o.position.z - p.z) * l.blick.z,
+        quer = (o.position.z - p.z) * l.blick.x - (o.position.x - p.x) * l.blick.z,
+        frei = !!ende || !(hinten < -0.4 && hinten > -9 && Math.abs(quer) < 1.1);
+      da += ((frei ? 1 : 0) - da) * (1 - Math.exp(-dt * 12));
+      schar[i].da = ende ? 1 : da;
+      o.visible = schar[i].da > 0.03;
+      o.scale.copy(gross).multiplyScalar(Math.max(0.03, schar[i].da));
+    });
     brot.rotation.z = 0.13 * Math.sin(t * 5);
   };
 }
-export function gegnerBild(g: Group, cass?: ReturnType<typeof akteur>): Bild {
-  const paar = cass ? [] : [person(blau, 5), person(wein, 4)];
+export function gegnerBild(g: Group, gegner: readonly ReturnType<typeof akteur>[]): Bild {
   const pokal = new Form();
   pokal.stab(gelb, [0, 0, 0], [0, 1.45, 0], 0.21);
   pokal.kugel(gelb, 0, 1.63, 0, 0.87, 0.94, 0.87);
@@ -476,34 +418,17 @@ export function gegnerBild(g: Group, cass?: ReturnType<typeof akteur>): Bild {
   for (const d of [-1, 1])
     pokal.teil(new TorusGeometry(0.57, 0.094, 8, 24), gelb, d * 0.78, 1.57, 0);
   const cup = pokal.bau();
-  g.add(...paar, cup);
-  let alt = 0;
+  g.add(cup);
+  const uhr = takt(),
+    wege = gegner.map((_, j) => new Begleiter(untergrund, j, 168, 320));
   return (l, p, t, ende, alarm) => {
     const d = l.blick,
-      s = 6 + 2 * Math.sin(t * 1.7),
-      v = 3.1 * Math.cos(0.92 * t);
-    const x = p.x + d.x * s - v * d.z,
-      z = p.z + d.z * s + v * d.x;
-    const y = untergrund(x, z) + 0.18 + Math.max(0, 1.69 * Math.sin(t * 3));
-    const sichtbar =
-      !ende &&
-      !alarm &&
-      x > 3 &&
-      x < 165 &&
-      z > 3 &&
-      z < 317 &&
-      Math.abs(p.y - y) < 6;
-    if (cass) {
-      cass.update({ x, y, z }, d, t, Math.max(0, Math.min(0.06, t - alt)));
-      cass.group.visible = sichtbar;
-    }
-    alt = t;
-    paar.forEach((o, j) => {
-      o.visible = sichtbar;
-      const x1 = x + (j - 0.5) * d.z * 2.7,
-        z1 = z - (j - 0.5) * d.x * 2.7;
-      o.position.set(x1, y + untergrund(x1, z1) - untergrund(x, z), z1);
-      o.rotation.y = -Math.atan2(d.z, d.x);
+      dt = uhr(t);
+    gegner.forEach((o, j) => {
+      const w = wege[j];
+      w.schritt(p, d, dt);
+      o.fahre({ ort: { ...w.pos, y: w.pos.y + 0.03 }, dir: w.dir, absprung: w.absprung }, dt);
+      o.group.visible &&= !ende && !alarm && Math.abs(p.y - w.pos.y) < 7;
     });
     cup.visible = !!(alarm || ende);
     cup.position.set(

@@ -7,6 +7,7 @@
  * links herum auf der blauen Kurve in die Ostwalze und über die Papierfalte zurück.
  */
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { xzy } from '../core/math';
 import type { Facing } from '../core/types';
 import type { GoalCondition, GoalDef } from '../data/goals';
@@ -113,4 +114,4 @@ const PARK: LevelDef = {
   macguffin: null, npcs: [], goals, decals: [], feeds: [],
 };
 
-export const REGENBOGEN = mitAnschluss(mitWelt(PARK, REGENBOGEN_WEIT));
+export const REGENBOGEN = mitParkinseln(mitAnschluss(mitWelt(PARK, REGENBOGEN_WEIT)));

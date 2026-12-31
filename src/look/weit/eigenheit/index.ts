@@ -13,6 +13,7 @@ import { eigenheitGalleria } from './galleria';
 import { eigenheitCanggu } from './canggu';
 import { eigenheitRegenbogen } from './regenbogen';
 import { eigenheitSriThanu } from './sriThanu';
+import { eigenheitLaternenbucht } from './laternenbucht';
 import { eigenheitUbud } from './ubud';
 import { eigenheitWestside } from './westside';
 import { eigenheitKronenturm } from './kronenturm';
@@ -28,6 +29,7 @@ const EIGENHEIT: Readonly<Record<string, (b: Buehne, built: BuiltLevel) => void>
   canggu: eigenheitCanggu,
   regenbogen: eigenheitRegenbogen,
   sriThanu: eigenheitSriThanu,
+  laternenbucht: eigenheitLaternenbucht,
   ubud: eigenheitUbud,
   westside: eigenheitWestside,
   kronenturm: eigenheitKronenturm,

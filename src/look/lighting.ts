@@ -53,7 +53,7 @@ export function createLookLighting(theme: LookTheme, quality: QualitySettings): 
   mover.name = 'moverShadow';
   mover.castShadow = true;
   mover.shadow.mapSize.set(MOVER_MAP, MOVER_MAP);
-  mover.shadow.radius = 1.6;
+  mover.shadow.radius = 2.3;
   mover.shadow.bias = -0.0004;
   mover.shadow.normalBias = 0.012;
   const mc = mover.shadow.camera;
@@ -66,7 +66,7 @@ export function createLookLighting(theme: LookTheme, quality: QualitySettings): 
   // Die Reihenfolge zählt: chunks.ts liest Licht 0 als Sonne.
   group.add(sun, sun.target, mover, mover.target);
   // Kaltes Oberlicht und warmer Reflex der Öfen, auch im Schatten der Kranträger.
-  const parklicht=(theme.id==='westside'||theme.id==='oper')?new HemisphereLight('#d1e4ff','#ffdbb0',TUNING.CAB_FUELLUNG):null;
+  const parklicht=theme.id==='westside'?new HemisphereLight('#d1e4ff','#ffdbb0',TUNING.CAB_FUELLUNG):null;
   if(parklicht){
     parklicht.layers.enableAll();
     group.add(parklicht);

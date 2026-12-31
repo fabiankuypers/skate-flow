@@ -7,8 +7,10 @@
  * So hebt sich der Einstieg vor hellem Beton (dunkle Seite) und vor dunklem Dach (helle Seite) ab.
  */
 
+import type { RectXZ } from '../core/types';
 import type { Bruecke } from '../levels/lib/bruecken';
-import type { BuiltLevel, BuiltRail } from '../levels/types';
+import { runden } from '../levels/lib/runden';
+import type { BuiltLevel, BuiltRail, QuarterPipePrim } from '../levels/types';
 import type { Kit, P3, Tint } from './kit';
 import { dressLinien } from './linienkleid';
 import type { LookId } from './surfaces';
@@ -49,7 +51,7 @@ const endLength = (len: number): number => Math.min(END_M, len * 0.4);
 /** Anfang und Ende einer Schiene als Linienzug, jeweils vom freien Ende nach innen. */
 export function railEndPaths(rail: BuiltRail): [P3[], P3[]] | null {
   if (rail.kind === 'coping' || rail.closed) return null;
-  const pts = rail.points.map(v), len = pathLength(pts);
+  const pts = (rail.kind === 'rail' ? runden(rail.points) : rail.points).map(v), len = pathLength(pts);
   if (len < 0.6) return null;
   const e = endLength(len);
   return [cutPath(pts, 0, e), cutPath(pts, len - e, len).reverse()];
@@ -132,27 +134,36 @@ function ledgeEnd(k: Kit, built: BuiltLevel, pts: readonly P3[]): void {
   }
 }
 
-/** Anschlussprofil auf einem Rohr: Hülse mit heller Oberseite, darunter ein dunkler Steg, am freien Ende ein Kragen. */
+/** Anschlussprofil auf einem Rohr: Hülse mit heller Oberseite, am freien Ende ein Kragen. */
 function pipeEnd(k: Kit, pts: readonly P3[]): void {
   const c = pts.map((p): P3 => [p[0], p[1] + 0.004 - LIP_R, p[2]]);
   k.tube('lipPipe', c, LIP_R, 12, '#ffffff');
-  for (let i = 0; i + 1 < c.length; i++) {
-    const a = c[i]!, b = c[i + 1]!, l = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    if (l < 1e-3) continue;
-    const o: P3 = [(b[2] - a[2]) / l, 0, -(b[0] - a[0]) / l];
-    for (const s of [1, -1]) {
-      const n: P3 = [o[0] * s, 0, o[2] * s];
-      const P = (q: P3, y: number): P3 => [q[0] + n[0] * 0.012, q[1] + y, q[2] + n[2] * 0.012];
-      facing(k, 'lip', [P(a, -0.085), P(b, -0.085), P(b, -0.03), P(a, -0.03)], n, '#ffffff', [i, 0.5]);
-    }
-  }
   const [a, b] = [c[0]!, c[1]!], l = dist(a, b), d = 0.07 / l;
   k.tube('lipPipe', [lerp(a, b, -d * 0.15), lerp(a, b, d)], LIP_R + 0.012, 12, '#ffffff');
 }
 
+/** Was den Boden unter einem Schienenende nicht schräg macht. */
+const EBEN: ReadonlySet<string> = new Set(['box', 'building', 'ground', 'railPipe', 'prop', 'billboard', 'fountain', 'ledge']);
+
+/** Grundriss einer Quarterpipe samt Deck. */
+function quarterFeld(p: QuarterPipePrim): RectXZ {
+  const d = p.copingLine + Math.sign(p.copingLine - p.footLine) * (p.deckDepth ?? 2), a = Math.min(p.footLine, d), b = Math.max(p.footLine, d), [s0, s1] = p.span;
+  return p.facing === 'north' || p.facing === 'south' ? { x0: s0, x1: s1, z0: a, z1: b } : { x0: a, x1: b, z0: s0, z1: s1 };
+}
+
+/** Ist der Boden an (x, z) wegen dieses Bauteils schräg? Ein Meter Rand zählt mit. */
+function schraegBei(p: BuiltLevel['def']['primitives'][number], x: number, z: number): boolean {
+  if (EBEN.has(p.kind)) return false;
+  if (p.kind === 'arcRamp') return Math.hypot(x - p.centre.x, z - p.centre.z) < p.copingR + Math.max(p.radius, p.deckDepth ?? 2) + 1;
+  if (p.kind === 'spine') { const l = p.axis === 'x' ? x : z, q = p.axis === 'x' ? z : x; return l > p.span[0] - 1 && l < p.span[1] + 1 && Math.abs(q - p.centre) < p.gapWidth / 2 + p.radius + 1; }
+  if (p.kind === 'rinne') return p.mitte.some((m) => Math.hypot(x - m.x, z - m.z) < p.breite / 2 + p.radius + 3);
+  const r = 'rect' in p ? p.rect : p.kind === 'quarterPipe' ? quarterFeld(p) : null;
+  return !r || (x > r.x0 - 1 && x < r.x1 + 1 && z > r.z0 - 1 && z < r.z1 + 1);
+}
+
 /** Fußplatten mit vier Schrauben unter jedem Rohrpfosten. Die Pfosten stecken verschmolzen in den Rohrteilen: Lage über die Punkte unter der Linie. */
 function footPlates(kit: Kit, built: BuiltLevel): void {
-  const verts: P3[] = [];
+  const verts: P3[] = [], gekleidet = new Set(built.def.rails.filter((r) => r.kleid).map((r) => r.id));
   for (const part of built.parts) {
     if (part.role !== 'rail') continue;
     const pos = part.geometry.getAttribute('position');
@@ -161,10 +172,17 @@ function footPlates(kit: Kit, built: BuiltLevel): void {
   for (const rail of built.rails) {
     if (rail.kind !== 'rail') continue;
     const feet: [x: number, z: number, y: number][] = [];
+    // Erst grob auf den Kasten der Schiene und des Stücks eingrenzen: jeder Punkt gegen jedes Stück kostete im Kronenturm sechs Sekunden
+    const nah = (n: readonly P3[], p: readonly { x: number; z: number }[]): P3[] => {
+      const xs = p.map((q) => q.x), zs = p.map((q) => q.z);
+      const x0 = Math.min(...xs) - 0.06, x1 = Math.max(...xs) + 0.06, z0 = Math.min(...zs) - 0.06, z1 = Math.max(...zs) + 0.06;
+      return n.filter((q) => q[0] > x0 && q[0] < x1 && q[2] > z0 && q[2] < z1);
+    };
+    const hier = nah(verts, rail.points);
     for (let i = 0; i + 1 < rail.points.length; i++) {
       const a = rail.points[i]!, b = rail.points[i + 1]!;
       const lx = b.x - a.x, lz = b.z - a.z, l2 = lx * lx + lz * lz || 1;
-      for (const [x, y, z] of verts) {
+      for (const [x, y, z] of nah(hier, [a, b])) {
         const t = Math.max(0, Math.min(1, ((x - a.x) * lx + (z - a.z) * lz) / l2));
         if (Math.hypot(a.x + lx * t - x, a.z + lz * t - z) > 0.05 || y > a.y + (b.y - a.y) * t - 0.15) continue;
         const f = feet.find((q) => Math.hypot(q[0] - x, q[1] - z) < 0.12);
@@ -172,8 +190,19 @@ function footPlates(kit: Kit, built: BuiltLevel): void {
         else if (y < f[2]) f[2] = y;
       }
     }
+    // Ein freies Ende dicht über ebenem Boden bekommt einen eigenen Pfosten, sonst hängt das Rohr in der Luft
+    for (const q of rail.points.length > 1 ? [rail.points[0]!, rail.points[rail.points.length - 1]!] : []) {
+      if (feet.some((f) => Math.hypot(f[0] - q.x, f[1] - q.z) < 1.3)) continue;
+      if (gekleidet.has(rail.id) || built.def.primitives.some((p) => schraegBei(p, q.x, q.z))) continue;
+      const auf = floorAt(built, q.x, q.z), y = auf < q.y ? auf : built.def.primitives.reduce((t, p) => (p.kind === 'ground' && q.x >= p.rect.x0 && q.x <= p.rect.x1 && q.z >= p.rect.z0 && q.z <= p.rect.z1 && p.y <= q.y ? Math.max(t, p.y) : t), -99);
+      if (q.y - y < 0.09 || q.y - y > 1.4) continue;
+      kit.tube('steel', [[q.x, y, q.z], [q.x, q.y - 0.06, q.z]], 0.035, 10, '#5a5c5c');
+      feet.push([q.x, q.z, y]);
+    }
     for (const [x, z, y] of feet) {
-      kit.block('steel', x, y, z, 0.17, 0.014, 0.17, '#c98a2c');
+      kit.block('steel', x, y, z, 0.17, 0.014, 0.17, '#5f6162');
+      kit.tube('steel', [[x, y + 0.012, z], [x, y + 0.03, z]], [0.052, 0.036], 10, '#4a4c4d', { shadow: false });
+      kit.fuss.push([x, y, z, 0.085, 0.085, 0, 0.66, 0.2]);
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) kit.block('galv', x + a * 0.06, y + 0.014, z + b * 0.06, 0.022, 0.014, 0.022, '#8f8a80');
     }
   }
@@ -188,6 +217,7 @@ export function dressRails(k: Kit, built: BuiltLevel): void {
   for (const rail of built.rails) {
     if (rail.kind === 'coping' || gekleidet.has(rail.id)) continue;
     const ends = railEndPaths(rail);
+    if (rail.kind === 'rail') k.schienen.push((rail.closed ? rail.points : runden(rail.points)).map(v));
     if (rail.kind === 'ledge') {
       ends?.forEach((e) => ledgeEnd(k, built, e));
       const pts = rail.points.map(v), len = pathLength(pts), e = ends ? endLength(len) : 0;
@@ -218,7 +248,7 @@ function selbstgebaut(k: Kit, built: BuiltLevel, b: Bruecke, nr: number): void {
     if (!q || q[1] - y < 0.12 || q[1] - y > 3) continue;
     const schief = ((nr * 7 + i * 3) % 5 - 2) * 0.025;
     k.tube('galv', [[q[0], q[1] - LIP_R * 0.5, q[2]], [q[0] + schief, y, q[2] - schief]], 0.026, 8, '#c4c8c6');
-    k.block('steel', q[0] + schief, y, q[2] - schief, 0.2, 0.016, 0.2, '#8d6a3a');
+    k.block('steel', q[0] + schief, y, q[2] - schief, 0.2, 0.016, 0.2, '#45413c');
   }
 }
 
@@ -293,7 +323,7 @@ export function leadTo(k: Kit, built: BuiltLevel, railId: string, s: LeadStyle, 
       const q = c.map((e): P3 => [e.p[0], y + lift, e.p[1]]) as [P3, P3, P3, P3];
       k.poly(mat, q, [[i * step, r0], [(i + 1) * step, r1], [(i + 1) * step, l1], [i * step, l0]], tint, { normal: [0, 1, 0], shadow: false });
     };
-    strip(-w0, w0, -w1, w1, s.mat, s.tint ?? '#ffffff', 0.01);
+    strip(-w0, w0, -w1, w1, s.mat === 'concRaw' ? 'anstrich' : s.mat, s.tint ?? '#ffffff', 0.01);
     for (const e of [-1, 1]) strip(e * w0 - 0.045, e * w0 + 0.045, e * w1 - 0.045, e * w1 + 0.045, 'paint', s.line, 0.013);
   }
 }

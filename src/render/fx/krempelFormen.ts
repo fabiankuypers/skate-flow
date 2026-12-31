@@ -46,14 +46,13 @@ const muschel: Bau = (k) => {
 };
 
 /** Locherschnipsel: eine dicke Papierscheibe aus sieben farbigen Lagen. */
+/** Kleine Seidenlaterne: roter Bauch, goldene Kappen, Quaste. */
+const miniLaterne: Bau = (k) => { dreh(k, [[0.1, 0.5], [0.12, 0.42], [0.3, 0.2], [0.33, 0], [0.3, -0.2], [0.12, -0.36], [0.09, -0.4]], '#ff5a2e', 16); dreh(k, [[0.13, 0.41], [0.13, 0.48], [0.02, 0.5]], '#ffd23f', 12); dreh(k, [[0.02, -0.46], [0.13, -0.44], [0.13, -0.36]], '#ffd23f', 12); k.tube('paint', [[0, -0.44, 0], [0, -0.66, 0]], [0.03, 0.06], 7, '#ffd23f'); };
 const schnipsel: Bau = (k) => { ['#ff315f', '#ff842e', '#ffe457', '#91f548', '#20e8d0', '#3976ff', '#aa48ff'].forEach((c, i) => { const z = (i - 3) * 0.036; k.tube('paint', [[0, 0, z - 0.017], [0, 0, z + 0.017]], 0.36 - Math.abs(i - 3) * 0.012, 28, c); }); };
 
 /** Goldene Mini-Krone für den Kronenturm. */
 const miniKrone: Bau = (k) => {
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * TAU, b = ((i + 1) / 16) * TAU;
-    k.tube('paint', [[Math.cos(a) * 0.28, -0.14, Math.sin(a) * 0.28], [Math.cos(b) * 0.28, -0.14, Math.sin(b) * 0.28]], 0.065, 8, '#ffc83f', { cap: false });
-  }
+  k.tube('paint', Array.from({ length: 17 }, (_, i): P3 => { const a = (i / 16) * TAU; return [Math.cos(a) * 0.28, -0.14, Math.sin(a) * 0.28]; }), 0.065, 8, '#ffc83f', { cap: false });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU, x = Math.cos(a) * 0.27, z = Math.sin(a) * 0.27;
     k.tube('paint', [[x, -0.1, z], [x * 1.08, 0.24, z * 1.08]], [0.065, 0.018], 6, '#ffb42e');
@@ -131,6 +130,7 @@ const KREMPEL: Readonly<Record<LevelId, readonly [Bau, Bau, Bau, Bau]>> = (() =>
     arroyo: [tonne, flamingo, popcorn, huetchen], kohPhangan: [eimer('#3d8cff'), reifen, laterne, eimer('#ff3d8e')], canggu: [korb(['#ff8a2e', '#e8302a', '#ffd23f']), brett, kaefig, blume],
     ubud: [krug, staude, bambus, korb(['#ff6a2e', '#a8d23f', '#c23a6e'])], uluwatu: [liege, kokosstapel, schirm, kuehlbox],
     sriThanu: [krug, laterne, kokosstapel, korb(['#ffb03a', '#e8553a', '#a8d23f'])],
+    laternenbucht: [laterne, bambus, korb(['#ff8a2e', '#e8302a', '#a8d23f']), krug],
     oper: [absperrung, koffer, blume, laterne],
     kronenturm: [koffer, goldbarren, papierrolle, blume],
     westside: [huetchen, reifen, oelfass, tonne],
@@ -142,7 +142,7 @@ const KREMPEL: Readonly<Record<LevelId, readonly [Bau, Bau, Bau, Bau]>> = (() =>
 })();
 
 const STUECK: Partial<Record<LevelId, Bau>> = {
-  arroyo: donut, kohPhangan: leuchtring, canggu: kokos, ubud: banane, uluwatu: muschel, sriThanu: muschel, regenbogen: schnipsel,
+  arroyo: donut, kohPhangan: leuchtring, canggu: kokos, ubud: banane, uluwatu: muschel, sriThanu: muschel, laternenbucht: miniLaterne, regenbogen: schnipsel,
   kronenturm: miniKrone, oper: noteStueck, westside: taxiMuenze, stahlwerk: gluhZahnrad, galleria: arcadeChip, northside: quietscheEnte,
 };
 

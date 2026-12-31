@@ -1,17 +1,18 @@
 /**
  * src/look/weit/publikum.ts: 250 Menschen je Karte auf Dachkanten, Mauern, Stegen und Terrassen. Wer sie sind, steht in mengeLeute.ts, wo sie stehen in
  * mengeOrte.ts (geprüft), was sie gerade tun rechnet mengeLeben.ts, wie das aussieht der Shader in mengeMensch.ts.
- * Fünf Zeichenaufrufe: nahe Körper, ferne Körper, alles Mitgebrachte, Kontaktschatten, Tiere.
+ * Je Person und Feinheit ein Aufruf (mengeKoerper.ts), dazu alles Mitgebrachte, Kontaktschatten und Tiere.
  */
-import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Vector3, type Camera } from 'three';
+import { Matrix4, Mesh, Vector3 } from 'three';
 import type { BuiltLevel } from '../../levels/types';
 import type { Buehne } from './leben';
 import { platzSucher } from './begleiter';
 import { blasen } from './mengeBlase';
+import { Koerper } from './mengeKoerper';
 import { Dinge, schriftBild } from './mengeDinge';
 import { Menge, W } from './mengeLeben';
 import { besetzen, packen } from './mengeLeute';
-import { FEST_T, WANDEL_T, koerper, menschMaterial, textur, type MenschUniforms } from './mengeMensch';
+import { FEST_T, WANDEL_T, menschMaterial, textur, type MenschUniforms } from './mengeMensch';
 import { dreh, weich } from './mengeNetz';
 import { affenRuhe } from './mengeRudel';
 import { schatten } from './mengeSchatten';
@@ -19,8 +20,8 @@ import { BLASE, Schubser, type Boden } from './mengeSchubs';
 import { tierNetz } from './mengeTier';
 import { RUMMEL } from './rummel';
 
-/** Ab dieser Entfernung (m) reicht die grobe Fassung, dahinter wird niemand mehr gezeichnet. */
-const NAH = 30, WEIT = 190;
+/** Bis hier (m) fein, dann mittel, dann grob; hinter WEIT wird niemand mehr gezeichnet. */
+const NAH = 11, MITTEL = 34, WEIT = 190;
 
 export function publikum(b: Buehne, built: BuiltLevel): void {
   // Normaler Modus: ein Drittel der Leute, die Hälfte der Tiere. Zum Turnier und im Finale auf dem Kronenturm kommen alle Leute.
@@ -32,18 +33,9 @@ export function publikum(b: Buehne, built: BuiltLevel): void {
   const menge = new Menge(leute, boden), wandel = textur(menge.wandel, WANDEL_T, n);
   const u: MenschUniforms = { tFest: { value: textur(packen(leute), FEST_T, n) }, tWandel: { value: wandel }, uT: { value: 0 }, uTakt: { value: 0 }, uSchlag: { value: 0 }, tSchrift: { value: schriftBild() } };
   if (u.tSchrift?.value) own.geometries.push(u.tSchrift.value);
-  const stoff = menschMaterial(u, false), dazu = (m: Mesh, name: string): Mesh => { m.name = `menge:${name}`; m.frustumCulled = false; m.receiveShadow = true; b.group.add(m); return m; };
-  const koerperNetz = (fern: boolean): { m: Mesh; wer: Float32Array; a: InstancedBufferAttribute; g: InstancedBufferGeometry } => {
-    const q = koerper(fern), g = new InstancedBufferGeometry(), wer = new Float32Array(n), a = new InstancedBufferAttribute(wer, 1);
-    for (const [k, v] of Object.entries(q.attributes)) g.setAttribute(k, v);
-    g.setIndex(q.index);
-    a.setUsage(DynamicDrawUsage);
-    g.setAttribute('aWer', a);
-    g.instanceCount = 0;
-    own.geometries.push(g);
-    return { m: dazu(new Mesh(g, stoff), fern ? 'fern' : 'nah'), wer, a, g };
-  };
-  const nah = koerperNetz(false), fern = koerperNetz(true);
+  const dazu = (m: Mesh, name: string): Mesh => { m.name = `menge:${name}`; m.frustumCulled = false; m.receiveShadow = true; b.group.add(m); return m; };
+  menge.schritt(RUMMEL);
+  const koerper = new Koerper(leute.map((p) => p.typ), u, own, b.group, 'menge:mensch');
   const d = new Dinge();
   leute.forEach((p, i) => { for (const e of p.dinge) d.dazu(i, e.name, e.c, e.o); });
   const dg = d.netz.fertig();
@@ -71,8 +63,7 @@ export function publikum(b: Buehne, built: BuiltLevel): void {
   // Kamera des letzten Bildes: danach richtet sich, wer fein gezeichnet wird
   const auge = new Vector3(0, -999, 0), vorn = new Vector3(0, 0, -1), mw = new Matrix4();
   let gesehen = false;
-  nah.m.onBeforeRender = (_r, _s, c: Camera) => { mw.copy(c.matrixWorld); auge.setFromMatrixPosition(mw); vorn.set(-mw.elements[8]!, -mw.elements[9]!, -mw.elements[10]!); gesehen = true; };
-  // Ein erstes Bild ohne Körper gäbe keinen Aufruf: eine Person steht immer im nahen Netz
+  koerper.auge = (c) => { mw.copy(c.matrixWorld); auge.setFromMatrixPosition(mw); vorn.set(-mw.elements[8]!, -mw.elements[9]!, -mw.elements[10]!); gesehen = true; };
   b.jeBild((t) => {
     menge.schritt(RUMMEL);
     tierSchubs.schritt(RUMMEL);
@@ -92,7 +83,8 @@ export function publikum(b: Buehne, built: BuiltLevel): void {
     sprech.fertig();
     // Wer der Kamera im Weg steht, verschwindet samt Hut und Schuhen
     const verborgen = menge.wandel;
-    let a = 0, f = 0;
+    koerper.anfang();
+    let a = 0;
     for (let i = 0; i < n; i++) {
       const p = leute[i]!, wo = menge.schubser.wer[i]!, dx = p.x + wo.dx - auge.x, dy = p.y + 1 - auge.y, dz = p.z + wo.dz - auge.z, l = Math.hypot(dx, dy, dz);
       verborgen[i * W + 15] = 0;
@@ -104,13 +96,13 @@ export function publikum(b: Buehne, built: BuiltLevel): void {
         if (l < 1.4 || (q < 0.95 && wo.seit > 1.5 && Math.hypot(dx - sx * q, dz - sz * q) < 0.95)) continue;
         verborgen[i * W + 15] = 0;
       }
-      if (l < NAH) nah.wer[a++] = i; else fern.wer[f++] = i;
+      a++;
+      koerper.dazu(i, l < NAH ? 0 : l < MITTEL ? 1 : 2);
     }
-    if (a === 0) nah.wer[a++] = 0;
-    nah.g.instanceCount = a; nah.a.needsUpdate = true;
-    if (RUMMEL.probe && f === 0) fern.wer[f++] = 0;
-    fern.g.instanceCount = f; fern.a.needsUpdate = true;
-    fern.m.visible = f > 0;
+    // Ein Bild ohne Körper gäbe keinen Kameraruf: eine Person steht immer im Netz. Die Generalprobe braucht jede Fassung.
+    if (a === 0) koerper.dazu(0, 2);
+    if (RUMMEL.probe) for (let s = 0; s < 3; s++) koerper.dazu(0, s);
+    koerper.fertig();
     if (!zoo) return;
     const affe = built.def.id === 'ubud', dt = Math.abs(t - tierT) < 1 ? Math.min(0.1, Math.max(0, t - tierT)) : 0;
     tierT = t;

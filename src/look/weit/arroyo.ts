@@ -25,7 +25,10 @@ function schriftzug(k: Kit, f: Frame, wort: string, h: number, tint: Tint): void
   [...wort].forEach((c, i) => {
     const a = (i - wort.length / 2) * w * 1.42, auf = (i % 2 ? 1.2 : 0) + (i === 3 ? 0.8 : 0);
     for (const z of SCHRIFT[c]!) for (let j = 0; j + 1 < z.length; j++) k.tube('paint', [f.p(a + z[j]![0] * w, auf + z[j]![1] * w, 0), f.p(a + z[j + 1]![0] * w, auf + z[j + 1]![1] * w, 0)], h * 0.085, 4, tint);
-    for (const e of [0.15, 0.85]) k.tube('wire', [f.p(a + e * w, -h * 0.7, -h * 0.35), f.p(a + e * w, auf + h * 0.7, -0.4)], 0.22, 4, '#6b655a', { cap: false });
+    // Traggerüst wie an den Buchstaben am Hang: Pfosten bis hinunter in den Berg, Querriegel und Streben
+    for (const e of [0.15, 0.85]) { k.tube('wire', [f.p(a + e * w, -h * 2.1, -1.4), f.p(a + e * w, auf + h * 0.8, -0.7)], 0.24, 4, '#5d574c', { cap: false }); k.tube('wire', [f.p(a + e * w, -h * 0.9, -h * 0.5), f.p(a + e * w, auf + h * 0.55, -0.7)], 0.16, 4, '#5d574c', { cap: false }); }
+    for (const v of [-0.12, 0.3, 0.72]) k.tube('wire', [f.p(a - 0.15 * w, auf + v * h, -0.7), f.p(a + 1.15 * w, auf + v * h, -0.7)], 0.16, 4, '#5d574c', { cap: false });
+    k.tube('wire', [f.p(a + 0.15 * w, -h * 0.75, -1), f.p(a + 0.85 * w, auf - 0.12 * h, -0.8)], 0.13, 4, '#5d574c', { cap: false });
   });
 }
 
@@ -112,7 +115,13 @@ export function dressArroyoWeit(k: Kit, built: BuiltLevel): void {
   for (const [x, y, w] of [[150, 15, 30], [45, 12.5, 24]] as const) {
     const f = new Frame([x, y, 142.5], NORTH);
     k.quad('paint', [f.p(-w / 2, 0.4, 0), f.p(w / 2, 0.4, 0), f.p(w / 2, 5, 0), f.p(-w / 2, 5, 0)], '#f0b68a'); k.quad('paint', [f.p(-w / 2, 5, 0), f.p(w / 2, 5, 0), f.p(w / 2, 11, 0), f.p(-w / 2, 11, 0)], '#5fa3c4');
-    for (let i = 0; i < 5; i++) k.tube('paint', Array.from({ length: 9 }, (_, j): P3 => f.p(-w * 0.4 + i * w * 0.2 + j * 0.42, 8.4 + (i % 2) + Math.sin(j * 0.8) * 0.3, 0.05)), Array.from({ length: 9 }, (_, j) => 0.1 + 0.6 * Math.sin((j / 8) * Math.PI)), 7, '#f4eee2');
+    // Gemalte Haufenwolken: flache Bäuche, runde Kuppen, unten ein grauer Pinselstrich
+    const oval = (a: number, y: number, rx: number, ry: number, d: number, farbe: Tint): void => { const n = 14, P = (j: number): P3 => { const q = (j / n) * 6.2832, sy = Math.sin(q); return f.p(a + Math.cos(q) * rx, y + sy * ry * (sy < 0 ? 0.3 : 1), d); }; for (let j = 0; j < n; j += 2) k.quad('paint', [f.p(a, y, d), P(j), P(j + 1), P(j + 2)], farbe, [0, 0], { shadow: false }); };
+    for (let i = 0; i < 4; i++) {
+      const a = -w * 0.37 + i * w * 0.25, y = 7.1 + ((i * 2) % 3) * 0.95, s = 0.75 + ((i * 5) % 4) * 0.16;
+      oval(a, y - 0.12, 2.3 * s, 0.6 * s, 0.03, '#a9c0cb');
+      for (const [da, ry, rx] of [[-1.25, 0.75, 1.05], [0.05, 1.3, 1.15], [1.2, 0.9, 1.1]] as const) oval(a + da * s, y, rx * s, ry * s, 0.05, da > 1 ? '#e6e4da' : '#f4efe2');
+    }
     for (let i = 0; i <= 6; i++) k.tube('steel', [f.p(-w / 2 + (i * w) / 6, 0, -0.2), f.p(-w / 2 + (i * w) / 6, 11, -0.2)], 0.09, 5, '#5b564c');
     for (const e of [-1, 1]) { k.tube('steel', [f.p(e * (w / 2 + 1.2), 0, 1), f.p(e * (w / 2 + 1.2), 7.4, 1)], 0.09, 6, '#3d3a34'); k.block('steel', ...f.p(e * (w / 2 + 1.2), 7.2, 1.2), 1.3, 1.1, 0.8, '#2b2a28', 200); k.halo(f.p(e * (w / 2 + 1.2), 7.7, 1.9), 2.2, '#ffe2b0', 0.8); }
   }

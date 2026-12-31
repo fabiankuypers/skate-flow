@@ -40,7 +40,7 @@ export type MaterialId =
   | 'steelCoping' | 'steelRail' | 'scaffold'
   | 'water' | 'signBoard' | 'neon' | 'boundary';
 
-export type EnvironmentPreset = 'streetAfternoon' | 'woodshedInterior' | 'campusNight' | 'testGrid' | 'arroyo' | 'tropen' | 'canggu' | 'kohPhangan' | 'sriThanu' | 'ubud' | 'uluwatu' | 'regenbogen' | 'northside' | 'galleria' | 'stahlwerk' | 'westside' | 'oper' | 'kronenturm';
+export type EnvironmentPreset = 'streetAfternoon' | 'woodshedInterior' | 'campusNight' | 'testGrid' | 'arroyo' | 'tropen' | 'canggu' | 'kohPhangan' | 'sriThanu' | 'ubud' | 'uluwatu' | 'regenbogen' | 'northside' | 'galleria' | 'stahlwerk' | 'westside' | 'oper' | 'kronenturm' | 'laternenbucht';
 
 // ---------------------------------------------------------------------------------------------
 // Primitives (DESIGN G format; kinds the parks do not use are still supported by the builder)
@@ -74,6 +74,8 @@ export interface BoxPrim extends PrimBase {
   readonly height: number;
   /** true = all four convex top edges must carry a rail; a list = only these segments (MS-T2 steps). */
   readonly grindable?: true | readonly GrindableEdge[];
+  /** false = nur Körper, das Bild kommt aus der Kulisse (Autos, Fracht). */
+  readonly bild?: false;
 }
 
 /** Collidable building dressing (towers, annex, depot, dock, closet row): a box plus facade detail. Exempt from rail coverage. */

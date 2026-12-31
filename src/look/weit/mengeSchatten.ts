@@ -17,9 +17,9 @@ export function schatten(max: number, own: { geometries: { dispose(): void }[] }
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iOrt;\nattribute vec2 iLage;\nvarying vec2 vQ;').replace('#include <begin_vertex>', /* glsl */ `vQ = uv * 2.0 - 1.0;
 vec3 transformed = position * iOrt.w;
 { float c = cos( iLage.y ), n = sin( iLage.y ), a = cos( iLage.x ), b = sin( iLage.x ); transformed = vec3( transformed.x, -n * transformed.z, c * transformed.z ); transformed = iOrt.xyz + vec3( a * transformed.x + b * transformed.z, transformed.y, a * transformed.z - b * transformed.x ); }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <color_fragment>', 'float r = length( vQ );\ndiffuseColor.a = 0.5 * pow( max( 0.0, 1.0 - r ), 1.6 );');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <color_fragment>', 'float r = length( vQ );\ndiffuseColor.a = 0.42 * pow( max( 0.0, 1.0 - r ), 1.3 ) + 0.38 * ( 1.0 - smoothstep( 0.24, 0.74, r ) );');
   };
-  m.customProgramCacheKey = () => 'menge-schatten';
+  m.customProgramCacheKey = () => 'menge-schatten3';
   const mesh = new Mesh(g, m);
   mesh.name = 'menge:schatten'; mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
   return {

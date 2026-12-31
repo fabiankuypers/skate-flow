@@ -3,7 +3,9 @@
  * die Duschen, in der Mitte das tiefe Becken, im Norden der Zehnmeterturm, im Osten die Ränge und das Kinderbecken.
  * Trainingsplatz und Turnierrunden mit zwei Becken, Außenbahn und Turm.
  */
+import { ENTENRUTSCHE } from './entenrutsche';
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { SCHLEUDERN } from './schleudern';
 import { NORTHSIDE_HIMMEL } from './himmelOrte';
 import { xzy } from '../core/math';
@@ -299,7 +301,7 @@ for (const [i, name] of [
 ] as const)
   goal(name, { kind: 'gapsInCombo', gapIds: [gaps[i - 1]!.id] });
 
-export const NORTHSIDE_POOL: LevelDef = mitAnschluss({
+export const NORTHSIDE_POOL: LevelDef = mitParkinseln(mitAnschluss({
   id: 'northside',
   name: 'Northside Pool',
   size: { x: 80, z: 72 },
@@ -322,9 +324,10 @@ export const NORTHSIDE_POOL: LevelDef = mitAnschluss({
     { letter: 'E', pos: xzy(40, 26, -1.8) },
   ],
   launchers: SCHLEUDERN.northside,
+  reisen: [ENTENRUTSCHE],
   macguffin: null,
   npcs: [],
   goals,
   decals: [],
   feeds: [],
-});
+}));

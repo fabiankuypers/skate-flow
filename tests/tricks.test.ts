@@ -24,6 +24,11 @@ describe('Trickliste', () => {
     expect(getTrick(id).base).toBe(base);
   });
 
+  it('jedes Special bringt mindestens doppelt so viel wie der beste normale Trick', () => {
+    const bester = Math.max(...TRICK_LIST.filter((t) => ['flip', 'grab', 'grind', 'lip', 'manual'].includes(t.category)).map((t) => t.base));
+    expect(SPECIALS.filter((t) => t.base < 2 * bester).map((t) => `${t.id} ${t.base}`)).toEqual([]);
+  });
+
   it('jeder Trick hat einen Namen, positive Punkte und eine Art', () => {
     for (const x of TRICK_LIST) {
       expect(x.name.length, x.id).toBeGreaterThan(1);

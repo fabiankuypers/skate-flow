@@ -13,11 +13,16 @@ import type { DuellStand, Meldung } from '../turnier/duell';
 import type { Zeile } from '../story/zeilen';
 import type { AuftragStand } from '../story/auftrag';
 import type { FilmAnzeige } from '../film/regie';
+import type { Zweier } from '../mehr/typen';
 
-export type ScreenId = 'mainMenu' | 'maps' | 'goals' | 'help' | 'specials' | 'hud' | 'pause' | 'options' | 'credits' | 'results' | 'turnier' | 'wand' | 'story' | 'film';
+export type ScreenId = 'mainMenu' | 'maps' | 'goals' | 'help' | 'specials' | 'hud' | 'pause' | 'options' | 'credits' | 'results' | 'turnier' | 'wand' | 'story' | 'missionen' | 'film' | 'mehr';
 
 export interface UiActions {
   startRun(level: MapId, mode: RunMode): void;
+  /** Diese Karte wird gerade angesehen: Ihre Dateien dürfen schon kommen. */
+  vorladen?(level: MapId): void;
+  /** Zu mehreren auf dieser Karte: Raum öffnen (lokal = an einem Bildschirm) oder darin die Karte wechseln. */
+  zuZweit?(level: MapId, lokal?: boolean): void;
   resume(): void;
   restartRun(): void;
   quitToMenu(): void;
@@ -27,7 +32,12 @@ export interface UiActions {
   loadMusicFolder(files: readonly File[]): Promise<number>;
   uiSound(kind: UiSound): void;
   /** Die Geschichte: Fortsetzen oder die neue Fassung ab dem ersten Film ansehen. */
-  readonly story: { weiter(): void; vonVorn(nr?:number): void };
+  readonly story: {
+    weiter(): void;
+    vonVorn(nr?:number): void;
+    /** Eine einzelne Station aus der Missionsauswahl, danach geht es dorthin zurück. */
+    waehle(nr: number): void;
+  };
   readonly turnier: {
     beginne(w: NachtWahl): void;
     /** Den nächsten eigenen Lauf fahren. */
@@ -41,6 +51,8 @@ export interface UiActions {
 
 export interface UiState {
   readonly gegenCass?: boolean;
+  /** Eine Mission oder ein Turnier der Geschichte läuft: Die Karte steht fest. */
+  readonly geschichte?: boolean;
   readonly storyFehler?: boolean;
   readonly nurSitzung?: boolean;
   readonly save: SaveData;
@@ -48,6 +60,8 @@ export interface UiState {
   readonly goals: Readonly<Record<MapId, readonly GoalDef[]>>;
   /** Laufendes Turnier. */
   readonly turnier: TurnierStand | null;
+  /** Fahrt zu mehreren: eigene Einträge in der Pause. */
+  readonly mehr?: Pick<Zweier, 'punkte' | 'online'>;
 }
 
 export interface UiDeps {

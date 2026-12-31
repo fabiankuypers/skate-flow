@@ -8,14 +8,14 @@ import { EAST, Frame, NORTH, SOUTH, WEST, scale, type Kit, type P3, type Tint } 
 import { rng } from '../noise';
 import { ball, lightChain, pennants } from '../ortBau';
 import { carpet, grasfranse, inRect, laneField, steilwand, strauch, strecke, topf, wob } from '../ortBauBali';
-import { batik, kissenkreis, palmdach, runddach, klangschale, makramee, mandala, papierlaterne, shala, steinmann, tuch, zensand } from '../ortBauThanu';
+import { batik, kissenkreis, palmdach, pavillon, klangschale, makramee, mandala, papierlaterne, shala, steinmann, tuch, zensand } from '../ortBauThanu';
 import { tuft } from '../parts';
 import { MEER_Y, uferX } from '../themes/sriThanuDress';
 import { hills } from '../town';
 import { at, bungalow, daybed, parasol } from '../tropenBau';
 import { bananaPlant, boulder, coconut, farCoconut, frangipani, jungleWall } from '../tropenFlora';
 import { dunst } from '../wasser';
-import { felsgruen, felsmantel, flaeche, leinenSchmuck, seilbock, type Rechteck } from './bau';
+import { felsgruen, felsmantel, flaeche, karstturm, leinenSchmuck, seilbock, type Rechteck } from './bau';
 
 const BUNT = ['#e8b23a', '#d9743f', '#b0486a', '#2f8f94', '#f2e6cc', '#7a4a8a'] as const;
 const weich = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -43,26 +43,26 @@ function gelaende(k: Kit, xs: readonly number[], zs: readonly number[], h: (x: n
 const reihe = (a: number, b: number, s: number): number[] => Array.from({ length: Math.round((b - a) / s) + 1 }, (_, i) => a + i * s);
 
 function tal(k: Kit): void {
-  const r = rng(909), wald = '#c9d09a';
+  const r = rng(909), wald = '#b2b79c';
   gelaende(k, reihe(-14, 262, 12), reihe(-150, -0.02, 15), hoehe, 'grass', wald);
   gelaende(k, reihe(-14, 262, 12), reihe(128.02, 278, 15), hoehe, 'grass', wald);
   gelaende(k, reihe(150, 206, 14), reihe(-0.02, 18, 9), () => -0.06, 'grass', wald); gelaende(k, reihe(150, 206, 14), reihe(102, 128.02, 13), () => -0.06, 'grass', wald);
   gelaende(k, reihe(206, 246, 10), reihe(-0.02, 18, 9), () => -0.06, 'grass', wald); gelaende(k, reihe(206, 246, 10), reihe(102, 128.02, 13), () => -0.06, 'grass', wald);
   gelaende(k, reihe(246, 446, 10), reihe(-150, 278, 12), (x, z) => (x < 247 && z > 16 && z < 104 ? BERG - 0.1 : z > 14 && z < 106 && x < 276 ? Math.max(hoehe(x, z), BERG - 0.1 + (x - 246) * 0.12) : hoehe(x, z)), 'grass', wald);
   // Sand unter der Naht zwischen Strand und Tal, sonst klaffen dort Löcher
-  for (const [a, b] of [[-40, 0], [128, 170]] as const) k.quad('sand', [[-21, -0.3, b], [-1, -0.1, b], [-1, -0.1, a], [-21, -0.3, a]], '#ffffff', [0, a], { shadow: false });
+  for (const [a, b, u, v] of [[-40, 0, -21, -21], [0, 6, -21, -16], [121, 128, -16, -21], [128, 170, -21, -21]] as const) k.quad('sand', [[v, -0.3, b], [-1, -0.1, b], [-1, -0.1, a], [u, -0.3, a]], '#ffffff', [0, a], { shadow: false });
   // Strandstreifen vor dem Tal
   for (const [a, b] of [[-150, -0.02], [128.02, 200]] as const) for (let z = a; z < b - 1; z += 6) { const e = Math.min(b, z + 6), X = (q: number): number => uferX(q) + 9.4; k.quad('sand', [[X(e), -0.02, e], [Math.max(X(e) + 4, -2 + 3 * Math.sin(e * 0.2)), -0.02, e], [Math.max(X(z) + 4, -2 + 3 * Math.sin(z * 0.2)), -0.02, z], [X(z), -0.02, z]], '#ffffff', [0, z], { shadow: false }); }
   // Palmenhain: dicht am Rand des Dorfs, dazwischen Bananen und Büsche; die Dächer und Leinen darüber bleiben frei
   const sockel: readonly Rechteck[] = [...N, ...SUED], frei = (x: number, z: number, m: number): boolean => sockel.every((q) => x < q.x0 - m || x > q.x1 + m || z < q.z0 - m || z > q.z1 + m);
-  for (let i = 0; i < 640; i++) {
+  for (let i = 0; i < 540; i++) {
     const nord = i % 2 === 0, x = -8 + r() * 250, z = nord ? -2.6 - r() ** 1.4 * 80 : 130.6 + r() ** 1.4 * 84, g = hoehe(x, z), q = r();
     if (x < uferX(z) + 12 || !frei(x, z, 4.6) || (Math.abs(x - 85) < 20 && (nord ? z > -9 : z < 134))) continue;
     // Nah an den Dächern bleiben die Kronen unter der Kante
     const hoch = !frei(x, z, 12) || (x > 100 && (nord ? z > -40 : z < 164)) ? 7.5 : 10 + r() * 7;
     const nah = Math.abs(z - 64) < 86;
     if (q < 0.4) { if (nah) coconut(k, x, g, z, hoch, i, undefined, 0.16); else farCoconut(k, x, g, z, hoch + 2, i); }
-    else if (q < 0.56 && nah) bananaPlant(k, x, g, z, 2.4 + r() * 1.4, i); else strauch(k, x, g, z, 1.6 + r() * 2.6, i, q < 0.62 ? 'bougain' : q < 0.76 ? 'fern' : 'broad');
+    else if (q < 0.56 && nah) bananaPlant(k, x, g, z, 2.4 + r() * 1.4, i); else strauch(k, x, g, z, 1.6 + r() * 2.6, i, q < 0.62 ? 'bougain' : q < 0.76 ? 'fern' : 'broad', nah ? undefined : 1);
   }
   for (const [x0, x1, z] of [[2, 52, -2], [104, 148, -1.6], [2, 54, 129.8], [96, 148, 129.6]] as const) for (let x = x0; x < x1; x += 1.5 + r()) strauch(k, x, 0, z < 0 ? z - r() * 2.4 : z + r() * 2.4, 0.9 + r() * 0.9, Math.round(x * 9), r() < 0.2 ? 'bougain' : r() < 0.4 ? 'fern' : 'broad');
   jungleWall(k, [[258, -84], [120, -92], [16, -90]], 4, 11, 61, 0.7); jungleWall(k, [[16, 214], [120, 218], [258, 212]], 4, 11, 62, 0.7);
@@ -72,11 +72,13 @@ function tal(k: Kit): void {
   gelaende(k, reihe(-150, -14, 17), reihe(-420, -150, 27), landzunge, 'grass', wald); gelaende(k, reihe(-150, -14, 17), reihe(200, 470, 27), landzunge, 'grass', wald);
   gelaende(k, reihe(-14, 262, 23), reihe(-420, -150, 27), (x, z) => hoehe(x, z) + 10 * weich(-150, -300, z), 'grass', wald); gelaende(k, reihe(-14, 262, 23), reihe(278, 470, 24), (x, z) => hoehe(x, z) + 10 * weich(278, 420, z), 'grass', wald);
   // Dichter Bewuchs auf den Landzungen
-  for (let i = 0; i < 250; i++) { const nord = i % 2 === 0, z = nord ? -112 - r() * 150 : 206 + r() * 150, x = uferX(z) + 9 + r() ** 1.3 * 150; strauch(k, x, (x < -14 ? landzunge(x, z) : hoehe(x, z)) - 1.4, z, 4.6 + r() * 4.8, i + 900, r() < 0.12 ? 'bougain' : 'broad'); }
-  for (let i = 0; i < 150; i++) { const nord = i % 2 === 0, z = nord ? -100 - r() * 180 : 210 + r() * 180, x = uferX(z) + 12 + r() * 230; farCoconut(k, x, (x < -14 ? landzunge(x, z) : hoehe(x, z)) - 0.5, z, 9 + r() * 7, i + 500); }
-  hills(k, 100, 60, 330, 660, (w) => 82 + 22 * Math.sin(w * 2 + 0.7) + 11 * Math.sin(w * 5), 47, 'hillGreen', 288, 432);
+  for (let i = 0; i < 200; i++) { const nord = i % 2 === 0, z = nord ? -112 - r() * 150 : 206 + r() * 150, x = uferX(z) + 9 + r() ** 1.3 * 150; strauch(k, x, (x < -14 ? landzunge(x, z) : hoehe(x, z)) - 1.4, z, 4.6 + r() * 4.8, i + 900, r() < 0.12 ? 'bougain' : 'broad'); }
+  for (let i = 0; i < 122; i++) { const nord = i % 2 === 0, z = nord ? -100 - r() * 180 : 210 + r() * 180, x = uferX(z) + 12 + r() * 230; farCoconut(k, x, (x < -14 ? landzunge(x, z) : hoehe(x, z)) - 0.5, z, 9 + r() * 7, i + 500); }
+  // Inseln draußen im Dunst
+  for (const [x, z, g] of [[-196, -44, 13], [-222, -74, 9], [-186, -78, 7], [-250, 152, 15], [-226, 184, 10], [-262, 108, 8]] as const) karstturm(k, x, z, g, MEER_Y, Math.round(x - z));
+  hills(k, 100, 60, 330, 660, (w) => (82 + 22 * Math.sin(w * 2 + 0.7) + 11 * Math.sin(w * 5)) * (1.05 * weich(5.02, 5.75, w) * weich(7.55, 6.85, w) - 0.05), 47, 'hillGreen', 288, 432);
   // Flache Höhen hinter den Landzungen: verdecken im Norden und Süden den harten Rand des fernen Meeres
-  hills(k, 60, 60, 360, 700, (w) => 34 + 7 * Math.sin(w * 5 + 1), 48, 'hillGreen', 425, 482); hills(k, 60, 60, 360, 700, (w) => 34 + 7 * Math.sin(w * 5), 49, 'hillGreen', 238, 295);
+  hills(k, 60, 60, 360, 700, (w) => (34 + 7 * Math.sin(w * 5 + 1)) * (1.05 * weich(8.41, 7.75, w) - 0.05), 48, 'hillGreen', 425, 482); hills(k, 60, 60, 360, 700, (w) => (34 + 7 * Math.sin(w * 5)) * (1.05 * weich(4.15, 4.8, w) - 0.05), 49, 'hillGreen', 238, 295);
 }
 
 const DACH = (x0: number, z0: number): Rechteck => ({ x0, z0, x1: x0 + 34, z1: z0 + 28 });
@@ -88,10 +90,20 @@ function halle(k: Kit, r: Rechteck & { readonly y0: number; readonly y: number }
   const seiten = [['s', new Frame([r.x0 - V, r.y0, r.z1 + V], SOUTH), r.x1 - r.x0 + 2 * V], ['n', new Frame([r.x1 + V, r.y0, r.z0 - V], NORTH), r.x1 - r.x0 + 2 * V], ['w', new Frame([r.x0 - V, r.y0, r.z0 - V], WEST), r.z1 - r.z0 + 2 * V], ['o', new Frame([r.x1 + V, r.y0, r.z1 + V], EAST), r.z1 - r.z0 + 2 * V]] as const;
   for (const [, f, w] of seiten) {
     const n = Math.round(w / 3.4), s = w / n;
-    for (let i = 0; i <= n; i++) k.tube('teak', [f.p(i * s, -0.3, 0.12), f.p(i * s, H * 0.5, 0.18), f.p(i * s, H - 0.32, 0.1)], [0.2, 0.16, 0.14], 9, '#a87a4e');
+    for (let i = 0; i <= n; i++) k.tube('teak', [f.p(i * s, -0.3, 0.12), f.p(i * s, H * 0.5, 0.18), f.p(i * s, H - 0.32, 0.1)], [0.2, 0.16, 0.14], 8, '#a87a4e');
     for (let i = 0; i < n; i++) {
       const g = f.at(i * s + 0.2, 0, 0.02), b = s - 0.4, t = Math.floor(q() * 5);
-      if (t < 2) { k.quad('glow', [g.p(0, 0.35, 0.01), g.p(b, 0.35, 0.01), g.p(b, 2.6, 0.01), g.p(0, 2.6, 0.01)], scale('#ffb868', 0.42), [0, 0], { shadow: false }); for (let j = 1; j < 5; j++) k.box('teak', g, (b * j) / 5 - 0.025, (b * j) / 5 + 0.025, 0.35, 2.6, 0.01, 0.06, '#7a5538', 'b'); k.box('teak', g, 0, b, 1.42, 1.48, 0.01, 0.07, '#7a5538', 'b'); }
+      if (t === 0 || (t > 2 && (i + seed) % 3 === 0)) {
+        // Offener Raum: hinten dunkel, eine Rattanlampe, davor ein halb zurückgezogener Vorhang
+        k.quad('dunkelglas', [g.p(0, 0.1, 0.01), g.p(b, 0.1, 0.01), g.p(b, 2.7, 0.01), g.p(0, 2.7, 0.01)], '#2a1a0f', [0, 0], { shadow: false });
+        for (const j of [0.33, 0.67]) k.box('teak', g, b * j - 0.04, b * j + 0.04, 0.1, 2.7, 0.01, 0.07, '#4a3220', 'b');
+        k.box('teak', g, 0, b, 2.62, 2.76, 0.01, 0.12, '#6b4a30', 'b');
+        k.tube('weave', [g.p(b * 0.5, 2.3, 0.42), g.p(b * 0.5, 2.16, 0.42), g.p(b * 0.5, 1.9, 0.42)], [0.06, 0.2, 0.26], 12, '#c79a5c');
+        k.tube('glow', [g.p(b * 0.5, 1.97, 0.42), g.p(b * 0.5, 1.9, 0.42)], 0.17, 10, '#ffbc62', { shadow: false });
+        k.halo(g.p(b * 0.5, 1.95, 0.5), 1.1, '#ffbc62', 0.35); k.lamp(g.p(b * 0.5, 1.7, 0.7), '#ffbc62', 26, 7);
+        for (let j = 0; j < 5; j++) k.box('cloth', g, 0.02 + j * 0.13, 0.13 + j * 0.13, 0.25, 2.62, 0.06 + (j % 2) * 0.05, 0.1 + (j % 2) * 0.05, i % 2 ? '#efe4cc' : '#c9a27a', 'b');
+      }
+      else if (t < 2) { k.quad('glow', [g.p(0, 0.35, 0.01), g.p(b, 0.35, 0.01), g.p(b, 2.6, 0.01), g.p(0, 2.6, 0.01)], scale('#ffb868', 0.42), [0, 0], { shadow: false }); for (let j = 1; j < 5; j++) k.box('teak', g, (b * j) / 5 - 0.025, (b * j) / 5 + 0.025, 0.35, 2.6, 0.01, 0.06, '#7a5538', 'b'); k.box('teak', g, 0, b, 1.42, 1.48, 0.01, 0.07, '#7a5538', 'b'); }
       else if (t === 2) batik(k, g.p(0.1, 2.75, 0.16), g.p(b - 0.1, 2.75, 0.16), 2.3, [BUNT[Math.floor(q() * 4)]!, '#f2e6cc', BUNT[Math.floor(q() * 4)]!], 0.1, 3.2);
       else { k.box('weave', g, 0, b, 0.2, 2.7, 0, 0.05, '#dcbb84', 'b'); if (t === 4) makramee(k, g.p(0.4, 2.5, 0.16), g.p(b - 0.4, 2.5, 0.16), 1.6, '#f0e6cf', 0.3); }
     }
@@ -109,9 +121,11 @@ function halle(k: Kit, r: Rechteck & { readonly y0: number; readonly y: number }
   for (const [ecke, dx, dz] of frei) {
     const x = ecke.includes('o') ? r.x1 - dx : r.x0 + dx, z = ecke.includes('s') ? r.z1 - dz : r.z0 + dz;
     k.requisit(() => {
-      kissenkreis(k, x, y, z, 6, 1.2, BUNT);
-      for (let i = 0; i < 5; i++) { const a = i * 1.2566 + 0.4; k.tube('teak', [[x + Math.cos(a) * 1.9, y, z + Math.sin(a) * 1.9], [x + Math.cos(a) * 1.8, y + 2.6, z + Math.sin(a) * 1.8]], 0.08, 8, '#a87a4e'); }
-      runddach(k, x, y + 2.35, z, 2.9, 2.3); papierlaterne(k, [x, y + 3.4, z], 0.5, 0.26, '#ffd9a0', 0.8);
+      kissenkreis(k, x, y + 0.11, z, 6, 1.2, BUNT);
+      pavillon(k, x, y, z);
+      const sx = ecke.includes('o') ? 1 : -1, sz = ecke.includes('s') ? 1 : -1;
+      for (let i = 0; i < 7; i++) { const t = i / 6; k.fundus((['pachira_a', 'busch_a', 'farn_a', 'calathea_a', 'busch_c'] as const)[(i + seed) % 5]!, [x + sx * (i < 4 ? 2.9 : 2.7 - (i - 3) * 1.9), y, z + sz * (i < 4 ? -2.4 + t * 9 : 2.7)], { dreh: i * 77, mass: 1 + ((i * 7 + seed) % 5) * 0.16 }); }
+      k.fundus('wicker_basket_01', [x - sx * 2.6, y, z + sz * 1.4], { dreh: 40, mass: 1.5 }); k.fundus('antique_ceramic_vase_01', [x - sx * 2.5, y, z + sz * 2.5], { dreh: 10, mass: 1.5 });
     });
   }
 }
@@ -185,6 +199,16 @@ function aussicht(k: Kit): void {
   pennants(k, [230.57, O + 6.4, 56.4], [230.57, O + 6.4, 63.6], 0.5, BUNT);
   for (const e of [-1, 1]) papierlaterne(k, [230.57, O + 5.3, 60 + e * 4.4], 0.1, 0.3, '#ffd9a0', 0.8);
   seilbock(k, 228, O, 43.2, 3.4, 0);
+  // Rand der Holzbahn: Kübel mit dichtem Grün, Laternen, Matten; die Mitte bleibt frei
+  const q = rng(77);
+  for (const e of [-1, 1]) for (let x = 219.4; x < 238; x += 2.3 + q() * 1.1) {
+    const z = 60 + e * (6 + q() * 0.7);
+    k.fundus((['pachira_a', 'busch_a', 'calathea_a', 'farn_a', 'busch_c', 'anthurium_a'] as const)[Math.floor(q() * 6)]!, [x, O, z], { dreh: q() * 360, mass: 1.1 + q() * 0.9 });
+    k.fundus((['busch_b', 'farn_b', 'bodendecker_a', 'busch_d'] as const)[Math.floor(q() * 4)]!, [x + 0.7, O, z + e * (0.8 + q() * 0.9)], { dreh: q() * 360, mass: 1 + q() });
+  }
+  for (const e of [-1, 1]) for (const x of [220.2, 226.6, 236.4]) { const z = 60 + e * 5.7; k.block('teak', x, O, z, 0.28, 0.62, 0.28, '#7a5c40', x * 7); k.block('glow', x, O + 0.64, z, 0.2, 0.26, 0.2, '#ffc680', x * 7); if (k.nacht) k.lamp([x, O + 1.9, z - e * 0.4], '#ffb060', 58, 12); k.block('teak', x, O + 0.9, z, 0.34, 0.06, 0.34, '#5f4630', x * 7); k.halo([x, O + 0.78, z], 1.1, '#ffbf78', 0.3); }
+  k.fundus('carved_wooden_elephant', [220.6, O, 66.2], { dreh: 200, mass: 2.4 }); k.fundus('antique_ceramic_vase_01', [220.4, O, 53.6], { dreh: 20, mass: 1.7 });
+  k.fundus('wicker_basket_01', [234.6, O, 66.6], { dreh: 30, mass: 1.6 }); k.fundus('wooden_picnic_table', [233.4, O, 53], { dreh: 12, mass: 0.9 });
 }
 
 /** Masten der Energieleitung: Bambus mit weißen Isolatoren, am Einstieg zwei Kupferspulen als Tor. */
@@ -195,12 +219,14 @@ function energieleitung(k: Kit): void {
     const a = p[i - 1]!, b = p[i]!;
     weg += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
     // Halfpipe, Rampe und ihre Kante bleiben frei.
-    if (weg < naechste || b.x < 132) continue;
+    if ((weg < naechste && i !== p.length - 3) || b.x < 132) continue;
     naechste = weg + 13;
     const l = Math.hypot(b.x - a.x, b.z - a.z), q = [(b.z - a.z) / l, -(b.x - a.x) / l] as const, y = boden(b.x), h = b.y - 0.38;
-    if (h - y > 1.4) for (const e of [-1, 1]) k.tube('bambooPole', [[b.x + q[0] * e * 0.75, y - 0.15, b.z + q[1] * e * 0.75], [b.x + q[0] * e * 0.1, h - 0.55, b.z + q[1] * e * 0.1]], [0.1, 0.07], 8, '#cfae6e');
+    if (h - y > 1.4) for (const e of [-1, 1]) k.tube('bambooPole', [[b.x + q[0] * e * 0.75, y - 0.15, b.z + q[1] * e * 0.75], [b.x + q[0] * e * 0.1, h - 0.3, b.z + q[1] * e * 0.1]], [0.1, 0.07], 8, '#cfae6e');
     else k.tube('bambooPole', [[b.x, y - 0.1, b.z], [b.x, h - 0.2, b.z]], 0.06, 8, '#cfae6e');
-    for (let j = 0; j < (h - y > 1.4 ? 4 : 1); j++) ball(k, [b.x, h - 0.1 - j * 0.13, b.z], j % 2 ? 0.075 : 0.12, '#f4f1ea', 'paint', 10);
+    // Stahldorn mit zwei Porzellanglocken trägt die Leitung
+    k.tube('galv', [[b.x, h - 0.42, b.z], [b.x, b.y - 0.05, b.z]], 0.028, 8, '#8e9498');
+    if (h - y > 1.4) for (const u of [h - 0.12, h + 0.08]) k.tube('lack', [[b.x, u - 0.05, b.z], [b.x, u, b.z], [b.x, u + 0.035, b.z], [b.x, u + 0.09, b.z]], [0.085, 0.09, 0.05, 0.035], 18, '#7a4a2c');
   }
   for (const [i, R] of [[127, 1.5], [146, 1.5]] as const) {
     const o = p.reduce((a, b) => (Math.abs(b.x - i) < Math.abs(a.x - i) ? b : a));
@@ -213,10 +239,13 @@ function hang(k: Kit): void {
   // Bergflanken links und rechts der Wiese: Fels bis hinunter ins Tal
   const oben = (x: number): number => (x < HANG.x1 ? hangHoehe(x) : BERG) - 0.16;
   steilwand(k, [[262, 101], [246, 102.3], [218, 102.3], [178, 102.3], [150.2, 102.3]], -1, BERG, 341, { amp: 0.9, cell: 2.8, notch: 0.8, gruen: 1.3, oben });
+  // Zwischen den Wänden und dem Osthang klafft sonst ein Keil bis zum Himmel
+  steilwand(k, [[246.2, 116], [246.2, 101.4]], -1, BERG, 343, { amp: 0.5, cell: 2.8, notch: 0, gruen: 1.6, oben: (_x, z) => Math.min(BERG, (BERG * (114.6 - z)) / 12 + 0.8) });
+  steilwand(k, [[246.2, 18.6], [246.2, 4]], -1, BERG, 344, { amp: 0.5, cell: 2.8, notch: 0, gruen: 1.6, oben: (_x, z) => Math.min(BERG, (BERG * (z - 5.4)) / 12 + 0.8) });
   steilwand(k, [[150.2, 17.7], [178, 17.7], [218, 17.7], [246, 17.7], [262, 19]], -1, BERG, 342, { amp: 0.9, cell: 2.8, notch: 0.8, gruen: 1.3, oben });
   felsgruen(k, { x0: 220, x1: 245, z0: 18, z1: 102 }, BERG - 0.6, 71, 0.16, 12);
   // Das große Blumen-Mandala liegt quer über der Wiese und ist noch vom Meer aus zu sehen
-  mandala(k, 186, 0, 60, 25, ['#f6ead0', '#d9688c', '#f0c04a', '#e8854a'], 16, (x) => hangHoehe(x) + 0.02);
+  mandala(k, 186, 0, 60, 25, ['#efe5cf', '#cf6f8b', '#dcb551', '#d5824f'], 16, (x) => hangHoehe(x) + 0.02);
   // Wiese: Blumen, Halme, am Rand Büsche; die Mitte bleibt zum Fahren offen
   for (let i = 0; i < 1500; i++) { const x = 151 + r() * 66, z = 18.8 + r() * 82.4, y = hangHoehe(x), a = Math.sin(x * 0.21) + Math.sin(z * 0.17 + x * 0.05); if (a < 0.1 && r() < 0.7) continue; tuft(k, x, y - 0.03, z, 0.16 + r() * 0.2, i, r() < 0.2 ? 'grass' : 'grassGreen'); if (r() < 0.5) ball(k, [x + 0.2, y + 0.16, z], 0.06, BUNT[i % 4]!, 'paint', 5); }
   for (let x = 152; x < 217; x += 2.2) for (const z of [18.9, 101.2]) if (r() < 0.7) strauch(k, x, hangHoehe(x) - 0.15, z, 0.7 + r() * 0.7, Math.round(x * 5 + z), r() < 0.45 ? 'bougain' : 'broad');
@@ -246,7 +275,7 @@ function bungalows(k: Kit): void {
 function felsen(k: Kit, built: BuiltLevel): void {
   for (const [i, id] of ['S-FELS1', 'S-FELS2'].entries()) {
     const f = flaeche(built, id), r = rng(90 + i), mx = (f.x0 + f.x1) / 2, mz = (f.z0 + f.z1) / 2, rand = inRect([f.x0, f.z0, f.x1, f.z1]);
-    felsmantel(k, f, -3.4, f.y, 720 + i, { amp: 2.2, notch: 1.6, gruen: 0.7, vor: 0.7 });
+    felsmantel(k, f, -3.4, f.y, 720 + i, { amp: 2.2, notch: 1.6, gruen: 0.7, vor: 0.7, ...(i ? { ecke: 2.4 } : {}) }); // am zweiten Fels führt eine Leine dicht an der Ecke vorbei
     felsgruen(k, f, f.y, 720 + i, 0.6, 2.4);
     for (let j = 0; j < 26; j++) { const a = (j / 26) * 6.2832 + r() * 0.3, q = 1.1 + r() * 0.2, s = 2 + r() * 3.6; boulder(k, mx + Math.cos(a) * ((f.x1 - f.x0) / 2) * q * 1.1, -1.4, mz + Math.sin(a) * ((f.z1 - f.z0) / 2) * q * 1.1, s, j + i * 20, 'limestone'); }
     // Runde Blöcke verdecken den Rücken der Rampe
@@ -259,11 +288,8 @@ function felsen(k: Kit, built: BuiltLevel): void {
     k.requisit(() => kissenkreis(k, X[0]![0]! - 4.6, f.y, X[0]![1]! + 1.4, 6, 1.3, BUNT));
   }
   // Zen-Felsen ohne Weg, weiter draußen im Dunst
-  const r = rng(303);
   for (const [x, z, s] of [[-150, 96, 9], [-160, 102, 6], [-141, 104, 4], [-172, -8, 10], [-162, -16, 6], [-118, -46, 7], [-110, -40, 4], [-104, 160, 8], [-113, 168, 5], [-230, 60, 13], [-218, 72, 7], [-72, -40, 4.4], [-60, 152, 4]] as const) {
-    boulder(k, x, -2.4, z, s, Math.round(x + z * 3), 'limestone');
-    if (s > 7) for (let i = 0; i < 6; i++) { const a = r() * 6.28; strauch(k, x + Math.cos(a) * s * 0.3, -2.4 + s * 0.62, z + Math.sin(a) * s * 0.3, 1.4 + r(), i + Math.round(x), 'broad'); }
-    if (s > 7) farCoconut(k, x, -2.6 + s * 0.68, z, 6, Math.round(x));
+    if (s < 5) boulder(k, x, -2.4, z, s, Math.round(x + z * 3), 'limestone'); else karstturm(k, x, z, s, MEER_Y, Math.round(x + z * 3));
   }
 }
 

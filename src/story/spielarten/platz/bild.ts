@@ -4,15 +4,16 @@ import {
   Vector3,
   Group,
   Mesh,
-  MeshStandardMaterial,
   PlaneGeometry,
   type PerspectiveCamera,
 } from 'three';
 import type { Vec3 } from '../../../core/types';
 import { Form, gelb, leder, mint, rot, weiss } from '../modelle';
+import { springbrunnen, wasserflaeche } from '../nass';
 import { aufraeumen, ente } from '../oper/figuren';
 import { schauer } from '../oper/saalbild';
-import { person } from '../turm/personal';
+import { laeufer, person } from '../turm/personal';
+import { Nachlauf, takt } from '../gaenger';
 import { type Stand, type Platz, ziele, tier, pegel, puppe, fall, kran, magnet } from './regel';
 import {
   auto,
@@ -21,7 +22,6 @@ import {
   blitz,
   bolzen,
   cyan,
-  fontaene,
   haken,
   insel,
   kamera,
@@ -37,19 +37,20 @@ import {
 
 type Bild = (l: Stand, p: Vec3, t: number, ende: number, alarm: number) => void;
 function bad(g: Group): Bild {
-  const meister = person(rot, 7),
+  const meister = laeufer(rot, 7),
+    uhr = takt(),
     reif = ring(),
     f = new Form();
+  // Trillerpfeife und Kreuz auf dem Rücken
   f.stab(gelb, [0.32, 1.52, 0], [0.68, 1.52, 0], 0.082, true);
   f.box(weiss, -0.29, 1, 0, 0.06, 0.5, 0.16);
   f.box(weiss, -0.29, 1, 0, 0.06, 0.16, 0.5);
-  meister.add(f.bau());
-  g.add(meister, reif);
-  const wasser = staffel(g, 2, fontaene);
+  meister.rumpf.add(f.bau());
+  g.add(meister.o, reif);
+  const wasser = staffel(g, 2, springbrunnen);
   return (l, p, t, ende, alarm) => {
     const k = l.wache;
-    meister.position.set(k.x, 0.15 + Math.abs(Math.sin(t * 7)) * 0.1, k.z);
-    meister.rotation.y = Math.atan2(k.z - p.z, p.x - k.x);
+    meister.zu({ x: k.x, y: 0.02, z: k.z }, uhr(t), { tempo: 9, straff: 9, blick: p });
     const a = l.n && !alarm ? p : k;
     reif.position.set(a.x, a.y + (a === p ? 0.87 : 1.55 + 0.18 * Math.sin(t * 4)), a.z);
     reif.rotation.set(a === p ? 1.57 : 0, a === p ? 0 : 1.57, a === p ? 0 : t);
@@ -67,31 +68,15 @@ function bad(g: Group): Bild {
 function flut(g: Group): Bild {
   const wasser = new Mesh(
     new PlaneGeometry(61, 47),
-    new MeshStandardMaterial({
-      transparent: true,
-      opacity: 0.83,
-      color: 0x00b7dc,
-      roughness: 0.19,
-      metalness: 0.18,
-      depthWrite: false,
-    }),
+    wasserflaeche(),
   );
   wasser.rotation.x = -Math.PI / 2;
   const riesig = ente(),
-    bojen = staffel(g, 8, insel),
-    schaum = new Form();
-  for (let i = 0; i < 164; i++) {
-    const a = i * 2.39,
-      r = 5 + (i % 21);
-    schaum.kugel(weiss, r * Math.cos(a), 0, r * Math.sin(a) * 0.8, 0.22 + (i % 5) * 0.08, 0.025, 0.073, true);
-  }
-  const wellen = schaum.bau();
-  g.add(wasser, riesig, wellen);
+    bojen = staffel(g, 8, insel);
+  g.add(wasser, riesig);
   return (l, p, t, ende) => {
     const y = pegel(l);
     wasser.position.set(40, y - 0.49, 28);
-    wellen.position.set(40, y - 0.47, 28);
-    wellen.rotation.y = 0.06 * Math.sin(t);
     riesig.position.set(40, y - 0.87 + Math.sin(t * 3) * 0.16 + Math.min(1, ende) * 3, 28);
     riesig.rotation.set(0, Math.atan2(28 - p.z, p.x - 40), Math.sin(t * 3) * 0.08);
     riesig.scale.setScalar(2.6 + l.n * 0.25 + Math.max(0, 1 - (t - l.treffer) * 3) * 0.66);
@@ -129,7 +114,7 @@ function foto(g: Group): Bild {
   gold.kugel(gelb, 0.32, 1.02, 0, 0.074, 0.1, 0.1, true);
   val.add(gold.bau());
   g.add(val, star);
-  // Schwebende Kameras: Sie filmen mit, stehen aber nie im Weg und stecken in keiner Treppe.
+  // Schwebende Kameras: hoch genug, dass sie nie im Weg stehen.
   const drohnen = staffel(g, 3, (i) => {
     const o = new Group(),
       f = new Form();
@@ -153,10 +138,14 @@ function foto(g: Group): Bild {
     }
     return f.bau();
   });
-  let fuss = 0;
+  const uhr = takt(),
+    fahrt = new Nachlauf(),
+    flug = drohnen.map(() => new Nachlauf()),
+    // Seite des Rahmens, an der Val wartet: steht fest, solange der Rahmen derselbe ist.
+    platz = { x: NaN, z: NaN, w: 0 };
   return (l, p, t) => {
-    if (!l.luft) fuss = p.y;
-    const z = ziele(l);
+    const dt = uhr(t),
+      z = ziele(l);
     bilder.forEach((o, i) => {
       o.visible = !!z[i] && l.n < 30;
       if (!o.visible) return;
@@ -170,15 +159,20 @@ function foto(g: Group): Bild {
     licht(l, p);
     const pose = t - l.treffer < 0.42 || l.n === 30;
     const bild = pose ? l.motiv : a;
-    const winkel = Math.atan2(bild.z - p.z, p.x - bild.x);
-    val.position.set(bild.x + Math.sin(winkel) * 1.24, 0.18 + 0.07 * Math.sin(t * 5), bild.z + Math.cos(winkel) * 1.24);
-    val.rotation.set(0.13 * Math.sin(t * 4), winkel + 0.2 * Math.sin(t * 3), -0.1);
+    if (platz.x !== bild.x || platz.z !== bild.z) Object.assign(platz, { x: bild.x, z: bild.z, w: Math.atan2(bild.z - p.z, p.x - bild.x) });
+    fahrt.zu({ x: bild.x + Math.sin(platz.w) * 1.24, y: 0.12, z: bild.z + Math.cos(platz.w) * 1.24 }, dt, { tempo: 13, straff: 5, blick: p });
+    const winkel = fahrt.yaw;
+    val.position.copy(fahrt.pos);
+    val.rotation.set(0.06 * Math.sin(t * 2.2), winkel, -0.03 * fahrt.v);
     star.position.set(val.position.x + Math.cos(winkel) * 1.65, 2.55, val.position.z - Math.sin(winkel) * 1.65);
-    const { x, z: dz } = l.blick;
+    // Die Kameras warten rund um den Rahmen, blitzen beim Sprung und fliegen dann zum nächsten vor.
+    const quer = { x: Math.sin(platz.w), z: Math.cos(platz.w) };
     drohnen.forEach((o, i) => {
-      const q = [-4.1, 4.4, -5][i],
-        s = [1.4, 2.6, -2][i] + Math.sin(t * 2 + i);
-      o.position.set(p.x + x * s - dz * q, fuss + 2.9 + 0.16 * Math.sin(t * 2.6 + 2 * i), p.z + dz * s + x * q);
+      const q = [-3.5, 3.5, 0.6][i],
+        s = [0.7, 0.7, -2.4][i];
+      flug[i].zu({ x: bild.x + quer.x * q + quer.z * s, y: i === 2 ? 4.5 : 2.9, z: bild.z + quer.z * q - quer.x * s }, dt, { tempo: 17 - i * 2, straff: 2.6 });
+      o.position.copy(flug[i].pos);
+      o.position.y += 0.16 * Math.sin(t * 2.6 + 2 * i);
       o.rotation.y = Math.atan2(o.position.z - p.z, p.x - o.position.x);
       const b = blitze[i],
         u = t - l.treffer - i * 0.08;
@@ -496,14 +490,16 @@ export function blickPlatz(cam: PerspectiveCamera, w: Platz, p: Vec3, fertig: bo
     { x, z } = l.blick;
   const wasser = w.art === 'ente',
     kran = w.art === 'magnet',
-    domino = w.art === 'domino';
-  const ab = domino ? 7.8 : kran ? 8.8 : 7.6,
-    seite = domino ? -3.2 : kran ? 3.5 : w.art === 'wache' ? 3 : 1.75;
+    domino = w.art === 'domino',
+    // Weiter weg, damit man den Bademeister hinter sich ganz rennen sieht.
+    jagd = w.art === 'wache';
+  const ab = domino ? 7.8 : kran ? 8.8 : jagd ? 11 : 7.6,
+    seite = domino ? -3.2 : kran ? 3.5 : jagd ? 3.4 : 1.75;
   const h = wasser ? pegel(l) : kran ? p.y : 0;
   const ruck = Math.max(0, 0.27 - (l.zeit - l.treffer)) * 0.36 * Math.sin(l.zeit * 78);
   cam.position.set(
     p.x - x * ab - z * seite,
-    h + (wasser ? 7.8 : domino ? 6.3 : kran ? 5.3 : 4.7) + ruck,
+    h + (wasser ? 7.8 : domino ? 6.3 : kran ? 5.3 : jagd ? 5.7 : 4.7) + ruck,
     p.z - z * ab + x * seite,
   );
   // Auf dem schmalen Nordsteg bleibt die Kamera auf der Beckenseite des Flamingoturms.

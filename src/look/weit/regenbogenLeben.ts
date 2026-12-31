@@ -3,17 +3,20 @@
  * eigene Fahrspur, links vom Loch und rechts gespiegelt: zusammen ein Schmetterling. Dazu drehende Walzen über den Mündungen der Halfpipes,
  * Papierflieger, lose Blätter, eine endlose Quittung in der Schraube und die Briefmarken der anderen Karten. Nur Bild, keine Kollision.
  */
+import { lichtkegel, type Kegel } from './lichtbahnen';
 import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Euler, Mesh, MeshBasicMaterial, Path, Quaternion, RepeatWrapping, Shape, ShapeGeometry, SRGBColorSpace, Vector2, Vector3, type Texture } from 'three';
 import { onSprache, t as text } from '../../core/sprache';
 import { PLAKAT } from '../../levels/weit/regenbogen';
 import { KARTON, NACHT, PAPIER, TINTE, TON } from '../druck';
 import type { P3 } from '../kit';
+import { istNacht } from '../theme';
 import { rng } from '../noise';
 import type { Buehne } from './leben';
 import { walze } from './regenbogen';
 import { lebenNacht } from './regenbogenNacht';
 import { RUMMEL, spurVor } from './rummel';
 import { mod, Schar, TAU, weich } from './spektakel/arroyo';
+import { holeBild } from '../../render/holen';
 
 /** Ab so vielen Punkten druckt die Presse. */
 const AB_PUNKTEN = 5000;
@@ -92,10 +95,23 @@ function plakat(b: Buehne, neu: (zug: Zug) => void): void {
   // Von Norden gelesen: Westen liegt rechts.
   for (let i = 0; i < p.count; i++) { uv.setXY(i, (x1 - p.getX(i)) / (x1 - x0), (p.getY(i) - y0) / (y1 - y0)); p.setZ(i, z); }
   const u = { alt: { value: bilder[1] }, kante: { value: 0 } }, m = new MeshBasicMaterial({ name: 'plakat', map: bilder[0], side: DoubleSide });
+  // Am Tag blendet die Sonne mit: Die Leuchtwand steht dann ruhiger im Bild als nachts
+  if (!istNacht()) m.color.setScalar(0.8);
   m.onBeforeCompile = (q) => {
     Object.assign(q.uniforms, u);
     q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D alt; uniform float kante;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nif ( vMapUv.y < kante ) diffuseColor.rgb = texture2D( alt, vMapUv ).rgb;');
+      .replace('#include <map_fragment>', `#include <map_fragment>
+if ( vMapUv.y < kante ) diffuseColor.rgb = texture2D( alt, vMapUv ).rgb;
+{
+  // Leuchtwand aus Modulen von 2 x 2 m: feine Stöße, jedes Modul einen Hauch anders hell, nah dran einzelne Leuchtpunkte. In der Ferne mittelt sich alles weg.
+  vec2 m = vMapUv * vec2( ${(x1 - x0).toFixed(1)}, ${(y1 - y0).toFixed(1)} ), q = m / 2.0, f = fract( q ), w = fwidth( m );
+  float h = fract( sin( dot( floor( q ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 ), px = max( w.x, w.y );
+  float stoss = 1.0 - smoothstep( 0.03, 0.03 + px, 2.0 * min( min( f.x, 1.0 - f.x ), min( f.y, 1.0 - f.y ) ) );
+  vec2 p = fract( m / 0.12 ) - 0.5;
+  float punkt = mix( 1.0, 1.9 * ( 1.0 - smoothstep( 0.22, 0.42, length( p ) ) ) + 0.12, 1.0 - smoothstep( 0.02, 0.06, px ) );
+  vec3 c = diffuseColor.rgb;
+  diffuseColor.rgb = c * ( 0.3 + 1.16 * max( c.r, max( c.g, c.b ) ) ) * ( 0.86 + 0.22 * h ) * punkt * ( 1.0 - 0.75 * stoss * min( 1.0, 0.06 / max( px, 0.001 ) ) );
+}`);
   };
   b['own'].geometries.push(geo);
   const netz = new Mesh(geo, m); netz.name = 'plakat'; b.group.add(netz);
@@ -137,9 +153,7 @@ function briefmarken(b: Buehne): (zug: Zug) => void {
   };
   ORTE.forEach((o, i) => {
     marke(i, () => { g.fillStyle = TON[i]!; g.fillRect(i * S, 0, S, H); });
-    const m = new Image();
-    m.onload = () => marke(i, () => { const k = Math.max((S - 60) / m.width, (H - 60) / m.height); g.drawImage(m, i * S + S / 2 - (m.width * k) / 2, H / 2 - (m.height * k) / 2, m.width * k, m.height * k); });
-    m.src = new URL(`bild/karte-${o}.jpg?v=2`, document.baseURI).href;
+    void holeBild(new URL(`bild/karte-${o}.jpg`, document.baseURI).href).then((m) => marke(i, () => { const k = Math.max((S - 60) / m.width, (H - 60) / m.height); g.drawImage(m, i * S + S / 2 - (m.width * k) / 2, H / 2 - (m.height * k) / 2, m.width * k, m.height * k); }), () => undefined);
   });
   const eigene = (zug: Zug): void => marke(6, () => { g.fillStyle = '#ffe9b8'; g.fillRect(6 * S, 0, S, H); g.fillStyle = TON[3]; g.beginPath(); g.arc(6 * S + S / 2, H / 2, 24, 0, TAU); g.fill(); schmetterling(g, zug, 6 * S + S / 2, H / 2, 78, 18); });
   eigene(PROBE);
@@ -159,13 +173,17 @@ function briefmarken(b: Buehne): (zug: Zug) => void {
 function portal(b: Buehne, x: number, y: number, z: number, weit = 5.6, hoch = 8.2): void {
   b.stueck((k) => {
     for (const e of [-1, 1]) {
-      k.block('paint', x + e * (weit + 0.9), y - 1, z, 1.3, hoch + 3, 2.6, TINTE, 0, '');
-      for (let i = 0; i < 7; i++) k.block('glow', x + e * (weit + 0.9), y + 0.7 + i * 1.02, z, 1.36, 0.42, 2.66, TON[i]!, 0, '');
+      // Bühnentechnik: Stahlkern, vier Rohre an den Ecken, Leuchtmodule in Rahmen, verschraubter Fuß
+      const X = x + e * (weit + 0.9);
+      k.block('guss', X, y - 1, z, 1, hoch + 3, 2.3, '#3a3d47', 0, '');
+      k.block('riffel', X, y - 1, z, 1.7, 1.16, 3, '#6a6d76', 0, '');
+      for (const u of [-0.58, 0.58]) for (const v of [-1.24, 1.24]) k.tube('chrom', [[X + u, y, z + v], [X + u, y + hoch + 2, z + v]], 0.075, 8, '#b4b8c2');
+      for (let i = 0; i < 7; i++) { const h = y + 0.72 + i * 1.02; k.block('guss', X, h, z, 1.1, 0.4, 2.42, '#1c1e25', 0, ''); k.block('glow', X, h + 0.1, z, 1.14, 0.2, 2.46, TON[i]!, 0, ''); }
       k.halo([x + e * (weit + 0.9), y + hoch + 2.4, z], 1.6, TON[e > 0 ? 0 : 4], 0.8);
     }
   });
   for (const [dy, r, v] of [[0, 1.05, 1], [1.75, 0.72, -1.46]] as const) {
-    const g = b.stueck((k) => { k.tube('paint', [[-weit - 0.3, 0, 0], [weit + 0.3, 0, 0]], r, 20, KARTON, { shadow: false }); for (let i = 0; i < 14; i++) { const w = (i / 14) * TAU, q = -weit + 0.4 + ((2 * weit - 0.8) * i) / 14; k.block('paint', q + 0.36, Math.cos(w) * r - 0.13, Math.sin(w) * r, 0.7, 0.26, 0.26, TON[i % 7]!, 0, ''); } for (const e of [-1, 1]) k.tube('paint', [[e * (weit - 0.1), 0, 0], [e * (weit + 0.2), 0, 0]], r * 1.08, 20, TON[dy ? 5 : 0]!, { shadow: false }); });
+    const g = b.stueck((k) => { k.tube('guss', [[-weit - 0.3, 0, 0], [weit + 0.3, 0, 0]], r, 24, '#6b6f7c', { shadow: false }); for (let i = 0; i < 14; i++) { const w = (i / 14) * TAU, q = -weit + 0.4 + ((2 * weit - 0.8) * i) / 14; k.block('lack', q + 0.36, Math.cos(w) * r - 0.13, Math.sin(w) * r, 0.7, 0.26, 0.26, TON[i % 7]!, 0, ''); } for (const e of [-1, 1]) k.tube('lack', [[e * (weit - 0.1), 0, 0], [e * (weit + 0.2), 0, 0]], r * 1.08, 20, TON[dy ? 5 : 0]!, { shadow: false }); });
     g.position.set(x, y + hoch + dy, z);
     b.jeBild((t) => { g.rotation.x = mod(t * v * 4.2, TAU); });
   }
@@ -266,4 +284,7 @@ export function lebenRegenbogen(b: Buehne): void {
   quittung(b);
   ohren(b);
   lebenNacht(b);
+  // Bühnenlicht: Von den vier Lichttürmen auf den Tisch, von den Tribünen als hohe Finger in den Abendhimmel
+  lichtkegel(b, ([[-9, -8, 1, 1], [169, -8, -1, 1], [-9, 152, 1, -1], [169, 152, -1, -1]] as const).flatMap(([x, z, dx, dz]) => [0.7, 1, 1.35].map((q, i): Kegel => [[x + dx * 0.8, 23, z + dz * 0.8], [x + dx * 30 * q, 0, z + (dz * 30) / q], 4.5 + i])), [0.85, 0.6, 0.42]);
+  lichtkegel(b, [[[31, 51, -62], [10, 128, 30], 9], [[37, 51, -88], [-30, 120, -20], 8], [[118, 51, -60], [140, 130, 40], 9], [[106, 51, -62], [190, 118, 10], 8]], [0.55, 0.3, 0.62], 0);
 }

@@ -193,6 +193,9 @@ export function createFxSystem(camera: PerspectiveCamera, seed: number, hooks: F
     speedLines.mesh, slowMo.mesh, kino.mesh, flash.mesh, show.group, ...(rummel ? [rummel.group] : []), ...(runde ? [runde.group] : []), ...(strom ? [strom.group] : []),
   );
 
+  // An einem Bildschirm zu mehreren (src/mehr/) sieht das nur, wem es gehört: ganzes Bild und Sammelbares der eigenen Welt.
+  for (const o of [speedLines.mesh, slowMo.mesh, kino.mesh, flash.mesh, rummel?.group, runde?.group, strom?.group]) if (o) o.userData.nurEigen = true;
+
   const cRail = linearRgb(SPARK_RAIL);
   const cStrom = linearRgb(STROM_FARBE);
   const cCoping = linearRgb(SPARK_COPING);

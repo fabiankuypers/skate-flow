@@ -21,11 +21,13 @@ type Rgb = readonly [number, number, number];
 export const WORTE = ['KRACH!', 'WUMMS!', 'ZACK!', 'BÄM!', 'RUMMS!', 'PENG!', 'SCHEPPER!', 'BOING!'] as const;
 const WORT_FARBE = ['#ffd23f', '#ff5a3d', '#3de1ff', '#ff6fc8', '#c8ff3d'] as const;
 const GLANZ: Readonly<Record<string, string>> = {
-  arroyo: '#ff8fbf', kohPhangan: '#5ff0ff', canggu: '#b6ff6a', sriThanu: '#ffd7a0', ubud: '#ffe14a', uluwatu: '#ffd9c4', regenbogen: '#fff3d9',
+  arroyo: '#ff8fbf', kohPhangan: '#5ff0ff', canggu: '#b6ff6a', sriThanu: '#ffd7a0', laternenbucht: '#ffc06a', ubud: '#ffe14a', uluwatu: '#ffd9c4', regenbogen: '#fff3d9',
   kronenturm: '#ffd86a', oper: '#ffc24d', westside: '#2ff9fb', stahlwerk: '#ff8a3a', galleria: '#ff6fc8', northside: '#ffe14a',
 };
 /** Flugzeit zum Fahrer, Verfall der Trümmer, Anwachsen beim Wiederkommen (s). */
 const HOL_S = 0.16, TRUEMMER_S = 2.6, WACHS_S = 0.5, WORT_S = 0.75, WORT_PAUSE_S = 0.16;
+/** Weiter weg ist ein Sammelstück nur noch ein Punkt (Quadrat der Entfernung in m). */
+const SICHT_M2 = 115 ** 2;
 const TAU = Math.PI * 2;
 
 interface Flug { x: number; y: number; z: number; vx: number; vy: number; vz: number; w: number; ax: number; az: number; dreh: number; alter: number; boden: number }
@@ -226,9 +228,12 @@ export class RummelView {
       const t = (this.da[i]! += dt) / WACHS_S;
       return t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
     };
+    // Nur zeichnen, was da und nah genug ist: Die übrigen Stücke kosteten sonst jedes Bild ihre Dreiecke.
+    const fern = (o: { x: number; y: number; z: number }): boolean => (o.x - k.x) ** 2 + (o.y - k.y) ** 2 + (o.z - k.z) ** 2 > SICHT_M2;
     if (this.stuecke) {
       const { mesh, liste } = this.stuecke;
-      liste.forEach(({ b, i }, j) => {
+      let j = 0;
+      liste.forEach(({ b, i }) => {
         let e = groesse(i), x = b.pos.x, y = b.pos.y, z = b.pos.z;
         if (e === 0 && this.geholt[i]! < 1) {
           const t = (this.geholt[i]! += dt / HOL_S);
@@ -242,13 +247,16 @@ export class RummelView {
           y += Math.sin(this.zeit * 2.6 + i * 0.7) * 0.09;
           e *= 1.12 + 0.3 * puls;
         }
+        if (e <= 0 || fern(b.pos)) return;
         q.setFromAxisAngle(a.set(0, 1, 0), this.zeit * 2.6 + i * 0.35);
-        mesh.setMatrixAt(j, m.compose(p.set(x, y, z), q, g.setScalar(e)));
+        mesh.setMatrixAt(j++, m.compose(p.set(x, y, z), q, g.setScalar(e)));
       });
+      mesh.count = j;
       mesh.instanceMatrix.needsUpdate = true;
     }
     for (const { mesh, liste } of this.krempel) {
-      liste.forEach(({ b, i }, j) => {
+      let j = 0;
+      liste.forEach(({ b, i }) => {
         const f = this.fluege.get(i);
         if (f && f.alter < TRUEMMER_S) {
           f.alter += dt;
@@ -266,15 +274,18 @@ export class RummelView {
           f.dreh += f.w * dt;
           q.setFromAxisAngle(a.set(f.ax, 0.35, f.az).normalize(), f.dreh);
           const e = Math.min(1, (TRUEMMER_S - f.alter) / 0.4);
-          mesh.setMatrixAt(j, m.compose(p.set(f.x, f.y, f.z), q, g.setScalar(Math.max(0, e))));
+          mesh.setMatrixAt(j++, m.compose(p.set(f.x, f.y, f.z), q, g.setScalar(Math.max(0, e))));
           return;
         }
-        const e = groesse(i), wild = RUMMEL.wild, hops = wild > 0.2 ? Math.abs(Math.sin(takt + i)) * 0.35 * wild : 0;
+        const e = groesse(i);
+        if (e <= 0 || fern(b.pos)) return;
+        const wild = RUMMEL.wild, hops = wild > 0.2 ? Math.abs(Math.sin(takt + i)) * 0.35 * wild : 0;
         // Im Rummel hüpft auch der Krempel im Takt, gestaucht beim Aufsetzen.
         const st = 1 + (hops > 0 ? 0.12 * wild * Math.cos(2 * (takt + i)) * -1 : 0);
         q.setFromAxisAngle(a.set(0, 1, 0), b.yaw);
-        mesh.setMatrixAt(j, m.compose(p.set(b.pos.x, b.pos.y + hops, b.pos.z), q, g.set(1.15 * e / Math.sqrt(st), 1.15 * e * st, 1.15 * e / Math.sqrt(st))));
+        mesh.setMatrixAt(j++, m.compose(p.set(b.pos.x, b.pos.y + hops, b.pos.z), q, g.set(1.15 * e / Math.sqrt(st), 1.15 * e * st, 1.15 * e / Math.sqrt(st))));
       });
+      mesh.count = j;
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.kisten.forEach((o, i) => {

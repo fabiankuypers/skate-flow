@@ -10,6 +10,7 @@ export const AUFGABEN: Readonly<Record<string, readonly [AufgabenArt | 'krone' |
   arroyo: ['kombo', 'gaps'],
   kohPhangan: ['grind', 'luft'],
   sriThanu: ['grind', null],
+  laternenbucht: ['grind', null],
   canggu: ['grind', 'kombo'],
   ubud: ['krone', 'gaps'],
   uluwatu: ['luft', 'grind'],

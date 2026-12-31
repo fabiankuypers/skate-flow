@@ -30,12 +30,13 @@ export function eigenheitUluwatu(b: Buehne, built: BuiltLevel): void {
       f.rohr([[0, 0.59, 0, 0.61], [0, 0.78, 0, 0.36], [0, 0.87, 0, 0.04]], (_, v) => Math.floor(10 * v) % 2 ? ROT : MILCH, 0.34, { n: 7, m: 50, offen: true });
       f.kugel(0, 0.9, 0, 0.065, 0.08, 0.065, GELB, 0.47, 7, 10);
     });
-    let schiene: string | null = null, zuletzt = -99, stand = 0, start = -99, fang = -99, fliegt = false, dx = 0, dz = 0, schief = 0, klein = false, aussen = 0;
+    let schiene: string | null = null, zuletzt = -99, stand = 0, start = -99, fang = -99, fliegt = false, dx = 0, dz = 0, schief = 0, klein = false, aussen = 0, zurueck = 0, kx = 0, kz = 0;
     function werfe(): void {
       if (fliegt) return;
       klein = R.auftrag || R.wahn > 0.1;
       if (stand >= 3 || klein || R.t - fang > 12) stand = 0;
       start = R.t; fliegt = true; dx = R.dx; dz = R.dz;
+      if (!g.visible) { kx = dx; kz = dz; zurueck = 0; }
     }
     function fange(): void {
       if (!fliegt) return;
@@ -69,11 +70,16 @@ export function eigenheitUluwatu(b: Buehne, built: BuiltLevel): void {
       const stufe = fliegt ? stand + 1 : stand, offen = fliegt ? weich(0, 0.34, a) : 1 - weich(0, 0.32, u);
       const sprung = fliegt ? 0 : 0.14 * Math.exp(-5 * u) * Math.sin(u * 18);
       const k = (klein ? 0.78 : 1.12) * (fliegt && (stand === 0 || u > 1.8) ? weich(0, 0.22, a) : fliegt ? 1 : 1 - weich(1.48, 2.1, u));
-      // Beim ersten Wurf kommt die Tasse groß ins Bild, danach fliegt sie weiter außen und gibt die Landung frei.
-      const vor = 4.1 + offen * 0.85, seit = 3.15 + 0.42 * offen + aussen;
-      g.position.set(R.x + R.dx * vor - R.dz * seit, R.y + 0.72 - 0.23 * offen + sprung + 0.1 * Math.sin(3 * a), R.z + R.dz * vor + R.dx * seit);
-      g.rotation.set(0.32, Math.atan2(-R.dx, -R.dz) - 0.27, 0.05 * Math.sin(a * 4) + schief * 0.27, 'YXZ');
-      g.scale.setScalar(k);
+      // Beim ersten Wurf kommt die Tasse groß ins Bild. Sie folgt der Richtung nur träge und bleibt nach einer Sekunde oder dem Fang zurück, statt am Fahrer zu kleben.
+      const mit = fliegt && a < 1.1;
+      zurueck += ((mit ? 0 : 7) - zurueck) * (1 - Math.exp(-w.dt * (mit ? 5 : 1.6)));
+      const nah = 1 - Math.exp(-w.dt * 4);
+      kx += ((fliegt ? R.dx : dx) - kx) * nah * 0.4; kz += ((fliegt ? R.dz : dz) - kz) * nah * 0.4;
+      const vor = 4.1 + offen * 0.85 - zurueck, seit = 3.15 + 0.42 * offen + aussen + zurueck * 0.7;
+      g.position.set(R.x + kx * vor - kz * seit, R.y + 0.72 - 0.23 * offen + sprung + 0.1 * Math.sin(3 * a), R.z + kz * vor + kx * seit);
+      g.rotation.set(0.32, Math.atan2(-kx, -kz) - 0.27, 0.05 * Math.sin(a * 4) + schief * 0.27, 'YXZ');
+      // Dreht der Fahrer weit ab, verschwindet sie, bevor sie vor die Kamera gerät.
+      g.scale.setScalar(k * weich(-0.2, 0.5, kx * R.dx + kz * R.dz) * (1 - weich(4, 6, zurueck)) + 0.001);
       const bogen = offen * Math.sin(Math.PI * weich(0.12, 0.85, a));
       teller.rotation.z = -0.24 * offen;
       tasse.position.set(-0.62 * offen, 0.52 * offen + 0.15 * bogen, 0); tasse.rotation.z = 0.32 * offen;

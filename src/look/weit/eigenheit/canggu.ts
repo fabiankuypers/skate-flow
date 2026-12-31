@@ -115,24 +115,26 @@ export function eigenheitCanggu(b: Buehne, built: BuiltLevel): void {
       pause -= dt;
       if (RUMMEL.abzug.n !== nK) { nK = RUMMEL.abzug.n; if (da > 0.3) waechst(); }
       luft = RUMMEL.luft ? luft + dt : 0;
-      const vor = 1.6 + Math.min(4, RUMMEL.tempo * 0.24), quer = 3.3 + 0.35 * stufe, rand = 1.2 + 0.3 * stufe;
-      const frage = (s: 1 | -1, weit: number): number | null => { const x = RUMMEL.x + RUMMEL.dx * weit - RUMMEL.dz * s * quer, z = RUMMEL.z + RUMMEL.dz * weit + RUMMEL.dx * s * quer; return BUDEN.some((b2) => x > b2[0] - rand && x < b2[2] + rand && z > b2[1] - rand && z < b2[3] + rand) ? null : w.platz(x, z); };
-      // Auch ein Stück voraus muss Platz sein, sonst wechselt sie rechtzeitig die Seite oder läuft aus.
+      // Eigener, träger Kurs und mal vorn, mal hinten: Sie rollt mit, klebt aber nicht an der Blickrichtung des Fahrers.
+      if (da <= 0) { dx = RUMMEL.dx; dz = RUMMEL.dz; }
+      const vor = 0.6 + 3 * Math.sin(t * 0.7), quer = 3.3 + 0.35 * stufe, rand = 1.2 + 0.3 * stufe;
+      const frage = (s: 1 | -1, weit: number): number | null => { const x = RUMMEL.x + dx * weit - dz * s * quer, z = RUMMEL.z + dz * weit + dx * s * quer; return BUDEN.some((b2) => x > b2[0] - rand && x < b2[2] + rand && z > b2[1] - rand && z < b2[3] + rand) ? null : w.platz(x, z); };
+      // Auch ein Stück voraus muss Platz sein, sonst läuft sie aus und kommt auf der anderen Seite neu, nie quer durch den Fahrer.
       const such = (s: 1 | -1): number | null => (frage(s, vor + 1.5 + RUMMEL.tempo * 0.3) === null ? null : frage(s, vor));
       let y = such(seite);
-      if (y === null) { const o = such(-seite as 1 | -1); if (o !== null) { seite = -seite as 1 | -1; y = o; } }
-      frei = y !== null && RUMMEL.tempo > 1.5 ? Math.min(1, frei + dt) : Math.max(-0.5, Math.min(0, frei - dt * 2));
+      if (y === null && da <= 0) { const o = such(-seite as 1 | -1); if (o !== null) { seite = -seite as 1 | -1; y = o; } }
+      frei = y !== null && RUMMEL.tempo > 1.5 && dx * RUMMEL.dx + dz * RUMMEL.dz > 0 ? Math.min(1, frei + dt) : Math.max(-0.5, Math.min(0, frei - dt * 2));
       if (da <= 0 && frei > 0.25 && pause < 0 && y !== null) {
         // Sie holt den Fahrer von hinten ein, mit einem Satz aus dem Boden.
-        P.set(RUMMEL.x - RUMMEL.dx * 5 - RUMMEL.dz * seite * quer, y, RUMMEL.z - RUMMEL.dz * 5 + RUMMEL.dx * seite * quer); dx = RUMMEL.dx; dz = RUMMEL.dz; da = 0.01;
+        P.set(RUMMEL.x - RUMMEL.dx * 5 - RUMMEL.dz * seite * quer, y, RUMMEL.z - RUMMEL.dz * 5 + RUMMEL.dx * seite * quer); da = 0.01;
         klang('cangguDa', P, 1);
       }
       if (da > 0) {
         da = Math.max(0, Math.min(1, da + dt * (frei < 0 ? -3.4 : 2)));
-        const k = 1 - Math.exp(-dt * 4.2), l = Math.hypot(dx + (RUMMEL.dx - dx) * k, dz + (RUMMEL.dz - dz) * k) || 1;
-        dx = (dx + (RUMMEL.dx - dx) * k) / l; dz = (dz + (RUMMEL.dz - dz) * k) / l;
+        const k = 1 - Math.exp(-dt * 4.2), m = 1 - Math.exp(-dt * 1.5), l = Math.hypot(dx + (RUMMEL.dx - dx) * m, dz + (RUMMEL.dz - dz) * m) || 1;
+        dx = (dx + (RUMMEL.dx - dx) * m) / l; dz = (dz + (RUMMEL.dz - dz) * m) / l;
         P.x += RUMMEL.dx * RUMMEL.tempo * dt; P.z += RUMMEL.dz * RUMMEL.tempo * dt;
-        if (y !== null) { P.x += (RUMMEL.x + RUMMEL.dx * vor - RUMMEL.dz * seite * quer - P.x) * k; P.z += (RUMMEL.z + RUMMEL.dz * vor + RUMMEL.dx * seite * quer - P.z) * k; P.y += (y - P.y) * (1 - Math.exp(-dt * 11)); }
+        if (y !== null) { P.x += (RUMMEL.x + dx * vor - dz * seite * quer - P.x) * k; P.z += (RUMMEL.z + dz * vor + dx * seite * quer - P.z) * k; P.y += (y - P.y) * (1 - Math.exp(-dt * 11)); }
         meter += RUMMEL.tempo * dt;
         gross *= Math.exp(-dt * 2.4);
         const will = (0.85 + 0.42 * stufe + 0.05 * Math.min(8, RUMMEL.fahrt.teile) + 0.5 * gross) * weich(0, 1, da) * (0.55 + 0.45 * weich(1, 8, RUMMEL.tempo));

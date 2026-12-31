@@ -11,7 +11,8 @@ import {
 } from 'three';
 import type { Vec3 } from '../../../core/types';
 import { Form, gelb, leder, mint, rot, weiss } from '../modelle';
-import { ente, gastBild, leuchter, messing, wein } from './figuren';
+import { takt } from '../gaenger';
+import { ente, gastLaeufer, leuchter, messing, wein } from './figuren';
 import { brunnen, buffet, folger } from './enten';
 import { haken, kron, loge, winden } from './pendel';
 import type { Stand } from './regel';
@@ -79,8 +80,8 @@ export function entenBild(g: Group): Zeichnen {
     return { o, rand };
   });
   const leute = Array.from({ length: 6 }, (_, i) => {
-    const o = gastBild(i % 2 === 0);
-    g.add(o);
+    const o = gastLaeufer(i % 2 === 0, i * 0.17);
+    g.add(o.o);
     return o;
   });
   const f = new Form();
@@ -109,9 +110,11 @@ export function entenBild(g: Group): Zeichnen {
   }
   const fontaene = tropfen.bau();
   g.add(fontaene);
+  const uhr = takt();
   return (l, p, t, ende, alarm) => {
     funken(l, p, t, ende, alarm);
-    const b = l.brut;
+    const b = l.brut,
+      dt = uhr(t);
     mama.rotation.y = -Math.atan2(p.z - 240, p.x - 112);
     mama.rotation.z = ende ? Math.sin(ende * 9) * 0.32 : 0.06 * Math.sin(t * 4);
     ziel.visible = l.n >= 7;
@@ -141,12 +144,8 @@ export function entenBild(g: Group): Zeichnen {
     });
     leute.forEach((o, i) => {
       const a = b.gaeste[i];
-      o.visible = !!a;
-      if (a) {
-        o.position.copy(a);
-        o.rotation.y = Math.cos(t * 0.68 + i) > 0 ? Math.PI : 0;
-        o.rotation.x = 0.1 * Math.sin(t * 7);
-      }
+      o.o.visible = !!a;
+      if (a) o.zu(a, dt);
     });
   };
 }

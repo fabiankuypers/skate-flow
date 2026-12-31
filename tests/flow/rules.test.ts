@@ -5,7 +5,7 @@ import { setMeter } from '../../src/flow/world';
 import type { SimEvent } from '../../src/core/events';
 import { createRng } from '../../src/core/rng';
 import { TUNING as T } from '../../src/core/tuning';
-import { POST_DOPPELT, TRICKS } from '../../src/data/tricks';
+import { FLAT_FLIP, POST_DOPPELT, TRICKS } from '../../src/data/tricks';
 import { ARROYO } from '../../src/levels/arroyo';
 import { TRAINING } from '../../src/levels/training';
 import { E, N, Rider } from './harness';
@@ -384,17 +384,44 @@ describe('Special', () => {
       expect(r.k.poseVariant).toBe('manual');
       expect(r.k.speed).toBeGreaterThan(1.5);
     });
-    it('nach Pogo und Fingerflip steht er weiter im Manual, die Kombo bleibt offen', () => {
+    it.each([
+      ['Handstand', ['grab', 'grab']], ['To Rail', ['grab', 'flip']], ['One Foot Manual', ['grab', 'grind']], ['Anti Casper', ['flip', 'grab']], ['Casper', ['flip', 'grind']],
+      ['Pogo', ['grind', 'grind']], ['Truckstand', ['grind', 'flip']], ['Switch Foot Pogo', ['grind', 'grab']],
+    ] as const)('zweimal Flip im %s dreht nur das Brett, die Haltung bleibt', (name, folge) => {
+      const r = tippe(imManual(), ...folge), halte = halter(), haltung = r.k.poseVariant!, eigen = FLAT_FLIP[haltung]!;
+      r.run(0.5, halte);
+      for (let mal = 1; mal <= 2; mal++) {
+        for (let i = 0; i < 2; i++) { r.press('flip').run(0.05, halte).release('flip').run(0.05, halte); }
+        expect(r.k.flipId).toBe(eigen.brett);
+        const phasen: number[] = [];
+        while (r.k.flipId !== null && phasen.length < 200) { phasen.push(r.k.flipPhase); expect(r.k.poseVariant).toBe(haltung); r.run(1 / 120, halte); }
+        expect(phasen.at(-1)!).toBeGreaterThan(0.97);
+        r.run(0.5, halte);
+        expect(r.k.poseVariant).toBe(haltung);
+        expect(r.k.state).toBe('Manual');
+        expect(r.names()).toEqual(['Manual', name, ...Array(mal).fill(TRICKS[eigen.id].name)]);
+      }
+    });
+    it('schnell hintereinander: Der Handstand kommt erst hoch, dann dreht sich das Brett; Flip allein bringt ihn danach zurück', () => {
+      const r = tippe(tippe(imManual(), 'grab', 'grab'), 'flip', 'flip'), halte = halter();
+      expect([r.k.poseVariant, r.k.flipId]).toEqual(['flat_handstand', null]);
+      r.run(0.4, halte);
+      expect([r.k.poseVariant, r.k.flipId]).toEqual(['flat_handstand', 'kickflip']);
+      r.run(0.6, halte);
+      r.press('flip').run(0.05, halte).release('flip').run(0.4, halte);
+      expect(r.k.poseVariant).toBe('manual');
+    });
+    it('nach Pogo und Wrap Around steht er weiter auf dem Brett, die Kombo bleibt offen', () => {
       const r = tippe(imManual(), 'grind', 'grind'), halte = halter();
       r.run(2.6, halte);
       expect(r.k.speed).toBeLessThan(0.1);
       for (let i = 0; i < 2; i++) { r.press('flip').run(0.05, halte).release('flip').run(0.05, halte); }
-      expect(r.k.poseVariant).toBe('flat_fingerflip');
+      expect([r.k.poseVariant, r.k.flipId]).toEqual(['flat_pogo', 'kickflip']);
       r.run(1.5, halte);
       expect(r.k.state).toBe('Manual');
       expect(r.ev('comboBanked')).toEqual([]);
       r.ollie(0.1).run(0.05);
-      expect(r.names().slice(0, 3)).toEqual(['Manual', 'Pogo', '360 Fingerflip']);
+      expect(r.names().slice(0, 3)).toEqual(['Manual', 'Pogo', 'Wrap Around']);
     });
     it('beliebig viele Trickwechsel beenden den Manual nie von allein, auch nicht im Stand', () => {
       const tasten = ['flip', 'grab', 'grind'] as const;
@@ -466,6 +493,23 @@ describe('Special', () => {
       expect(used(b)).toEqual([id]);
     });
   }
+
+  it('ein gehaltenes Special sammelt schneller als derselbe Grind ohne', () => {
+    const sekunde = (special: boolean): number => {
+      const r = ride().at(v(30, 0, 118), N, 11);
+      full(r);
+      r.ollie(0.1).run(0.03);
+      if (special) seq(r, 'D', 'U', 'grind', 0.02);
+      else r.press('grind');
+      expect(r.until((x) => x.k.grind !== null, 1)).toBe(true);
+      const da = (): number => r.s.combo!.elements.at(-1)!.accrual, vor = da();
+      r.run(0.4);
+      return (da() - vor) / 0.4;
+    };
+    const normal = sekunde(false);
+    expect(normal).toBeGreaterThan(100);
+    expect(sekunde(true) / normal).toBeCloseTo(3, 0);
+  });
 
   for (const [first, second, button, id] of [['L', 'R', 'grab', 'superman'], ['D', 'U', 'flip', 'backflip'], ['U', 'D', 'grab', 'kernel_panic'], ['D', 'U', 'grab', 'inference_900ms']] as const) {
     it(`${id} dreht zu Ende und wird gelandet, zu tief ist es ein Sturz`, () => {

@@ -9,6 +9,7 @@
  * und kommt über Seitenrampen wieder hoch.
  */
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { mitWelt } from './weit/basis';
 import { ARROYO_WEIT } from './weit/arroyo';
 import { postPrims, posts } from './posten';
@@ -252,4 +253,4 @@ const PARK: LevelDef = {
   feeds: [],
 };
 
-export const ARROYO = mitAnschluss(mitWelt(PARK, ARROYO_WEIT));
+export const ARROYO = mitParkinseln(mitAnschluss(mitWelt(PARK, ARROYO_WEIT)));

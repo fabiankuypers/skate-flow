@@ -6,6 +6,7 @@
 
 import { Beutel, type Schleife, type Stelle } from './bank';
 import { SILENT, filter, gain } from './synth';
+import { holen, holePuffer } from '../render/holen';
 
 export interface RummelListe {
   readonly [ort: string]: { readonly datei: string; readonly stellen: Readonly<Record<string, readonly Stelle[]>> };
@@ -22,7 +23,7 @@ export interface Wurf {
 
 const ORTE = ['arroyo', 'kohPhangan', 'canggu', 'ubud', 'uluwatu', 'regenbogen'];
 /** Karten ohne eigenen Rummel (Übungsplatz) leihen sich den aus Arroyo, Sri Thanu den vom Meer. */
-export const rummelOrt = (karte: string): string => (ORTE.includes(karte) ? karte : karte === 'sriThanu' ? 'uluwatu' : 'arroyo');
+export const rummelOrt = (karte: string): string => (ORTE.includes(karte) ? karte : karte === 'sriThanu' ? 'uluwatu' : karte === 'laternenbucht' ? 'canggu' : 'arroyo');
 
 /** Der Codec verschiebt um einige Hundertstel: die erste hörbare Stelle in den ersten 70 ms suchen. */
 function einsatz(b: AudioBuffer, [von, dauer]: Stelle): Stelle {
@@ -66,7 +67,7 @@ export class RummelBank {
 
   async lade(): Promise<void> {
     try {
-      const r = await fetch(`${this.basis}rummel.json`);
+      const r = await holen(`${this.basis}rummel.json`);
       if (r.ok) this.liste = (await r.json()) as RummelListe;
     } catch {
       this.liste = null;
@@ -85,7 +86,7 @@ export class RummelBank {
     if (this.puffer.has(ort)) return true;
     if (!e || this.bestellt.has(ort)) return false;
     this.bestellt.add(ort);
-    fetch(this.basis + e.datei).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((a) => ctx.decodeAudioData(a))
+    holePuffer(this.basis + e.datei).then((a) => ctx.decodeAudioData(a))
       .then((a) => void this.puffer.set(ort, a), (f: unknown) => console.warn('Rummelton fehlt:', f));
     return false;
   }

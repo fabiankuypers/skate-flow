@@ -1,7 +1,6 @@
 import { BoxGeometry, Group, Mesh, Vector3, type Object3D } from 'three';
 import { DEFAULT_BOARD, type Vec3 } from '../../core/types';
-import { restSnapshot } from '../../core/mock';
-import { basisQuat, UP } from '../../sim/physics/vec';
+import { Fahrkunst, STILE } from './mitfahrer';
 import { createSkaterView } from '../../render/skater/skaterView';
 import { ort, R, richtung, TAL } from '../../levels/spirale';
 import { mast, schwamm } from '../../film/schwamm';
@@ -43,18 +42,18 @@ function strasse(g: Group, art: Art, von: number, bis: number, breite: number, y
       pos.setXYZ(i, p.x, p.y, p.z);
     }
     platte.computeVertexNormals();
-    f.teil(platte, Math.floor(s/6)%2?'#515f76':'#4c586c', 0, 0, 0);
+    f.teil(platte, Math.floor(s/6)%2?'#47494c':'#434548', 0, 0, 0);
     if(art!=='kugel'){
       const d=bahn.richtung(s+.5);
       const farbe=(ab:number,lang:number,breit:number,c:string)=>{
         const m=bahn.ort(s+.5,ab,y+(art==='fahne'?.028:.014));
         f.teil(new BoxGeometry(lang,.007,breit).rotateZ(Math.atan(b.y-a.y)).rotateY(-Math.atan2(d.z,d.x)),c,m.x,m.y,m.z);
       };
-      if(s%6===0)farbe(0,.035,breite,'#252b40');
+      if(s%6===0)farbe(0,.035,breite,'#26272a');
       for(const v of [-1,1]){
         farbe(v*(breite*.5-.7),1.03,.13,gelb);
         if(s%4!==0)farbe(v*2.9,1.02,.09,weiss);
-        for(let i=0;i<5;i++)farbe(v*(.4+Math.abs(Math.sin(s*26+i*7))*(breite/2-.6)),.14+i*.07,.038,i%2?'#687581':'#344256');
+        for(let i=0;i<5;i++)farbe(v*(.4+Math.abs(Math.sin(s*26+i*7))*(breite/2-.6)),.14+i*.07,.038,i%2?'#5d5f61':'#2f3133');
       }
     }
     if (art !== 'kugel' && s % 24 === 0 && a.y > 4 && y === 0) {
@@ -453,7 +452,6 @@ function finale(g: Group, weg: (fn: () => void) => void, sub: Object3D): Bild {
     stelle(o, s);
     stelle(p, s - 5.8);
   }
-  const start = restSnapshot('westside');
   const brueder = [0, 1].map((i) => {
     const fahrer = createSkaterView({ ...DEFAULT_BOARD, deckGraphic: 3 + i }, false, i ? '#ffb300' : '#ffdf17');
     const hut = muetze(i),
@@ -465,7 +463,7 @@ function finale(g: Group, weg: (fn: () => void) => void, sub: Object3D): Bild {
       fahrer.group.removeFromParent();
       fahrer.dispose();
     });
-    return { fahrer, hut, kopf };
+    return { fahrer, hut, kopf, kunst: new Fahrkunst({ ...STILE.ferro, seed: 37 + 20 * i }, 'westside'), s: 0, v: 13 };
   });
   const tor = new Form();
   tor.box(rot, 0, 0, 6, 0.25, 0.35, 12);
@@ -482,27 +480,17 @@ function finale(g: Group, weg: (fn: () => void) => void, sub: Object3D): Bild {
     stelle(sperre, TAL, -6, 1);
     sperre.visible = !!l.runde;
     sperre.rotation.x = -Math.min(1, Math.max(0, (l.s - TAL + 23) / 18) + ende) * (l.muetzen.every(Boolean) ? 1 : 0) * 1.57;
-    brueder.forEach(({ fahrer, hut, kopf }, i) => {
+    brueder.forEach((bruder, i) => {
+      const { fahrer, hut, kopf, kunst } = bruder;
       const f = ferro(l, i),
         pos = ort(f.s, f.q),
         dir = richtung(f.s);
-      fahrer.update(
-        {
-          ...start,
-          tick: Math.floor(t * 120),
-          simTime: t,
-          skater: {
-            ...start.skater,
-            pos,
-            forward: dir,
-            rot: basisQuat(dir, UP),
-            speed: 14,
-            vel: { x: dir.x * 14, y: 0, z: dir.z * 14 },
-            contactPoint: pos,
-          },
-        },
-        dt,
-      );
+      if (dt > 0) bruder.v += (Math.min(24, Math.max(5, (f.s - bruder.s) / dt)) - bruder.v) * (1 - Math.exp(-dt * 6));
+      bruder.s = f.s;
+      // Über jede Schranke springen sie so, dass der höchste Punkt genau darüber liegt.
+      const huerde = huerden.find((h) => h > f.s + 0.2),
+        absprung = huerde === undefined ? Infinity : Math.max(0, (huerde - f.s) / bruder.v - 0.28);
+      fahrer.update(kunst.schritt({ ort: pos, dir, absprung }, dt), dt);
       const ab = l.muetzen[i]!;
       if (alarm) {
         if (hut.parent !== g) g.attach(hut);

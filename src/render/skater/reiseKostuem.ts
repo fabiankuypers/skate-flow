@@ -1,7 +1,7 @@
 /**
  * src/render/skater/reiseKostuem.ts: was die verrückten Flüge (levels/reisen.ts) mit der Figur machen. Gong: Der Schlag bläst ihn zum
  * Luftballon auf, unterwegs geht ihm die Luft aus. Padel: Er steckt in einem Padelball. Wal: Er kommt mit einem Tintenfisch auf dem Kopf
- * wieder heraus und behält ihn eine Weile. Alles entsteht erst beim ersten Mal.
+ * wieder heraus und behält ihn eine Weile. Rutsche: Er steckt in einem Schwimmreifen mit Entenkopf. Alles entsteht erst beim ersten Mal.
  */
 import { type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, ConeGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import type { SimSnapshot } from '../../core/types';
@@ -50,7 +50,7 @@ export function createReiseKostuem(k: Skelett): ReiseKostuem {
     gruppen.push(g);
     return g;
   };
-  let ballon: { bauch: Group; backen: Group } | null = null, ball: Group | null = null, fisch: { ganz: Group; arme: Mesh[] } | null = null;
+  let ballon: { bauch: Group; backen: Group } | null = null, ball: Group | null = null, ente: { ganz: Group; kopf: Group } | null = null, fisch: { ganz: Group; arme: Mesh[] } | null = null;
 
   const baueBallon = (): NonNullable<typeof ballon> => {
     const g = gruppe(k.spine_03, 'bauch'), b = gruppe(k.head, 'backen'), rot = stoff('#ff2f4f', 0.16, '#ff2f4f', 0.12), dunkel = stoff('#c9152f', 0.35), glanz = stoff('#ffffff', 0.1, '#ffffff', 0.7), haut = stoff('#e08a6d', 0.55);
@@ -74,6 +74,22 @@ export function createReiseKostuem(k: Skelett): ReiseKostuem {
     teil(g, new TubeGeometry(new CatmullRomCurve3(p, true), 140, 0.035, 8, true), stoff('#ffffff', 0.8, '#ffffff', 0.25));
     return g;
   };
+  const baueEnte = (): NonNullable<typeof ente> => {
+    const g = gruppe(k.pelvis, 'ente'), gelb = stoff('#ffd21f', 0.3, '#ffb400', 0.22), orange = stoff('#ff7a1a', 0.4, '#ff5a00', 0.2), weiss = stoff('#ffffff', 0.25), schwarz = stoff('#15101c', 0.2), kopf = new Group();
+    const reif = teil(g, new TorusGeometry(0.36, 0.17, 18, 40), gelb);
+    reif.rotation.x = Math.PI / 2;
+    // Schwanz hinten, Flügel seitlich, Kopf vorn
+    const schwanz = teil(g, new ConeGeometry(0.1, 0.26, 14), gelb, 0, 0.13, 0.55);
+    schwanz.rotation.x = 0.75;
+    for (const x of [-1, 1]) { const f = teil(g, new SphereGeometry(1, 16, 12), gelb, x * 0.52, 0.04, 0.05); f.scale.set(0.06, 0.12, 0.21); f.rotation.x = 0.35; }
+    kopf.position.set(0, 0.12, -0.46);
+    g.add(kopf);
+    teil(kopf, new CapsuleGeometry(0.1, 0.12, 6, 16), gelb, 0, 0.04, 0);
+    teil(kopf, new SphereGeometry(0.165, 24, 18), gelb, 0, 0.22, -0.03);
+    for (const y of [0.012, -0.022]) { const s = teil(kopf, new SphereGeometry(1, 18, 12), orange, 0, 0.19 + y, -0.21); s.scale.set(0.1, 0.022, 0.1); }
+    for (const x of [-1, 1]) { teil(kopf, new SphereGeometry(0.04, 14, 10), weiss, x * 0.085, 0.28, -0.145); teil(kopf, new SphereGeometry(0.021, 10, 8), schwarz, x * 0.09, 0.283, -0.176); }
+    return { ganz: g, kopf };
+  };
   const baueFisch = (): NonNullable<typeof fisch> => {
     const g = gruppe(k.head, 'fisch'), lila = stoff('#b04de0', 0.32, '#7a1fb0', 0.3), hell = stoff('#ff9ad8', 0.5), weiss = stoff('#ffffff', 0.25), schwarz = stoff('#15101c', 0.2);
     const kopf = teil(g, new SphereGeometry(1, 24, 18), lila, 0, 0.33, 0.02);
@@ -93,7 +109,7 @@ export function createReiseKostuem(k: Skelett): ReiseKostuem {
     return { ganz: g, arme };
   };
 
-  let zeit = 0, fischT = 99, war: Reise['art'] | null = null, ballAus = 0;
+  let zeit = 0, fischT = 99, war: Reise['art'] | null = null, ballAus = 0, enteAn = 0;
   return {
     update(r, dt) {
       zeit += dt;
@@ -117,6 +133,16 @@ export function createReiseKostuem(k: Skelett): ReiseKostuem {
         ball.position.set(0, -0.32, -0.05);
       }
       if (ball) ball.visible = padel && ballAus > 0.01;
+      // Den Entenreifen bekommt er am Schnabel übergezogen, nach der Landung platzt er weg.
+      const rutscht = r?.art === 'rutsche';
+      enteAn = klemme(enteAn + (rutscht && r.t > 0.12 ? dt / 0.18 : -dt / 0.12), 0, 1);
+      if (enteAn > 0) {
+        ente ??= baueEnte();
+        ente.ganz.scale.setScalar(Math.max(0.001, enteAn * (1 + 0.35 * Math.sin(enteAn * Math.PI)) * (1 + 0.03 * Math.sin(zeit * 23))));
+        ente.ganz.position.set(0, 0.05, 0);
+        ente.kopf.rotation.set(0.12 * Math.sin(zeit * 17), 0.25 * Math.sin(zeit * 5.3), 0.12 * Math.sin(zeit * 11));
+      }
+      if (ente) ente.ganz.visible = enteAn > 0;
       if (war === 'wal' && !r) fischT = 0;
       if (r?.art === 'wal') fischT = r.verdeckt || r.t < 1 ? 99 : 0;
       else fischT += dt;

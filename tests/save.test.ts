@@ -38,7 +38,7 @@ const SAMPLE: SaveData = {
   },
   story: { status: 2, auftrag: 4, szenen: 1 },
   board: { deckGraphic: 3, grip: 'dieCut', trucks: 'gold', wheels: 'blue101a', stickers: [{ sheet: 'pcb', index: 1, u: 0.3, v: 0.6, rotDeg: 12 }] },
-  options: { quality: 'high', musicVolume: 0.4, sfxVolume: 1, rumble: false, modus: 'crazy', aufzeichnen: false, sprache: 'de' },
+  options: { quality: 'high', musicVolume: 0.4, sfxVolume: 1, rumble: false, modus: 'crazy', aufzeichnen: false, fps: true, sprache: 'de' },
 };
 
 describe('SaveStore (REQ-SAV-01)', () => {

@@ -7,6 +7,7 @@
  * Quarterpipes. Unter dem Pier liegt bei Ebbe der Strand (-2 m); Bootsrampen führen überall zurück nach oben.
  */
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { mitWelt } from './weit/basis';
 import { KOH_PHANGAN_WEIT } from './weit/kohPhangan';
 import { postPrims, posts } from './posten';
@@ -164,4 +165,4 @@ const PARK: LevelDef = {
   feeds: [],
 };
 
-export const KOH_PHANGAN = mitAnschluss(mitWelt(PARK, KOH_PHANGAN_WEIT));
+export const KOH_PHANGAN = mitParkinseln(mitAnschluss(mitWelt(PARK, KOH_PHANGAN_WEIT)));

@@ -1,6 +1,7 @@
 /**
  * src/look/weit/mengeRudel.ts: wie ein Rudel dem Fahrer hinterherjagt, ohne Bild. Jedes Mitglied läuft auf der Spur des Fahrers (der Weg war gerade noch frei).
  * Wo neben dem Fahrer Platz ist (boden), schließen die Läufer im Bogen auf und rennen im Bild mit, vor Wänden und Kanten fallen sie zurück.
+ * Niemand klebt vor dem Fahrer: Jeder hat eine eigene, träge Richtung und zieht nach, wenn der Fahrer lenkt. Flieger überholen seitlich, drehen ab und kommen wieder.
  * Alle halten mindestens ABSTAND Meter, auf der Spur federt jeder seitlich in seiner Reihe und purzelt bei einem Sturz weiter, bevor er sich trollt.
  */
 import { rng } from '../noise';
@@ -59,6 +60,8 @@ export class Glied {
   /** 1 = Boden unter den Füßen, 0 = Sprung oder Leine: nur dann wirft das Tier einen Fleck. */
   boden = 1;
   s = 3; da = 0; hx = 0; hy = 0; hz = 0; vx = 0; vz = 0; tx = 0; ty = -90; tz = 0; salto = 9; init = false; q = 0;
+  /** Eigene Richtung, folgt der des Fahrers träge. */
+  kurs = 0;
   /** Läufer: 0 = hinten auf der Spur, 1 = neben dem Fahrer im Bild. */
   neben = 0;
   /** Am Seil hängen sie einzeln hintereinander: so viele m Abstand kommen dazu. */
@@ -122,15 +125,15 @@ export class Rudel {
   }
 
   private folgen(g: Glied, dt: number, flug: boolean): void {
-    const R = RUMMEL, min = flug ? ABSTAND + 0.3 : ABSTAND + 0.35 + g.reihe * 1.15 + g.stufe * 0.36 + g.ph * 0.2 + g.reihum;
+    const R = RUMMEL, kurs = Math.atan2(R.dx, R.dz);
+    g.kurs = g.init ? g.kurs + dreh(kurs - g.kurs) * (1 - Math.exp(-dt * (flug ? 1 + 0.7 * g.ph : 1.5 + 0.5 * g.ph))) : kurs;
+    const ex = Math.sin(g.kurs), ez = Math.cos(g.kurs), min = flug ? ABSTAND + 0.3 : ABSTAND + 0.35 + g.reihe * 1.15 + g.stufe * 0.36 + g.ph * 0.2 + g.reihum;
     let gx = 0, gy = 0, gz = 0, ok = false;
     if (flug) {
-      // Neben dem Fahrer in Formation, mit eigenem Schweben
-      spurVor(g.spaet, P); spurVor(g.spaet + 0.35, Q);
-      let dx = P.x - Q.x, dz = P.z - Q.z; const l = Math.hypot(dx, dz);
-      if (l > 0.15) { dx /= l; dz /= l; } else { dx = R.dx; dz = R.dz; }
-      const t = R.t, s = g.seite * (1 + 0.12 * Math.sin(t * 0.7 + g.ph * 20)), v = g.vor + 0.8 * Math.sin(t * 0.5 + g.ph * 31) + Math.min(24, R.tempo) / (5 + 3 * g.ph);
-      gx = P.x - dz * s + dx * v; gz = P.z + dx * s + dz * v; gy = P.y + g.hoch + 0.35 * Math.sin(t * 1.3 + g.ph * 12);
+      // Eigene Runde neben dem Fahrer: von hinten vorbeiziehen, außen und oben abdrehen, zurückfallen. Vorn ist jeder weit außen, geradeaus bleibt frei.
+      spurVor(g.spaet, P);
+      const t = R.t, a = (t / (9 + 5 * g.ph) + g.ph * 7.3) * 6.2832, weg = 1 + Math.sin(a), s = Math.sign(g.seite) * (Math.abs(g.seite) + 2.4 * weg + 0.3 * Math.sin(t * 0.7 + g.ph * 20)), v = g.vor * 0.25 + 6.4 * Math.cos(a) + Math.min(24, R.tempo) / (5 + 3 * g.ph);
+      gx = P.x - ez * s + ex * v; gz = P.z + ex * s + ez * v; gy = P.y + g.hoch + 0.7 * weg + 0.35 * Math.sin(t * 1.3 + g.ph * 12);
       ok = true;
     } else {
       // Erste Stelle der Spur, die weit genug weg ist
@@ -148,10 +151,10 @@ export class Rudel {
         gx -= yz * g.q; gz += yx * g.q;
         if (this.platz && !leine) {
           // Aufschließen auf einem Bogen um den Fahrer: nur so weit, wie dort Boden ist
-          const seite = (g.stufe === 0 || (g.stufe === 2 && g.reihe % 2) ? -1 : 1) * (3.3 + 0.55 * g.reihe + 0.5 * g.ph), vorn = 0.9 + 1.5 * g.reihe + 1.4 * (g.stufe === 2 ? 1 : 0) + 0.7 * Math.sin(R.t * 0.8 + g.ph * 23), rad = Math.hypot(seite, vorn), ende = Math.atan2(seite, vorn);
+          const seite = (g.stufe === 0 || (g.stufe === 2 && g.reihe % 2) ? -1 : 1) * (3.3 + 0.55 * g.reihe + 0.5 * g.ph), vorn = 0.2 + 0.5 * g.reihe + 2.4 * Math.sin(R.t * 0.45 + g.ph * 23), rad = Math.hypot(seite, vorn), ende = Math.atan2(seite, vorn);
           const ort = (w: number): number | null => {
             const a = Math.sign(seite) * Math.PI * (1 - w) + ende * w, r = min + (rad - min) * w, c = Math.cos(a) * r, q2 = Math.sin(a) * r;
-            Q.x = R.x + R.dx * c - R.dz * q2; Q.z = R.z + R.dz * c + R.dx * q2;
+            Q.x = R.x + ex * c - ez * q2; Q.z = R.z + ez * c + ex * q2;
             return this.platz!(R.x, R.y, R.z, Q.x, Q.z);
           };
           const w = Math.min(1, g.neben + dt * 0.75), y = R.tempo > 3 ? ort(w) : null;

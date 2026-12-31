@@ -435,7 +435,7 @@ function inselkroete(b: Buehne): () => void {
       float menge = mix( smoothstep( 0.5, 0.62, faden ) * 0.62, 1.0, uNass );
       float d = smoothstep( 0.36, 0.66, a * 0.55 + b * 0.3 + menge * 0.34 - 0.1 ) * menge * uAn * ( vQ.x < 0.0 ? 0.62 * smoothstep( - 1.0, - 0.4, vQ.x ) : 1.0 );
       vec3 v = vP - cameraPosition;
-      float e = length( v ), f = exp( - lookFogDensity * lookFogDensity * e * e * 0.4 );
+      float e = length( v ), f = exp( - ( lookFogDensity * lookFogDensity * e * e * 0.4 + 0.00045 * max( e - 120.0, 0.0 ) ) );
       vec3 c = mix( vec3( 0.5, 0.75, 0.78 ), vec3( 1.0 ), smoothstep( 0.4, 0.62, a ) ) * ( lookSkyHorizon * 0.6 + lookSunGlow * 0.35 );
       gl_FragColor = vec4( mix( lookHaze( v / max( e, 1e-3 ) ), c, f ) * d, d );
     }`), insel, 4);

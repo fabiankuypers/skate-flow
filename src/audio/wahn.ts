@@ -173,6 +173,8 @@ export const EREIGNISSE: Readonly<Record<string, readonly [Ereignis, Ereignis]>>
     },
   ],
   sriThanu: [STROM, STROM],
+  /** Der Festdrache faucht wie der Drache von Canggu. */
+  get laternenbucht(): readonly [Ereignis, Ereignis] { const d = (EREIGNISSE.canggu as readonly [Ereignis, Ereignis])[0]; return [d, d]; },
   canggu: [
     { // Der Drache lebt: Stoff knattert und schlägt, dazu ein langes Fauchen.
       bett: ['drachenwind', 0.55],
@@ -388,7 +390,7 @@ export class Wahnsinn {
       this.bett.halte(null, () => null, 0, 0, dtS, 1.6);
       return;
     }
-    const ort = rummelOrt(karte), e = (EREIGNISSE[ort] as readonly [Ereignis, Ereignis])[karte === 'sriThanu' ? 0 : wahn.nr]; // Sri Thanu: immer nur der ruhige Walgesang
+    const ort = rummelOrt(karte), e = (EREIGNISSE[ort] as readonly [Ereignis, Ereignis])[karte === 'sriThanu' || karte === 'laternenbucht' ? 0 : wahn.nr]; // Sri Thanu: immer nur der ruhige Walgesang
     // Eine geschaffte Runde wirft das laufende Ereignis ohne Pause in das nächste.
     if (!this.an || wahn.nr !== this.nr) {
       this.nr = wahn.nr;

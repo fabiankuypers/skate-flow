@@ -44,8 +44,72 @@ Geladen am 2026-12-24 als 2K-JPG, danach verkleinert und umgepackt: `<name>_c.jp
 | `tex/thatch_c.jpg`, `tex/thatch_n.jpg` | [thatch_roof_angled](https://polyhaven.com/a/thatch_roof_angled) | CC0 1.0 | 2026-12-24 |
 | `tex/volcanic_c.jpg`, `tex/volcanic_n.jpg` | [volcanic_rock_tiles](https://polyhaven.com/a/volcanic_rock_tiles) | CC0 1.0 | 2026-12-24 |
 | `tex/weave_c.jpg`, `tex/weave_n.jpg` | [Wicker011A](https://ambientcg.com/a/Wicker011A) | CC0 1.0 | 2026-12-24 |
+| `tex/terrazzo_c.jpg`, `tex/terrazzo_n.jpg` | [terrazzo_tiles](https://polyhaven.com/a/terrazzo_tiles) | CC0 1.0 | 2026-12-29 |
+| `tex/marmor_c.jpg`, `tex/marmor_n.jpg` | [marble_01](https://polyhaven.com/a/marble_01) | CC0 1.0 | 2026-12-29 |
+| `tex/marmorplatte_c.jpg`, `tex/marmorplatte_n.jpg` | [marble_tiles](https://polyhaven.com/a/marble_tiles) | CC0 1.0 | 2026-12-29 |
+| `tex/parkett_c.jpg`, `tex/parkett_n.jpg` | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet) | CC0 1.0 | 2026-12-29 |
+| `tex/schliff_c.jpg`, `tex/schliff_n.jpg` | [smooth_concrete_floor](https://polyhaven.com/a/smooth_concrete_floor) | CC0 1.0 | 2026-12-29 |
+| `tex/halle_c.jpg`, `tex/halle_n.jpg` | [hangar_concrete_floor](https://polyhaven.com/a/hangar_concrete_floor) | CC0 1.0 | 2026-12-29 |
+| `tex/garage_c.jpg`, `tex/garage_n.jpg` | [garage_floor](https://polyhaven.com/a/garage_floor) | CC0 1.0 | 2026-12-29 |
+| `tex/teppich_c.jpg`, `tex/teppich_n.jpg` | [dirty_carpet](https://polyhaven.com/a/dirty_carpet) | CC0 1.0 | 2026-12-29 |
+| `tex/samt_c.jpg`, `tex/samt_n.jpg` | [velour_velvet](https://polyhaven.com/a/velour_velvet) | CC0 1.0 | 2026-12-29 |
+| `tex/granit_c.jpg`, `tex/granit_n.jpg` | [granite_tile](https://polyhaven.com/a/granite_tile) | CC0 1.0 | 2026-12-29 |
+| `tex/riffel_c.jpg`, `tex/riffel_n.jpg` | [metal_plate](https://polyhaven.com/a/metal_plate) | CC0 1.0 | 2026-12-29 |
+| `tex/schiefer_c.jpg`, `tex/schiefer_n.jpg` | [roof_slates_02](https://polyhaven.com/a/roof_slates_02) | CC0 1.0 | 2026-12-29 |
+| `tex/asphalt_fein_c.jpg`, `tex/asphalt_fein_n.jpg` | [clean_asphalt](https://polyhaven.com/a/clean_asphalt) | CC0 1.0 | 2026-12-29 |
+| `tex/gehplatten_c.jpg`, `tex/gehplatten_n.jpg` | [large_grey_tiles](https://polyhaven.com/a/large_grey_tiles) | CC0 1.0 | 2026-12-29 |
+| `tex/damast_c.jpg`, `tex/damast_n.jpg` | [quatrefoil_jacquard_fabric](https://polyhaven.com/a/quatrefoil_jacquard_fabric) | CC0 1.0 | 2026-12-29 |
+| `tex/ziegel_c.jpg`, `tex/ziegel_n.jpg` | [factory_brick](https://polyhaven.com/a/factory_brick) | CC0 1.0 | 2026-12-29 |
+| `tex/dielen_c.jpg`, `tex/dielen_n.jpg` | [wood_floor_worn](https://polyhaven.com/a/wood_floor_worn) | CC0 1.0 | 2026-12-29 |
+| `tex/rasen_c.jpg`, `tex/rasen_n.jpg` | [leafy_grass](https://polyhaven.com/a/leafy_grass) | CC0 1.0 | 2026-12-29 |
+| `tex/putz_c.jpg`, `tex/putz_n.jpg` | [white_plaster_rough_01](https://polyhaven.com/a/white_plaster_rough_01) | CC0 1.0 | 2026-12-29 |
+| `tex/abgenutzt_c.jpg`, `tex/abgenutzt_n.jpg` | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | CC0 1.0 | 2026-12-29 |
+| `tex/kacheln_c.jpg`, `tex/kacheln_n.jpg` | [square_tiles_02](https://polyhaven.com/a/square_tiles_02) | CC0 1.0 | 2026-12-29 |
+| `tex/gummi_c.jpg`, `tex/gummi_n.jpg` | [rubber_tiles](https://polyhaven.com/a/rubber_tiles) | CC0 1.0 | 2026-12-29 |
+| `tex/boden_c.webp`, `tex/boden_n.webp` | [ManholeCover003](https://ambientcg.com/a/ManholeCover003), [ManholeCover005](https://ambientcg.com/a/ManholeCover005), [ManholeCover007](https://ambientcg.com/a/ManholeCover007), [ManholeCover011](https://ambientcg.com/a/ManholeCover011), [AsphaltDamageSet001](https://ambientcg.com/a/AsphaltDamageSet001), [AsphaltDamageSet002](https://ambientcg.com/a/AsphaltDamageSet002), [AsphaltDamage001](https://ambientcg.com/a/AsphaltDamage001), [ScatteredLeaves001](https://ambientcg.com/a/ScatteredLeaves001), [ScatteredLeaves006](https://ambientcg.com/a/ScatteredLeaves006), [Leaking001](https://ambientcg.com/a/Leaking001), [Leaking003](https://ambientcg.com/a/Leaking003); Blüten, Gummispuren, Zettel und Kleckse eigene Zeichnung (tools/boden/atlas.py) | CC0 1.0 | 2026-12-29 |
 
-Schilder, Wandbilder, Graffiti, Blätter, Innenräume, Schriftformen, Himmel und Rauschen sind eigene Arbeit und entstehen beim Start im Code (`src/look/`).
+Schilder, Wandbilder, Graffiti, Innenräume, Schriftformen und Rauschen sind eigene Arbeit und entstehen beim Start im Code (`src/look/`).
+
+## Himmel (`himmel/`)
+
+Himmelsfotos von Poly Haven, beschnitten und umgerechnet (`tools/fundus/himmel.py`).
+
+| Datei | Quelle | Lizenz | Datum |
+|---|---|---|---|
+| `himmel/quell.jpg` | [kloofendal_48d_partly_cloudy (pure sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/schaf.jpg` | [sunflowers (pure sky)](https://polyhaven.com/a/sunflowers_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/gold.jpg` | [kloppenheim_06 (pure sky)](https://polyhaven.com/a/kloppenheim_06_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/lila.jpg` | [belfast_sunset (pure sky)](https://polyhaven.com/a/belfast_sunset_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/grau.jpg` | [farm_field (pure sky)](https://polyhaven.com/a/farm_field_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/abend.jpg` | [evening_road_01 (pure sky)](https://polyhaven.com/a/evening_road_01_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/warm.jpg` | [industrial_sunset_02 (pure sky)](https://polyhaven.com/a/industrial_sunset_02_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/tropen.jpg` | [citrus_orchard (pure sky)](https://polyhaven.com/a/citrus_orchard_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/kap.jpg` | [table_mountain_2 (pure sky)](https://polyhaven.com/a/table_mountain_2_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/glut.jpg` | [industrial_sunset (pure sky)](https://polyhaven.com/a/industrial_sunset_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/rose.jpg` | [citrus_orchard_road (pure sky)](https://polyhaven.com/a/citrus_orchard_road_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/wind.jpg` | [scythian_tombs (pure sky)](https://polyhaven.com/a/scythian_tombs_puresky) | CC0 1.0 | 2026-12-29 |
+| `himmel/klar.jpg` | [autumn_field (pure sky)](https://polyhaven.com/a/autumn_field_puresky) | CC0 1.0 | 2026-12-30 |
+
+## Gegenstände, Pflanzen und Bauteile (`fundus/`)
+
+Alle Modelle und Bilder in `fundus/` stammen von Poly Haven, stehen unter **CC0 1.0** und wurden am 2026-12-29 geladen, dann verkleinert und umgepackt (`tools/fundus/netze.mjs`).
+Eine Datei `<name>.bin` ist das Netz, `<name>0_c` und `<name>0_n` sind seine Bilder.
+
+- Einzelne Gegenstände: [potted_plant_01](https://polyhaven.com/a/potted_plant_01), [potted_plant_02](https://polyhaven.com/a/potted_plant_02), [potted_plant_04](https://polyhaven.com/a/potted_plant_04), [shrub_04](https://polyhaven.com/a/shrub_04), [shrub_sorrel_01](https://polyhaven.com/a/shrub_sorrel_01), [planter_box_01](https://polyhaven.com/a/planter_box_01), [planter_box_02](https://polyhaven.com/a/planter_box_02), [planter_box_03](https://polyhaven.com/a/planter_box_03), [planter_pot_clay](https://polyhaven.com/a/planter_pot_clay), [trashbag](https://polyhaven.com/a/trashbag), [cardboard_box_01](https://polyhaven.com/a/cardboard_box_01), [concrete_road_barrier](https://polyhaven.com/a/concrete_road_barrier), [concrete_road_barrier_02](https://polyhaven.com/a/concrete_road_barrier_02), [plastic_crate_01](https://polyhaven.com/a/plastic_crate_01), [plastic_crate_02](https://polyhaven.com/a/plastic_crate_02), [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), [wooden_crate_02](https://polyhaven.com/a/wooden_crate_02), [Barrel_01](https://polyhaven.com/a/Barrel_01), [barrel_03](https://polyhaven.com/a/barrel_03), [propane_tank](https://polyhaven.com/a/propane_tank), [security_camera_01](https://polyhaven.com/a/security_camera_01), [utility_box_02](https://polyhaven.com/a/utility_box_02), [power_box_01](https://polyhaven.com/a/power_box_01), [street_lamp_01](https://polyhaven.com/a/street_lamp_01), [street_lamp_02](https://polyhaven.com/a/street_lamp_02), [fire_hydrant](https://polyhaven.com/a/fire_hydrant), [covered_car](https://polyhaven.com/a/covered_car), [WetFloorSign_01](https://polyhaven.com/a/WetFloorSign_01), [old_tyre](https://polyhaven.com/a/old_tyre), [water_manhole_cover](https://polyhaven.com/a/water_manhole_cover), [plastic_monobloc_chair_01](https://polyhaven.com/a/plastic_monobloc_chair_01), [lifebuoy](https://polyhaven.com/a/lifebuoy), [life_jacket](https://polyhaven.com/a/life_jacket), [outdoor_table_chair_set_01](https://polyhaven.com/a/outdoor_table_chair_set_01), [rubber_duck_toy](https://polyhaven.com/a/rubber_duck_toy), [garden_hose_wall_mounted_01](https://polyhaven.com/a/garden_hose_wall_mounted_01), [wooden_picnic_table](https://polyhaven.com/a/wooden_picnic_table), [flood_lights](https://polyhaven.com/a/flood_lights), [boombox](https://polyhaven.com/a/boombox), [painted_wooden_bench](https://polyhaven.com/a/painted_wooden_bench), [sofa_02](https://polyhaven.com/a/sofa_02), [sofa_03](https://polyhaven.com/a/sofa_03), [Sofa_01](https://polyhaven.com/a/Sofa_01), [modern_arm_chair_01](https://polyhaven.com/a/modern_arm_chair_01), [mid_century_lounge_chair](https://polyhaven.com/a/mid_century_lounge_chair), [CoffeeCart_01](https://polyhaven.com/a/CoffeeCart_01), [CashRegister_01](https://polyhaven.com/a/CashRegister_01), [bar_chair_round_01](https://polyhaven.com/a/bar_chair_round_01), [round_wooden_table_01](https://polyhaven.com/a/round_wooden_table_01), [television_02](https://polyhaven.com/a/television_02), [standing_chalkboard_01](https://polyhaven.com/a/standing_chalkboard_01), [modern_coffee_table_01](https://polyhaven.com/a/modern_coffee_table_01), [Chandelier_01](https://polyhaven.com/a/Chandelier_01), [Chandelier_02](https://polyhaven.com/a/Chandelier_02), [Chandelier_03](https://polyhaven.com/a/Chandelier_03), [marble_bust_01](https://polyhaven.com/a/marble_bust_01), [horse_statue_01](https://polyhaven.com/a/horse_statue_01), [gothic_statue](https://polyhaven.com/a/gothic_statue), [lion_head](https://polyhaven.com/a/lion_head), [ornate_mirror_01](https://polyhaven.com/a/ornate_mirror_01), [fancy_picture_frame_01](https://polyhaven.com/a/fancy_picture_frame_01), [fancy_picture_frame_02](https://polyhaven.com/a/fancy_picture_frame_02), [GreenChair_01](https://polyhaven.com/a/GreenChair_01), [Ottoman_01](https://polyhaven.com/a/Ottoman_01), [brass_candleholders](https://polyhaven.com/a/brass_candleholders), [large_castle_door](https://polyhaven.com/a/large_castle_door), [brass_vase_01](https://polyhaven.com/a/brass_vase_01), [antique_ceramic_vase_01](https://polyhaven.com/a/antique_ceramic_vase_01), [mantel_clock_01](https://polyhaven.com/a/mantel_clock_01), [vintage_grandfather_clock_01](https://polyhaven.com/a/vintage_grandfather_clock_01), [ClassicConsole_01](https://polyhaven.com/a/ClassicConsole_01), [overhead_crane](https://polyhaven.com/a/overhead_crane), [steel_frame_shelves_03](https://polyhaven.com/a/steel_frame_shelves_03), [old_drill_press](https://polyhaven.com/a/old_drill_press), [drill_press_01](https://polyhaven.com/a/drill_press_01), [portable_generator](https://polyhaven.com/a/portable_generator), [old_military_compressor](https://polyhaven.com/a/old_military_compressor), [tool_cart](https://polyhaven.com/a/tool_cart), [metal_tool_chest](https://polyhaven.com/a/metal_tool_chest), [hand_truck](https://polyhaven.com/a/hand_truck), [industrial_storage_cart](https://polyhaven.com/a/industrial_storage_cart), [barrel_stove](https://polyhaven.com/a/barrel_stove), [cement_bag](https://polyhaven.com/a/cement_bag), [caged_hanging_light](https://polyhaven.com/a/caged_hanging_light), [hanging_industrial_lamp](https://polyhaven.com/a/hanging_industrial_lamp), [mounted_fluorescent_lights](https://polyhaven.com/a/mounted_fluorescent_lights), [industrial_wall_lamp](https://polyhaven.com/a/industrial_wall_lamp), [large_iron_gate](https://polyhaven.com/a/large_iron_gate), [korean_fire_extinguisher_01](https://polyhaven.com/a/korean_fire_extinguisher_01), [wooden_bookshelf_worn](https://polyhaven.com/a/wooden_bookshelf_worn), [metal_office_desk](https://polyhaven.com/a/metal_office_desk), [desk_lamp_arm_01](https://polyhaven.com/a/desk_lamp_arm_01), [classic_laptop](https://polyhaven.com/a/classic_laptop), [modern_wooden_cabinet](https://polyhaven.com/a/modern_wooden_cabinet), [side_table_01](https://polyhaven.com/a/side_table_01), [wicker_basket_01](https://polyhaven.com/a/wicker_basket_01), [carved_wooden_elephant](https://polyhaven.com/a/carved_wooden_elephant), [wine_barrel_01](https://polyhaven.com/a/wine_barrel_01), [lantern_chandelier_01](https://polyhaven.com/a/lantern_chandelier_01), [rock_07](https://polyhaven.com/a/rock_07), [jacaranda_tree](https://polyhaven.com/a/jacaranda_tree).
+- Baukästen und Pflanzen: [pachira_aquatica_01](https://polyhaven.com/a/pachira_aquatica_01), [calathea_orbifolia_01](https://polyhaven.com/a/calathea_orbifolia_01), [anthurium_botany_01](https://polyhaven.com/a/anthurium_botany_01), [fern_02](https://polyhaven.com/a/fern_02), [shrub_02](https://polyhaven.com/a/shrub_02), [shrub_03](https://polyhaven.com/a/shrub_03), [modular_industrial_pipes_01](https://polyhaven.com/a/modular_industrial_pipes_01), [modular_airduct_rectangular_01](https://polyhaven.com/a/modular_airduct_rectangular_01), [modular_airduct_circular_01](https://polyhaven.com/a/modular_airduct_circular_01), [rock_moss_set_01](https://polyhaven.com/a/rock_moss_set_01), [metal_trash_can](https://polyhaven.com/a/metal_trash_can), [exterior_aircon_unit](https://polyhaven.com/a/exterior_aircon_unit), [modular_street_seating](https://polyhaven.com/a/modular_street_seating), [modular_fire_escape](https://polyhaven.com/a/modular_fire_escape), [wooden_barrels_01](https://polyhaven.com/a/wooden_barrels_01), [modular_wooden_pier](https://polyhaven.com/a/modular_wooden_pier), [modular_urban_apartments_facade](https://polyhaven.com/a/modular_urban_apartments_facade), [modular_factory_facade](https://polyhaven.com/a/modular_factory_facade).
+- `ap_*`, `fa_*`, `kanal_*`, `luftrohr_*`, `rohr_*`, `fels_*`, `sitz*`, `steg*`, `flucht_*`, `klima*`, `tonne*` und `fass_*` sind Teile aus diesen Baukästen.
+- `baum_*`, `busch_*`, `strauch_*`, `hecke` und `laubwerk0` sind eigene Kronen (`tools/fundus/baeume.py`) aus den Blattbildern dieser Pflanzen.
+
+## Zuschauer (`menge/`)
+
+`src/look/hochrechnen.ts`: Das Hochrechnen des Bildes folgt dem Verfahren EASU aus [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (Copyright (c) 2021 Advanced Micro Devices, Inc., MIT-Lizenz), hier als eigene Fassung für WebGL geschrieben.
+
+`menge/*`: Körper, Haut, Haare und Kleidung beruhen auf CC0-Dateien des Projekts MakeHuman, gebaut mit [MPFB](https://github.com/makehumancommunity/mpfb2) und danach stark vereinfacht. Keine Figur zeigt eine wirkliche Person.
+
+| Teil | Quelle | Lizenz | Datum |
+|---|---|---|---|
+| Körper, Haut, Haare, Brauen, Schuhe und Anzüge | [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | CC0 1.0 | 2026-12-29 |
+| Haare und Kleidung mit den Namensteilen `culturalibre`, `rehmanpolanski`, `toigo` (MRT), `cortu`, `namuhekam`, `joepal`, `elvs` (Elvaerwyn) | [Pakete hair01, shirts01, pants01, shoes01](https://static.makehumancommunity.org/assets/assetpacks.html) | CC0 1.0 | 2026-12-29 |
 
 ## Spielfigur (`figur/`)
 
@@ -65,6 +129,8 @@ Hemd, Unterhemd, Hose, Schnur, Schuhe, Brett, Deckgrafik und alle Bewegungen sin
 ## Figuren der Geschichte (`besetzung/`)
 
 Mika und Breaker (CC0-Teile von MakeHuman). Beide tragen das T-Shirt von joepal. Für Mika wurden der Dutt von rehmanpolanski und die Wollhose von toigo verwendet, für Breaker der Bob von littleright und die Cargohose von cortu. Kopfhörer und Handschuhstulpen sind eigene Ergänzungen.
+
+Die Zwillinge Lio und Nino tragen den Freizeitanzug aus den MakeHuman-Grundteilen, der Maestro den eleganten Anzug daraus. Gelbe Jacken, Kappen, Frack und Halstuch sind eigene Ergänzungen, ebenso die Mähne des Maestros aus der Frisur `short04`.
 
 `besetzung/*.glb`: Körper, Köpfe, Haut, Haare und Kleidung beruhen auf Dateien des Projekts MakeHuman, gebaut mit [MPFB](https://github.com/makehumancommunity/mpfb2), danach mit eigenen Skripten eingefärbt, verkleinert und für das Sprechen vorbereitet (`dev/figur-werk/05_besetzung.py`, `06_submund.py`). Die Lizenz steht in den Paketlisten von MakeHuman.
 

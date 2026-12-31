@@ -6,22 +6,12 @@
  */
 import { Matrix4, Vector3 } from 'three';
 import { DECK, ort, richtung, hoehe, MITTE, R } from '../../../levels/spirale';
+import { taxi } from '../taxi';
 import type { BuiltLevel } from '../../../levels/types';
 import type { Buehne } from '../leben';
-import { eigenheit, gischt, glied, klang, misch, riesenhaut, RUMMEL, Vielfach, weich, type Form } from './basis';
+import { eigenheit, gischt, glied, klang, misch, riesenhaut, RUMMEL, Vielfach, weich } from './basis';
 
-const GOLD = '#ffc215', TINTE = '#172337', WEISS = '#fff0c4', ABSTAND = 2.75, JE = 7, HINTEN = 2.5, UNTEN = 0.76, LIEGT = 0.98, Q = 11.9;
-
-/** Schlankes Taxi, Nullpunkt in der Mitte, Nase nach +z. */
-function taxi(f: Form): void {
-  const k = (x: number, y: number, z: number, a: number, b: number, c: number, col: string, l: number): Form => f.kugel(x, y, z, a, b, c, col, l, 6, 12, 0.24);
-  k(0, 0, 0, 1.06, 0.44, 2.5, GOLD, 0.3); k(0, 0.62, -0.2, 0.9, 0.4, 1.3, '#27405e', 0.2); k(0, 0.98, -0.2, 0.86, 0.07, 1.16, GOLD, 0.3); k(0, 1.18, -0.2, 0.42, 0.16, 0.2, WEISS, 1.5);
-  for (const s of [-1, 1]) {
-    f.kugel(s * 0.68, 0.1, 2.46, 0.25, 0.21, 0.12, WEISS, 1.8, 6, 8).kugel(s * 0.72, 0.1, -2.46, 0.24, 0.16, 0.1, '#ff2a3a', 1.6, 5, 8);
-    for (let i = 0; i < 6; i++) f.kugel(s * 1.06, 0.03 + (i % 2 ? 0.1 : -0.1), -1 + i * 0.4, 0.03, 0.1, 0.2, TINTE, 0, 4, 6, 0.3);
-    for (const z of [-1.5, 1.5]) f.lage(s * 0.98, -0.42, z, 0, Math.PI / 2).kugel(0, 0, 0, 0.36, 0.36, 0.17, '#11151f', 0, 8, 14).kugel(0, 0, 0, 0.15, 0.15, 0.19, WEISS, 0.3, 5, 8).lage();
-  }
-}
+const WEISS = '#fff0c4', ABSTAND = 2.75, JE = 7, HINTEN = 2.5, UNTEN = 0.76, LIEGT = 0.98, Q = 11.9;
 
 interface Reihe { readonly p: readonly Vector3[]; readonly t: readonly Vector3[]; readonly bucht: number; dir: 1 | -1; schau: number; seit: number; rate: number; steht: number; weg: boolean; laut: number }
 type Akt = 'aus' | 'hupf' | 'schiene' | 'rein' | 'steht' | 'sturz' | 'park';
@@ -36,8 +26,7 @@ export function eigenheitWestside(b: Buehne, built: BuiltLevel): void {
     // In den Aufträgen bleibt der Hof frei: Die Reihen stünden sonst mitten auf der ersten Rampe.
     if (!RUMMEL.auftrag) for (const [x, z] of HOF) neu(Array.from({ length: JE }, (_, k) => new Vector3(x + k * ABSTAND, 0, z)), Array.from({ length: JE }, () => new Vector3(1, 0, 0)), -1);
 
-    const N = reihen.length * JE + 2, autos = new Vielfach(w.g, N, taxi, 0.32);
-    autos.netz.castShadow = true;
+    const N = reihen.length * JE + 2, autos = new Vielfach(w.g, N, taxi, 0.32), ferne = new Vielfach(w.g, N, (f) => taxi(f, 'karo'), 0.32);
     const funken = gischt(w.b, 4, 34, '#ffc65a', 23, 12, [1.5, 4]), rauch = gischt(w.b, 3, 26, '#c9c6d8', 29, 5, [2, 5]);
     let fn = 0, rn = 0;
     const funke = (o: Vector3, kraft: number): void => { funken.ort[fn]!.set(o.x, o.y - 0.4, o.z, 0); funken.art[fn]!.set(2.5 + 4 * kraft, 2.2 + 2 * kraft, 0.09, 1); fn = (fn + 1) % 4; };
@@ -51,7 +40,8 @@ export function eigenheitWestside(b: Buehne, built: BuiltLevel): void {
 
     const M = new Matrix4(), X = new Vector3(), Y = new Vector3(), Z = new Vector3(), O = new Vector3(), T = new Vector3();
     /** Taxi mit Nase nach Z und Dach nach Y zeichnen, Mitte in O. */
-    const setze = (i: number, s = 1): void => { X.crossVectors(Y, Z); M.makeBasis(X.multiplyScalar(s), Y.clone().multiplyScalar(s), Z.clone().multiplyScalar(s)).setPosition(O); autos.netz.setMatrixAt(i, M); };
+    let nah = 0, fern = 0;
+    const setze = (s = 1): void => { X.crossVectors(Y, Z); M.makeBasis(X.multiplyScalar(s), Y.clone().multiplyScalar(s), Z.clone().multiplyScalar(s)).setPosition(O); if (Math.hypot(O.x - RUMMEL.x, O.y - RUMMEL.y, O.z - RUMMEL.z) < 24) autos.netz.setMatrixAt(nah++, M); else ferne.netz.setMatrixAt(fern++, M); };
     const boten: Bote[] = [0, 1].map(() => ({ akt: 'aus', a: 0, s: 0, v: 0, dir: 1, reihe: 0, o: new Vector3(), von: new Vector3(), vx: 0, vy: 0, vz: 0, yaw: 0, yaw0: 0, roll: 0, nick: 0, ziel: new Vector3() }));
     let naechster = 0, tat = -9, funkT = 0, sR: number | null = null;
 
@@ -91,7 +81,7 @@ export function eigenheitWestside(b: Buehne, built: BuiltLevel): void {
       if (Math.abs(q) < 14) { const a = Math.atan2(dx, dz) * R; let gut = 7; for (let k = -1; k < 4; k++) { const s = a + k * 4 * DECK, h = RUMMEL.y - hoehe(s); if (s > -6 && s < 8 * DECK + 4 && Math.abs(h - 1) < gut) { gut = Math.abs(h - 1); sR = s; } } }
       const rt = sR === null ? null : richtung(sR), dirR: 1 | -1 = rt && rt.x * RUMMEL.dx + rt.z * RUMMEL.dz < 0 ? -1 : 1;
 
-      let n = 0;
+      nah = fern = 0;
       for (const [ri, r] of reihen.entries()) {
         const m = r.p[3]!, weit = Math.hypot(m.x - RUMMEL.x, m.y - RUMMEL.y, m.z - RUMMEL.z);
         // Abstand bis zum ersten Auto in Fahrtrichtung; unter null ist man schon vorbei
@@ -126,7 +116,7 @@ export function eigenheitWestside(b: Buehne, built: BuiltLevel): void {
           T.set(t0.x * c + t0.z * sn, 0, t0.z * c - t0.x * sn);
           Z.set(0, Math.cos(a), 0).addScaledVector(T, Math.sin(a)); Y.set(0, Math.sin(a), 0).addScaledVector(T, -Math.cos(a));
           O.copy(p).addScaledVector(T, 0.75).addScaledVector(Y, UNTEN).addScaledVector(Z, HINTEN);
-          setze(n++, s);
+          setze(s);
         }
       }
 
@@ -181,10 +171,10 @@ export function eigenheitWestside(b: Buehne, built: BuiltLevel): void {
         Z.set(sy * cn, nn, cy * cn); X.set(cy, 0, -sy);
         T.crossVectors(Z, X); Y.copy(T).multiplyScalar(cr).addScaledVector(X, sr).normalize();
         O.copy(B.o);
-        setze(n++);
+        setze();
       }
-      autos.netz.count = n;
-      autos.fertig();
+      autos.netz.count = nah; autos.fertig();
+      ferne.netz.count = fern; ferne.fertig();
     });
   }, true);
 }

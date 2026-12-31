@@ -12,6 +12,7 @@ import { mitWelt, schwung } from './weit/basis';
 import { SRI_THANU_WEIT } from './weit/sriThanu';
 import { xzy } from '../core/math';
 import type { GoalCondition, GoalDef } from '../data/goals';
+import { mitParkinseln } from './parkinseln';
 import type { BoxPrim, GapDef, LevelDef, Primitive, RailDef } from './types';
 
 /** Höhe der Terrasse und aller Podeste hinter den Rampen. */
@@ -142,4 +143,4 @@ const PARK: LevelDef = {
   feeds: [],
 };
 
-export const SRI_THANU = mitAnschluss(mitWelt(PARK, SRI_THANU_WEIT));
+export const SRI_THANU = mitParkinseln(mitAnschluss(mitWelt(PARK, SRI_THANU_WEIT)));

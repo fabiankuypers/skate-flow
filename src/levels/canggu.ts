@@ -7,6 +7,7 @@
  * Über der Gasse läuft als dritte Spur der Dachweg (z=11). Jede Ecke hat Radius 10; die Bögen bleiben frei.
  */
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { mitWelt } from './weit/basis';
 import { CANGGU_WEIT, WOHNUNG } from './weit/canggu';
 import { postPrims, posts } from './posten';
@@ -198,4 +199,4 @@ const PARK: LevelDef = {
   feeds: [],
 };
 
-export const CANGGU = mitAnschluss(mitWelt(PARK, CANGGU_WEIT));
+export const CANGGU = mitParkinseln(mitAnschluss(mitWelt(PARK, CANGGU_WEIT)));

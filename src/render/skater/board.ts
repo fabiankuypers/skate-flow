@@ -51,6 +51,8 @@ export interface BoardModelExtras extends BoardModel {
   /** Deck neigen und Achsen einlenken, Grad um die Längsachse. */
   lenke(grad: number): void;
   readonly wheelAngle: number;
+  /** Achsen und Rollen, auch für die verrückten Bretter. */
+  readonly fahrwerk: Mesh;
   readonly triangles: number;
 }
 
@@ -404,6 +406,7 @@ export function createBoardModel(config: BoardConfig, gold = false): BoardModelE
 
   return {
     group,
+    fahrwerk,
     triangles,
     setConfig,
     setDeckOverride(mode) {

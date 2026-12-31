@@ -1,5 +1,6 @@
-import { BoxGeometry, Group, TorusGeometry } from 'three';
+import { BoxGeometry, Group, Mesh, PlaneGeometry, TorusGeometry } from 'three';
 import { Form, gelb, haut, leder, mint, rot, stulle, weiss } from '../modelle';
+import { gischt, wasserflaeche } from '../nass';
 import { ente } from '../oper/figuren';
 import { kreis } from '../oper/saalbild';
 import { SPERRE } from './bad';
@@ -29,10 +30,10 @@ function matratze() {
   return f.bau();
 }
 export function badBild(g: Group): Bild {
-  const f = new Form(),
-    s = new Form(),
-    a = new Form();
-  f.box('#0381ad', 40, 0.07, 26, 32, 0.08, 24);
+  const f = new Form();
+  const flaeche = new Mesh(new PlaneGeometry(32, 24).rotateX(-Math.PI / 2), wasserflaeche('#0a86ad', 0.9));
+  flaeche.position.set(40, 0.11, 26);
+  g.add(flaeche);
   for (let i = 0; i < 8; i++) {
     const x = 26 + i * 4;
     f.box('#044984', x, 0.115, 26, 0.36, 0.01, 22);
@@ -45,28 +46,13 @@ export function badBild(g: Group): Bild {
   for (const d of [-1, 1]) rutsche.stab(gelb, [40 + d * 3.1, 9.95, 8], [40 + d * 3.1, 0.39, 21], 0.28);
   for (let i = 0; i < 21; i++)
     rutsche.teil(new BoxGeometry(6, 0.03, 0.094).rotateX(w), i % 4 ? mint : weiss, 40, 9.76 - i * 0.475, 8 + i * 0.65, true);
-  for (let i = 0; i < 118; i++)
-    s.box(
-      i % 3 ? '#3ceaf7' : weiss,
-      15 * Math.sin(i * 12),
-      0.144,
-      10.6 * Math.cos(i * 23),
-      0.24 + (i % 5) * 0.19,
-      0.02,
-      0.077,
-      0,
-      true,
-    );
-  for (let j = 0; j < 24; j++)
-    a.kugel(weiss, Math.cos(j * 2.4) * 1.8, Math.sin(j) * 0.19, Math.sin(j * 2.4) * 1.8, 0.12 + (j % 4) * 0.06, 0.22, 0.15, true);
-  const schaum = a.bau(),
-    wasser = s.bau(),
+  const schaum = gischt(),
     kaiser = matratze(),
     enteBad = ente(),
     brot = stulle();
   const rand = kreis(gelb, 3.31);
   const rampe = rutsche.bau();
-  g.add(rampe, wasser, kaiser, enteBad, brot, schaum, rand);
+  g.add(rampe, kaiser, enteBad, brot, schaum, rand);
   return (l, p, t, ende, alarm) => {
     const b = l.bad,
       u = t - b.stoss;
@@ -74,8 +60,6 @@ export function badBild(g: Group): Bild {
     const zug = b.drin ? Math.min(1, Math.max(0, (t - b.seit - 0.42) * 2.1)) : 0;
     rampe.position.set(0, 9.7 * zug, -13 * zug);
     rampe.visible = zug < 1;
-    wasser.position.z = 0.86 * Math.sin(t * 2);
-    wasser.position.x = 0.6 * Math.sin(t);
     kaiser.position.set(b.x, 0.19 + 0.12 * Math.sin(t * 5), b.z);
     kaiser.rotation.set(0.13 * Math.sin(t * 4), 0.28 * t, Math.max(0, 0.5 - u) * 0.6);
     kaiser.scale.set(1, 1 - l.n * 0.045, 1);
@@ -87,9 +71,10 @@ export function badBild(g: Group): Bild {
     rand.visible = !alarm && !ende && u > SPERRE;
     rand.position.set(b.x, 0.18, b.z);
     rand.scale.setScalar(1 + 0.052 * Math.sin(6 * t));
-    schaum.position.set(p.x, p.y + 0.05, p.z);
-    schaum.rotation.y = t;
-    schaum.scale.set(1, Math.min(3, Math.max(0, 1 - u) * 3 + 0.4), 1);
+    schaum.visible = b.drin && !ende;
+    schaum.position.set(p.x, 0.14, p.z);
+    schaum.material.uniforms.kraft!.value = Math.min(1, Math.max(0, 1 - u) + 0.4);
+    schaum.scale.setScalar(1 + 0.35 * Math.min(1, Math.max(0, u)));
     enteBad.visible = !!alarm;
     enteBad.position.set(b.x + 3, 0.17, b.z);
     enteBad.rotation.y = Math.PI;

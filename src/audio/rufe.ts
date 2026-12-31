@@ -7,6 +7,7 @@
 import type { LevelId, Vec3 } from '../core/types';
 import type { Stelle } from './bank';
 import { SILENT, gain } from './synth';
+import { holen, holePuffer } from '../render/holen';
 
 export interface RufListe {
   readonly [ort: string]: { readonly datei: string; readonly rufe: Readonly<Record<string, readonly Stelle[]>> };
@@ -20,7 +21,7 @@ const RAND_S = 0.02;
 
 /** Fällt man hier ins Wasser? */
 export function nass(karte: LevelId, pos: Vec3): boolean {
-  return karte === 'uluwatu' || (karte === 'kohPhangan' && pos.x < 10) || (karte === 'canggu' && pos.z > 100) || (karte === 'sriThanu' && pos.x < -16);
+  return karte === 'uluwatu' || (karte === 'kohPhangan' && pos.x < 10) || (karte === 'canggu' && pos.z > 100) || (karte === 'sriThanu' && pos.x < -16) || (karte === 'laternenbucht' && pos.x < -16);
 }
 
 export class OrtsRufe {
@@ -40,7 +41,7 @@ export class OrtsRufe {
 
   async lade(): Promise<void> {
     try {
-      const r = await fetch(`${this.basis}rufe.json`);
+      const r = await holen(`${this.basis}rufe.json`);
       if (r.ok) this.liste = (await r.json()) as RufListe;
     } catch {
       this.liste = null;
@@ -57,7 +58,7 @@ export class OrtsRufe {
     const b = this.puffer.get(ort), e = this.liste?.[ort];
     if (b || !e || this.bestellt.has(ort)) return b ?? null;
     this.bestellt.add(ort);
-    fetch(this.basis + e.datei).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((a) => ctx.decodeAudioData(a))
+    holePuffer(this.basis + e.datei).then((a) => ctx.decodeAudioData(a))
       .then((a) => void this.puffer.set(ort, a), (f: unknown) => console.warn('Rufe fehlen:', f));
     return null;
   }

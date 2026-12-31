@@ -39,7 +39,7 @@ export function createFall(): MeshStandardMaterial {
         vec3 light = ( lookSkyHorizon * 0.62 + lookSunGlow * 0.3 ) * vC.r;
         vec3 col = mix( vec3( 0.42, 0.56, 0.56 ), vec3( 0.98 ), smoothstep( 0.4, 0.62, n ) ) * light;
         vec3 v = vP - cameraPosition;
-        float dist = length( v ), f = exp( - lookFogDensity * lookFogDensity * dist * dist );
+        float dist = length( v ), f = exp( - ( lookFogDensity * lookFogDensity * dist * dist + 0.00045 * max( dist - 120.0, 0.0 ) ) );
         col = mix( lookHaze( v / max( dist, 1e-3 ) ), col, f );
         gl_FragColor = vec4( col * d, d );
       }`,
@@ -119,8 +119,8 @@ export function createWelle(): MeshStandardMaterial {
       float bend = 13.0 * sin( q.x * 0.017 + 0.7 ) + 4.0 * sin( q.x * 0.049 + 2.0 );
       float p = ( q.y + bend + t * 3.3 ) / L, id = floor( p ), w = fract( p );
       float set = 0.62 + 0.38 * sin( id * 2.4 + 1.0 );
-      float lang = smoothstep( 0.0, 1.0, 0.5 + 0.55 * sin( q.x * 0.043 + id * 1.9 ) + 0.2 * sin( q.x * 0.11 + id * 4.1 ) );
-      float a = set * mix( 0.28, 1.0, lang ) * smoothstep( 150.0, 78.0, q.y ) * smoothstep( 4.0, 40.0, q.y );
+      float lang = smoothstep( 0.12, 0.88, 0.5 + 0.42 * sin( q.x * 0.043 + id * 1.9 ) + 0.3 * sin( q.x * 0.137 + id * 4.1 ) + 0.16 * sin( q.x * 0.41 + id * 2.7 ) );
+      float a = set * mix( 0.12, 1.0, lang ) * smoothstep( 150.0, 78.0, q.y ) * smoothstep( 4.0, 40.0, q.y );
       float h = smoothstep( 0.0, 0.1, w ) * pow( 1.0 - smoothstep( 0.1, 0.95, w ), 1.7 );
       float bruch = smoothstep( 16.0, -14.0, q.y - 46.0 - 44.0 * ( lang - 0.5 ) - 8.0 * set );
       return vec3( a * h, w, bruch );
@@ -169,9 +169,9 @@ export function createWelle(): MeshStandardMaterial {
         float foam = clamp( max( lip * ( 0.35 + 0.65 * w.z ), max( roll, trail * 0.8 ) ), 0.0, 1.0 ) * smoothstep( 0.03, 0.16, amp + w.z * 0.2 );
         vec3 light = lookSkyHorizon * 0.55 + lookSunGlow * 0.38;
         light = mix( light, vec3( dot( light, vec3( 0.3, 0.5, 0.2 ) ) * 1.08 ), 0.75 );
-        vec3 col = mix( water, vec3( 0.93, 0.96, 0.95 ) * light * ( 0.82 + 0.3 * b.g ), foam );
+        vec3 col = mix( water, vec3( 0.86, 0.9, 0.9 ) * light * ( 0.62 + 0.5 * b.g ), foam );
         float alpha = vR * max( foam, smoothstep( 0.04, 0.3, amp ) * max( face, 0.55 * ( 1.0 - smoothstep( 0.1, 0.4, d ) ) ) );
-        float f = exp( - lookFogDensity * lookFogDensity * dist * dist );
+        float f = exp( - ( lookFogDensity * lookFogDensity * dist * dist + 0.00045 * max( dist - 120.0, 0.0 ) ) );
         col = mix( lookSeaFar( dir ), col, f );
         gl_FragColor = vec4( col * alpha, alpha );
       }`,
@@ -223,6 +223,7 @@ export function createWoge(): MeshStandardMaterial {
       uniform sampler2D lookNoise;
       uniform float lookTime;
       uniform vec3 lookSeaShallow;
+      uniform vec2 lookFenster;
       ${SKY_GLSL}
       void main() {
         float h = clamp( vP.y / 6.5, 0.0, 1.15 ), t = lookTime;
@@ -230,7 +231,7 @@ export function createWoge(): MeshStandardMaterial {
         h = mix( h, 0.7, smoothstep( 7.4, 8.6, vP.y ) );
         // Bahnen laufen schräg die Wand hinauf und schlingern, damit nichts wie ein Strichmuster aussieht
         float along = vP.x + vP.z * 0.6;
-        along += ( texture2D( lookNoise, vec2( along / 53.0, vP.y * 0.045 + t * 0.012 ) ).r - 0.5 ) * 4.5 + vP.y * 0.55;
+        along += ( texture2D( lookNoise, vec2( along / 53.0, vP.y * 0.045 + t * 0.012 ) ).r - 0.5 ) * 4.5 + vP.y * ( 1.5 * texture2D( lookNoise, vec2( along / 67.0 + 0.37, 0.21 ) ).b - 0.2 );
         vec3 v = vP - cameraPosition;
         float dist = length( v );
         vec3 dir = v / max( dist, 1e-3 );
@@ -243,27 +244,54 @@ export function createWoge(): MeshStandardMaterial {
         vec4 c = texture2D( lookNoise, vec2( along / 31.0 + t * 0.02, vP.y * 0.05 - t * 0.04 ) );
         float r = a.g * 0.55 + b.r * 0.45;
         // Flacher Auslauf am Fuß: eigenes Muster in der Ebene, sonst zögen sich lange Striche
-        float eben = texture2D( lookNoise, vP.xz / vec2( 7.5, 4.6 ) + vec2( t * 0.012, - t * 0.035 ) ).g * 0.55 + texture2D( lookNoise, vP.xz / vec2( 2.6, 1.9 ) + vec2( - t * 0.02, - t * 0.05 ) ).r * 0.45;
+        // (gedreht und langsam verzogen: Am schmalen Fuß stünde sonst alle paar Meter derselbe Schaumfleck)
+        vec2 eo = mat2( 0.81, 0.59, - 0.59, 0.81 ) * vP.xz + ( c.rb - 0.5 ) * 8.0;
+        float eben = texture2D( lookNoise, eo / vec2( 8.3, 5.2 ) + vec2( t * 0.012, - t * 0.035 ) ).g * 0.55 + texture2D( lookNoise, eo / vec2( 2.9, 2.1 ) + vec2( - t * 0.02, - t * 0.05 ) ).r * 0.45;
         n = normalize( n + vec3( ( b.r - 0.5 ) * 0.5, ( a.r - 0.5 ) * 0.3, ( b.g - 0.5 ) * 0.5 ) );
-        vec3 tief = lookSea.rgb * 0.95, hell = lookSeaShallow * 1.05;
-        float durch = smoothstep( 0.25, 1.0, h ) * ( 0.75 + 0.5 * c.g );
-        vec3 col = mix( tief, hell, durch );
-        col += lookSunGlow * 0.24 * smoothstep( 0.55, 1.0, h ) * ( 0.4 + 0.6 * c.r );
+        // Kleine Kräuselung quer zur Wand, darauf bricht sich der Himmel in kurze Glanzstücke
+        float nah = exp( - dist / 70.0 );
+        vec2 kr = texture2D( lookNoise, vec2( along / 1.15 - t * 0.12, vP.y * 1.05 - t * 0.55 ) ).rg - 0.5, kr2 = texture2D( lookNoise, vec2( along / 0.37 + t * 0.2, vP.y * 2.9 - t * 1.1 ) ).gb - 0.5;
+        n = normalize( n + vec3( kr.x * 0.7 + kr2.x * 0.4 * nah, kr.y * 0.7 + kr2.y * 0.4 * nah, kr.y * 0.4 ) );
+        // Tiefer Bauch, durchleuchtetes Band unter dem Kamm, Eigenschatten der überhängenden Lippe
+        vec3 tief = lookSea.rgb * 0.46, hell = mix( lookSeaShallow, vec3( dot( lookSeaShallow, vec3( 0.3, 0.55, 0.15 ) ) ), 0.22 );
+        // Nachts trägt der Mond die Wand: Bauch blaugrün statt schwarz, der Kamm durchleuchtet, Gischt grau statt weiß
+        float nacht = smoothstep( 1.0, 1.15, lookFenster.y );
+        tief += nacht * vec3( 0.006, 0.022, 0.030 ); hell += nacht * vec3( 0.004, 0.045, 0.058 );
+        float durch = smoothstep( 0.3, 0.86, h + ( c.g - 0.5 ) * 0.3 ) * ( 0.55 + 0.6 * c.g );
+        vec3 col = mix( tief, hell * 0.86, durch ) * ( 0.8 + 0.5 * a.b );
+        col += lookSunGlow * 0.13 * smoothstep( 0.5, 0.85, h ) * ( 0.3 + 0.9 * c.r );
+        // Die Welle bricht nicht überall zugleich: Abschnitte von 8 bis 20 m, in denen der Kamm schon als Schaum herunterstürzt, dazwischen glatte Wand
+        float lauf = vP.x + vP.z * 0.6 + 3.0 * sin( t * 0.23 + vP.x * 0.03 );
+        float bruch = smoothstep( 0.05, 0.5, 0.6 * sin( lauf * 0.157 + 0.6 ) + 0.6 * sin( lauf * 0.089 + 2.1 ) + ( c.r - 0.5 ) * 0.7 );
+        col *= 1.0 - 0.16 * bruch * smoothstep( 0.74, 0.9, h ) * ( 1.0 - smoothstep( 0.92, 1.02, h ) );
         // Himmel und Sonne auf der glatten Haut
         float fres = pow( 1.0 - clamp( dot( n, - dir ), 0.0, 1.0 ), 4.0 );
         vec3 ref = reflect( dir, n );
         ref.y = abs( ref.y );
-        col = mix( col, lookSky( normalize( ref ) ), 0.06 + 0.42 * fres );
-        col += lookSunGlow * pow( max( dot( normalize( ref ), lookSunDir ), 0.0 ), 160.0 ) * 1.6;
+        col = mix( col, lookSky( normalize( ref ) ), 0.1 + 0.68 * fres + 0.16 * smoothstep( 45.0, 130.0, dist ) );
+        col += lookSunGlow * pow( max( dot( normalize( ref ), lookSunDir ), 0.0 ), 90.0 ) * 1.6;
         // Schaum: Kamm mit ausgefranster Unterkante, Bahnen in der Wand, Brodeln am Fuß
-        float kamm = smoothstep( 0.8, 0.97, h + ( r - 0.5 ) * 0.34 );
+        float kamm = smoothstep( mix( 0.99, 0.8, bruch ), mix( 1.16, 0.97, bruch ), h + ( r - 0.5 ) * 0.34 + ( c.r - 0.5 ) * 0.42 );
+        // Sturzschaum: hängt in Zungen unterschiedlich weit herunter, unten zerrissen
+        float gruppe = texture2D( lookNoise, vec2( along / 9.7 + t * 0.03, 0.63 ) ).g - 0.5;
+        float zunge = 0.72 - 0.42 * bruch * ( 0.45 + 0.9 * c.g ) + ( a.r - 0.5 ) * 0.3 - gruppe * 0.55;
+        kamm = max( kamm, bruch * smoothstep( zunge - 0.05, zunge + 0.2, h + ( r - 0.5 ) * 0.3 ) * ( 0.5 + 0.5 * smoothstep( 0.38, 0.6, b.a * 0.5 + r * 0.5 ) ) );
         float stueck = smoothstep( 0.36, 0.6, texture2D( lookNoise, vec2( along / 17.0 - t * 0.03, vP.y * 0.13 - t * 0.21 ) ).g );
-        float bahn = smoothstep( 0.58, 0.72, r + 0.1 * c.g - 0.05 ) * smoothstep( 0.08, 0.42, h ) * ( 0.18 + 0.62 * stueck );
-        float fuss = smoothstep( 0.17, 0.01, h - ( eben - 0.4 ) * 0.2 ) * smoothstep( 0.45, 0.6, eben ) * 0.8;
+        // Schaumnetz: Stege zwischen dunklen Augen, in Streifen gezogen und immer wieder aufgerissen
+        vec2 sq = vec2( along / 2.9 + ( a.r - 0.5 ) * 0.5, vP.y * 0.21 - t * 0.17 );
+        float s1 = texture2D( lookNoise, sq ).g, s2 = texture2D( lookNoise, sq * 2.7 + 0.31 ).r, s3 = texture2D( lookNoise, sq * 7.3 + 0.7 ).a;
+        float steg = 1.0 - smoothstep( 0.0, 0.075, abs( s1 * 0.62 + s2 * 0.38 - 0.5 ) ), fein = smoothstep( 0.32, 0.62, s3 * 0.6 + b.a * 0.5 );
+        float bahn = max( steg * fein * 0.72, smoothstep( 0.62, 0.8, r + 0.12 * c.g - 0.05 ) * fein * 0.6 ) * smoothstep( 0.05, 0.36, h ) * ( 0.1 + 0.75 * stueck );
+        // Aus der Ferne verschwimmen die Schaumstreifen zu Wasser, sonst wirkt die Wand wie gemalt
+        bahn *= mix( 0.2, 1.3, bruch ) * mix( 1.0, 0.12, smoothstep( 40.0, 110.0, dist ) );
+        float fuss = smoothstep( 0.17, 0.01, h - ( eben - 0.4 ) * 0.2 ) * smoothstep( 0.45, 0.6, eben + ( c.b - 0.5 ) * 0.16 ) * mix( 0.45, 0.9, bruch );
         float foam = clamp( max( kamm, max( bahn, fuss ) ), 0.0, 1.0 );
-        vec3 light = mix( lookSkyHorizon * 0.55 + lookSunGlow * 0.38, vec3( 0.86 ), 0.35 );
-        col = mix( col, vec3( 0.95, 0.98, 0.97 ) * light * ( 0.82 + 0.3 * b.g ), foam );
-        float f = exp( - lookFogDensity * lookFogDensity * dist * dist );
+        vec3 light = mix( lookSkyHorizon * 0.55 + lookSunGlow * 0.38, vec3( 0.86 ), 0.35 * ( 1.0 - 0.55 * nacht ) );
+        // Gischt ist keine Fläche: Blasen, Löcher und Schatten im Kleinen
+        float blasen = texture2D( lookNoise, vec2( along / 0.62, vP.y * 1.9 - t * 0.5 ) ).a * 0.6 + texture2D( lookNoise, vec2( along / 0.23, vP.y * 4.6 - t * 0.8 ) ).r * 0.4;
+        foam *= 0.72 + 0.28 * smoothstep( 0.35, 0.6, blasen );
+        col = mix( col, vec3( 0.93, 0.965, 0.96 ) * light * ( 0.62 + 0.26 * b.g + 0.34 * ( blasen - 0.3 ) ), foam );
+        float f = exp( - ( lookFogDensity * lookFogDensity * dist * dist + 0.00045 * max( dist - 120.0, 0.0 ) ) );
         col = mix( lookSeaFar( dir ), col, f );
         gl_FragColor = vec4( col, 1.0 );
       }`,

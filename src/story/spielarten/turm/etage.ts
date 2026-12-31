@@ -2,16 +2,17 @@ import { schild } from "../../../look/themes/northside";
 import {
   BoxGeometry,
   Group,
-  InstancedMesh,
-  Matrix4,
-  MeshStandardMaterial,
+  Mesh,
+  PlaneGeometry,
 } from "three";
 import { Form, gelb, leder, mint, rot, weiss } from "../modelle";
 import { stock } from "../../../levels/kronenturm";
 import type { Bild } from "./bild";
-import { blau, orange, person, rosa } from "./personal";
+import { blau, laeufer, orange, person, rosa, stuhl } from "./personal";
+import { Spur, takt } from "../gaenger";
 import { schreibtische, stecker, reihen } from "./buero";
 import { eimer, flecken, gondel } from "./glas";
+import { glasfarbe } from "./stoff";
 function moebel(typ: number) {
   const f = new Form();
   if (typ === 0) {
@@ -129,21 +130,29 @@ export function bueroBild(g: Group): Bild {
     const papier = f.bau();
     s.add(papier);
     const kollege = person(i % 2 ? rosa : orange, i % 4, true);
-    g.add(kollege);
+    // Fliegt der Schreibtisch um, springt der Kollege auf und rennt Sub nach. Sein Stuhl dreht sich allein weiter.
+    const renner = laeufer(i % 2 ? rosa : orange, i % 4, false, (i * 0.37) % 1),
+      leer = stuhl(i % 2 ? rosa : orange);
+    leer.position.set(x + 3.3, 12, z - 1);
+    kollege.position.copy(leer.position);
+    kollege.rotation.y = Math.PI;
+    g.add(kollege, renner.o, leer);
     const zeichen = schild(["!"], 1.6, 1.6, {
       grund: orange,
       farbe: weiss,
       leuchtet: true,
     });
     s.add(zeichen);
-    return { objekte, papier, kollege, zeichen };
+    return { objekte, papier, kollege, renner, leer, zeichen };
   });
   const lader = new Form();
   lader.box(rot, 0, 0, 0, 1.3, 1.82, 1.4, 0.24);
   for (const d of [-1, 1])
     lader.stab(gelb, [0, 0.87, d * 0.44], [0, 1.94, d * 0.44], 0.12, true);
   const plug = lader.bau(),
-    wache = person(blau, 6),
+    wache = laeufer(blau, 6),
+    spur = new Spur(),
+    uhr = takt(),
     formular = new Form();
   formular.box(weiss, 0, 0, 0, 0.072, 2.2, 1.47);
   for (let j = 0; j < 7; j++)
@@ -157,9 +166,11 @@ export function bueroBild(g: Group): Bild {
       j % 2 ? 0.84 : 1.13,
     );
   const brief = formular.bau();
-  g.add(plug, wache, brief);
+  g.add(plug, wache.o, brief);
   return (l, p, t, ende, alarm) => {
-    const b = l.buero;
+    const b = l.buero,
+      dt = uhr(t);
+    spur.merke(p);
     raumTeile.forEach((teil, i) => {
       const h = b.truemmer[i] < 0 ? ende || 0 : t - b.truemmer[i];
       const d = reihen[i];
@@ -174,19 +185,19 @@ export function bueroBild(g: Group): Bild {
     });
     plug.visible = !l.weg;
     plug.position.set(stecker.x, 14 + 0.4 * Math.sin(t * 4), stecker.z);
-    wache.visible = b.verfolger;
-    wache.position.set(b.mann.x, 12, b.mann.z);
-    wache.rotation.y = Math.atan2(b.mann.z - p.z, p.x - b.mann.x);
+    wache.o.visible = b.verfolger;
+    wache.zu({ x: b.mann.x, y: 12, z: b.mann.z }, dt, { tempo: 12, straff: 14, blick: p });
     brief.visible = !!alarm;
     brief.rotation.y = -Math.atan2(l.blick.z, l.blick.x);
     brief.position.set(p.x - 1.6 * l.blick.z, p.y + 1.6, p.z + 1.6 * l.blick.x);
-    stationen.forEach(({ objekte, papier, kollege, zeichen }, i) => {
+    stationen.forEach(({ objekte, papier, kollege, renner, leer, zeichen }, i) => {
       const a = schreibtische[i],
         u = b.zeiten[i] < 0 ? ende || -1 : t - b.zeiten[i];
       zeichen.visible = u < 0;
       zeichen.position.y = 3.63 + 0.32 * Math.sin(t * 3 + i);
       zeichen.rotation.y = Math.atan2(p.x - a.x, p.z - a.z);
       kollege.visible =
+        u < 0 &&
         Math.hypot(kollege.position.x - p.x, kollege.position.z - p.z) > 2.7;
       papier.visible = u > 0 && u < 2.1;
       papier.scale.setScalar(Math.min(1, Math.max(0, u * 3)));
@@ -212,41 +223,43 @@ export function bueroBild(g: Group): Bild {
             (ende ? 5.2 : 1.55);
         o.scale.x = 1 - 0.73 * Math.min(1, h);
       });
-      if (u < 0) kollege.position.set(a.x + 3.3, 12, a.z - 1);
-      else {
-        const v = Math.min(1, u * 0.7),
-          r = 4 + 0.65 * i,
-          seite = (i % 2 ? 1 : -1) * 4.7;
-        kollege.position.set(
-          (a.x + 3.3) * (1 - v) + (p.x - r * l.blick.x + seite * l.blick.z) * v,
-          12 + 0.11 * Math.abs(Math.sin(t * 6)),
-          (a.z - 1) * (1 - v) + (p.z - r * l.blick.z + -seite * l.blick.x) * v,
-        );
+      leer.visible = renner.o.visible = u >= 0;
+      if (u < 0) {
+        renner.lauf.weg();
+        return;
       }
-      kollege.rotation.y = u < 0 ? Math.PI : -Math.atan2(l.blick.z, l.blick.x);
+      leer.rotation.y = Math.PI + 9 * (1 - Math.exp(-u * 1.4));
+      // Platz in der Reihe: der wievielte ist losgerannt?
+      const nr = b.zeiten.filter((v, k) => v >= 0 && (v < b.zeiten[i] || (v === b.zeiten[i] && k < i))).length,
+        dran = !ende && u > 0.35,
+        ort = dran
+          ? spur.vor(1.7 + Math.floor(nr / 4) * 1.5 + 0.3 * Math.sin(t * 1.1 + i), [-1.45, 1.45, -2.9, 2.9][nr % 4] + 0.2 * Math.sin(t * 1.7 + i))
+          : renner.o.position;
+      if (u < 0.35) renner.lauf.weg();
+      renner.zu(u < 0.35 ? { x: a.x + 3.3, y: 12, z: a.z - 1 } : { x: ort.x, y: 12, z: ort.z }, dt, { tempo: 8.2, straff: 6, blick: p });
+      // Aufspringen vom Stuhl, beim Jubeln hüpfen
+      renner.o.position.y += u < 0.35 ? 0.9 * Math.sin((u / 0.35) * Math.PI) : ende ? 0.5 * Math.abs(Math.sin(t * 6 + i)) : 0;
     });
   };
 }
 export function glasBild(g: Group): Bild {
-  const weissfeld = new InstancedMesh(
-    new BoxGeometry(0.501, 0.032, 0.523),
-    new MeshStandardMaterial({ color: "#fffdf7", roughness: 0.92 }),
-    flecken.length,
-  );
-  const m = new Matrix4();
-  weissfeld.frustumCulled = false;
-  g.add(weissfeld);
-  const glas = new InstancedMesh(
-    new BoxGeometry(0.502, 0.013, 0.524),
-    new MeshStandardMaterial({
-      color: "#2187ac",
-      metalness: 0.58,
-      roughness: 0.08,
-    }),
-    flecken.length,
-  );
-  glas.frustumCulled = false;
-  g.add(glas);
+  const { stoff, daten, neu } = glasfarbe(101, 65);
+  const flaeche = new PlaneGeometry(50.5, 32.5, 1, 26).rotateX(-Math.PI / 2);
+  const ort = flaeche.getAttribute("position"),
+    feld = flaeche.getAttribute("uv");
+  for (let i = 0; i < ort.count; i++) {
+    const z = 101 + ort.getZ(i);
+    ort.setXYZ(i, 84 + ort.getX(i), stock(z) + 0.07, z);
+    feld.setY(i, 1 - feld.getY(i));
+  }
+  flaeche.computeVertexNormals();
+  const farbe = new Mesh(flaeche, stoff);
+  farbe.frustumCulled = false;
+  farbe.receiveShadow = true;
+  g.add(farbe);
+  // Feld in der Maske zu jeder Zelle der Krone
+  const plaetze = flecken.map((a) => 2 * (Math.round((a.z - 85) * 2) * 101 + Math.round((a.x - 84) * 2) + 50));
+  let gezeigt = -1;
   const f = new Form();
   f.box(gelb, 0, 0.23, 0, 4, 0.46, 2.3, 0.22);
   f.box("#ec7924", 0, 0.073, 0, 4.02, 0.12, 2.32, 0.055);
@@ -307,18 +320,16 @@ export function glasBild(g: Group): Bild {
   kind.scale.setScalar(0.68);
   g.add(kind);
   return (l, p, t, ende, alarm) => {
-    let j = 0,
-      k = 0;
-    flecken.forEach((a, i) => {
-      m.makeRotationX(Math.atan(0.3));
-      m.setPosition(a.x, a.y + 0.07, a.z);
-      if (l.sauber[i] || ende) glas.setMatrixAt(k++, m);
-      else weissfeld.setMatrixAt(j++, m);
-    });
-    glas.count = k;
-    glas.instanceMatrix.needsUpdate = true;
-    weissfeld.count = j;
-    weissfeld.instanceMatrix.needsUpdate = true;
+    const stand = ende ? flecken.length : l.geputzt;
+    if (stand !== gezeigt) {
+      gezeigt = stand;
+      plaetze.forEach((q, i) => {
+        const weg = !!ende || !!l.sauber[i];
+        daten[q] = weg ? 0 : 255;
+        daten[q + 1] = weg ? 255 : 0;
+      });
+      neu();
+    }
     schwamm.position.set(p.x, p.y - 0.26, p.z);
     schwamm.visible = !alarm;
     schwamm.rotation.x = Math.atan(0.3);

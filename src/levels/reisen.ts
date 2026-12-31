@@ -15,17 +15,22 @@ export interface RandTorDef { readonly id: string; readonly name: string; readon
 
 /** [x, z, y, Sekunde]; 'knick' = hier prallt er ab, die Bahn hat eine Ecke. */
 export type ReisePunkt = readonly [x: number, z: number, y: number, t: number, knick?: 'knick'];
+export type ReiseArt = 'gong' | 'wal' | 'padel' | 'rutsche';
+/** Durchfahrt: Wer bei z in Richtung dir (1 = wachsendes z) durch dieses Rechteck rollt oder springt, fliegt los. */
+export interface TorStart { readonly tor: { readonly x0: number; readonly x1: number; readonly z: number; readonly y1: number }; readonly dir: 1 | -1 }
 export interface ReiseDef {
   readonly id: string;
   readonly name: string;
-  readonly art: 'gong' | 'wal' | 'padel';
-  /** Ende einer Kante oder Leine, oder eine Fläche, gegen die man springt. */
-  readonly start: KantenEnde | { readonly wand: string };
+  readonly art: ReiseArt;
+  /** Ende einer Kante oder Leine, eine Fläche, gegen die man springt, oder ein Tor, durch das man fährt. */
+  readonly start: KantenEnde | { readonly wand: string } | TorStart;
   readonly weg: readonly ReisePunkt[];
   /** Hier steht er danach im Grind: Meter ab dem ersten Punkt der Leine, Richtung, Tempo und Ankunft in Sekunden. */
   readonly ziel: { readonly rail: string; readonly s: number; readonly dir: 1 | -1; readonly tempo: number; readonly t: number };
   /** Feste Zuschauerkamera [x, z, y] von Sekunde bis Sekunde, sonst fliegt die Kamera hinterher. mitte: Dorthin schaut sie halb, halb zum Fahrer; mit fest nur dorthin. */
   readonly kamera?: readonly { readonly von: number; readonly bis: number; readonly ort: readonly [number, number, number]; readonly mitte?: readonly [number, number, number]; readonly fest?: true }[];
+  /** Von Sekunde bis Sekunde rutscht er in einer Rinne: Die Fliehkraft drückt ihn an die Wand, im Looping steht er kopfüber. */
+  readonly rutsche?: readonly [number, number];
   /** Er steckt im Bauch und ist nicht zu sehen. */
   readonly verdeckt?: readonly [number, number];
   /** Zählt zugleich als diese Station der Runde. */
@@ -81,4 +86,39 @@ export function reiseBahn(d: ReiseDef, von: Vec3, ziel: Vec3, an: Vec3): ReiseBa
       return { x: f('x'), y: f('y'), z: f('z') };
     },
   };
+}
+
+/** Schwere in der Rinne (m/s²): so groß, dass ihn sanfte Kuppen nicht umdrehen, aber ein Looping schon. */
+const RINNE_G = 48, LAGE_HZ = 60, ROLLT_RAD_S = 5.4;
+const mal = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
+/** b ohne den Anteil längs v, Länge 1. */
+const quer = (b: Vec3, v: Vec3): Vec3 | null => { const d = mal(b, v), x = b.x - v.x * d, y = b.y - v.y * d, z = b.z - v.z * d, l = Math.hypot(x, y, z); return l < 1e-4 ? null : { x: x / l, y: y / l, z: z / l }; };
+const lagen = new WeakMap<ReiseBahn, readonly Vec3[]>();
+
+/**
+ * Lage in der Rinne zur Zeit t: Fahrtrichtung und wohin der Kopf zeigt. Der Kopf folgt der Bahn ohne Verdrehen (im Looping steht er
+ * von selbst kopfüber) und rollt mit begrenztem Tempo dorthin, wohin Fliehkraft und Schwere ihn stellen.
+ */
+export function rutschLage(b: ReiseBahn, t: number): { readonly vor: Vec3; readonly up: Vec3 } {
+  const richtung = (q: number): Vec3 => { const e = b.ort(Math.max(0, q - 0.01)), f = b.ort(Math.min(b.dauer, q + 0.01)), x = f.x - e.x, y = f.y - e.y, z = f.z - e.z, l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
+  let L = lagen.get(b);
+  if (!L) {
+    const h = 0.14, U: Vec3[] = [];
+    let up: Vec3 = { x: 0, y: 1, z: 0 };
+    for (let i = 0; i <= Math.ceil(b.dauer * LAGE_HZ) + 1; i++) {
+      const q = Math.min(b.dauer, i / LAGE_HZ), vor = richtung(q), m = Math.max(h, Math.min(b.dauer - h, q)), p = b.ort(m), v = b.ort(m - h), n = b.ort(m + h);
+      up = quer(up, vor) ?? up;
+      const will = quer({ x: (n.x - 2 * p.x + v.x) / (h * h), y: (n.y - 2 * p.y + v.y) / (h * h) + RINNE_G, z: (n.z - 2 * p.z + v.z) / (h * h) }, vor);
+      if (will) {
+        const seit = { x: vor.y * up.z - vor.z * up.y, y: vor.z * up.x - vor.x * up.z, z: vor.x * up.y - vor.y * up.x }, w = Math.atan2(mal(will, seit), mal(will, up));
+        // Fast genau kopfüber: immer dieselbe Seite, sonst pendelt er.
+        const ab = Math.abs(w) > 2.9 ? Math.abs(w) : w, r = Math.sign(ab) * Math.min(Math.abs(ab) * 0.16, ROLLT_RAD_S / LAGE_HZ), c = Math.cos(r), s = Math.sin(r);
+        up = { x: up.x * c + seit.x * s, y: up.y * c + seit.y * s, z: up.z * c + seit.z * s };
+      }
+      U.push(up);
+    }
+    lagen.set(b, (L = U));
+  }
+  const vor = richtung(t), k = Math.max(0, Math.min(L.length - 1.001, t * LAGE_HZ)), i = Math.floor(k), u = k - i, a = L[i]!, e = L[i + 1]!;
+  return { vor, up: quer({ x: a.x + (e.x - a.x) * u, y: a.y + (e.y - a.y) * u, z: a.z + (e.z - a.z) * u }, vor) ?? a };
 }

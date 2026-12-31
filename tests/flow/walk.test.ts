@@ -3,6 +3,7 @@ import { TRAINING } from '../../src/levels/training';
 import { buildLevel } from '../../src/levels/builder';
 import { punktAn } from '../../src/levels/lib/bruecken';
 import { loadLevelDef } from '../../src/levels/registry';
+import { beutezug } from '../../src/levels/weit/beute';
 import { footLine } from './fuss';
 import { E, N, Rider, S, W } from './harness';
 
@@ -410,7 +411,7 @@ describe('Festhalten an Rails', async () => {
   });
 
   it('an jedem Fernseil gleitet er bis zum Ende, zieht sich vor dem Dach hoch und kommt grindend an', async () => {
-    for (const id of ['arroyo', 'kohPhangan', 'sriThanu', 'canggu', 'ubud', 'uluwatu', 'regenbogen'] as const) {
+    for (const id of ['arroyo', 'kohPhangan', 'sriThanu', 'laternenbucht', 'canggu', 'ubud', 'uluwatu', 'regenbogen'] as const) {
       const d = await loadLevelDef(id), b = buildLevel(d);
       for (const seil of b.rails.filter((q) => q.zug !== undefined && q.kind === 'rail' && q.length > 30)) {
         const a = punktAn(seil, seil.length * 0.35), r = new Rider(d, 1).at({ x: a.x, y: a.y - 0.6, z: a.z }, E, 0);
@@ -419,5 +420,106 @@ describe('Festhalten an Rails', async () => {
         expect(`${seil.id} ${r.k.state}`).toBe(`${seil.id} Grind`);
       }
     }
+  });
+});
+
+describe('Mit dem Brett zuschlagen', () => {
+  it('Grab zu Fuß schlägt zu, er läuft weiter und behält das Brett in der Hand', () => {
+    const r = foot(v(55, 0, 130));
+    r.dir = 'U';
+    r.run(0.5);
+    r.tap('grab');
+    expect(r.k.schlag).toBeGreaterThan(0);
+    r.run(0.6);
+    expect(r.k.speed).toBeGreaterThan(6.2);
+    expect(r.ev('schlag')).toMatchObject([{ teil: 'schwung' }, { teil: 'treffer', was: 'luft' }]);
+    r.run(1);
+    expect(r.k.schlag).toBeUndefined();
+    expect(r.k.state).toBe('Walk');
+  });
+
+  it('gedrückt gehalten bleibt es ein Schlag, im Sprung führt Grab weiter aufs Brett', () => {
+    const r = foot(v(55, 0, 130));
+    r.press('grab').run(1.7);
+    expect(r.ev('schlag').length).toBe(2);
+    r.release('grab').run(0.2);
+    r.tap('ollie', 0.03);
+    r.run(0.2);
+    r.tap('grab');
+    expect(r.k.state).toBe('Air');
+    expect(r.k.schlag).toBeUndefined();
+  });
+
+  it('auf dem Brett schlägt er nicht', () => {
+    const r = ride().at(v(55, 0, 130), N, 8);
+    r.tap('grab');
+    r.run(0.5);
+    expect(r.ev('schlag')).toEqual([]);
+  });
+
+  it('Krempel vor ihm fliegt davon und zählt, hinter ihm bleibt er stehen', async () => {
+    const def = await loadLevelDef('arroyo'), b = buildLevel(def), ding = beutezug(b).stuecke.map((s, i) => ({ s, i })).filter((e) => e.s.art === 'krempel');
+    let getroffen = 0;
+    for (const { s, i } of ding.slice(0, 6)) for (const [d, soll] of [[N, true], [S, false]] as const) {
+      const r = new Rider(def).at({ x: s.pos.x, y: s.pos.y, z: s.pos.z + 1.45 }, d, 0);
+      r.tap('walk');
+      // Nur wo er wirklich frei davor steht.
+      if (r.k.state !== 'Walk' || Math.hypot(r.k.pos.x - s.pos.x, r.k.pos.z - s.pos.z - 1.45) > 0.2) continue;
+      r.tap('grab');
+      r.run(0.7);
+      const weg = r.events.some((e) => e.type === 'beute' && e.index === i);
+      expect(weg, `${i} ${soll}`).toBe(soll);
+      if (weg) { getroffen += 1; expect(r.ev('schlag')[1]).toMatchObject({ was: 'krempel' }); }
+    }
+    expect(getroffen).toBeGreaterThan(0);
+  });
+});
+
+describe('Neues Brett', () => {
+  it('Flip zu Fuß wirft das Brett weg, er läuft weiter und fängt ein neues', () => {
+    const r = foot(v(55, 0, 130));
+    r.dir = 'U';
+    r.run(0.5);
+    expect(r.k.brettNr).toBeUndefined();
+    r.tap('flip');
+    expect(r.k.wurf).toBeGreaterThan(0);
+    expect(r.k.brettNr).toBe(1);
+    r.run(2.25);
+    expect(r.k.speed).toBeGreaterThan(6.2);
+    expect(r.ev('wurf')).toMatchObject([{ teil: 'weg', nr: 1 }, { teil: 'fang', nr: 1 }]);
+    expect(r.k.wurf).toBeUndefined();
+    expect(r.k.state).toBe('Walk');
+    r.tap('flip');
+    r.run(2.25);
+    expect(r.k.brettNr).toBe(2);
+  });
+
+  it('ohne Brett in der Hand schlägt er nicht, und Dauerdrücken wirft nur einmal', () => {
+    const r = foot(v(55, 0, 130));
+    r.press('flip').run(0.2);
+    r.tap('grab');
+    r.run(2);
+    expect(r.ev('schlag')).toEqual([]);
+    expect(r.ev('wurf').length).toBe(2);
+  });
+
+  it('mitten im Wurf aufgestiegen ist das neue Brett sofort da und bleibt es beim Fahren', () => {
+    const r = foot(v(55, 0, 130));
+    r.run(0.5);
+    r.tap('flip');
+    r.run(0.15);
+    r.tap('walk');
+    r.run(0.3);
+    expect(r.ev('wurf')).toMatchObject([{ teil: 'weg' }, { teil: 'fang' }]);
+    expect(r.k.state).toBe('Grounded');
+    expect(r.k.wurf).toBeUndefined();
+    expect(r.k.brettNr).toBe(1);
+  });
+
+  it('auf dem Brett wirft Flip nichts weg', () => {
+    const r = ride().at(v(55, 0, 130), N, 8);
+    r.tap('flip');
+    r.run(0.5);
+    expect(r.ev('wurf')).toEqual([]);
   });
 });

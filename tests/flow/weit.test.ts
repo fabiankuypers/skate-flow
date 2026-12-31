@@ -10,7 +10,7 @@ import { BRIEFE, SPRUENGE } from './spruenge';
 import { Rider } from './harness';
 
 const only = process.env.KARTE;
-const maps = (await Promise.all((['arroyo', 'kohPhangan', 'sriThanu', 'canggu', 'ubud', 'uluwatu', 'regenbogen'] as const).filter((i) => !only || only === i).map(loadLevelDef))).filter((d) => weitOf(d));
+const maps = (await Promise.all((['arroyo', 'kohPhangan', 'sriThanu', 'laternenbucht', 'canggu', 'ubud', 'uluwatu', 'regenbogen'] as const).filter((i) => !only || only === i).map(loadLevelDef))).filter((d) => weitOf(d));
 
 /** Gegensteuern wie ein ruhiger Spieler. */
 const balance = (r: Rider, m: { q: number[] }): void => {
@@ -115,7 +115,7 @@ for (const def of maps) {
         }
       }
       expect(bad).toEqual([]);
-    });
+    }, 90_000); // Regenbogen: großes Wolkenmeer, allein schon 20 s
 
     it('jeder Dachsprung geht mit gutem Anlauf, und die schweren nur mit gutem Anlauf', () => {
       const bad: string[] = [], gap = new Set(def.gaps.map((g) => g.id));

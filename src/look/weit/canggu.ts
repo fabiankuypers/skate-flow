@@ -1,15 +1,16 @@
 /** src/look/weit/canggu.ts: Bambustürme, Riesendrachen, Villen über den Reisfeldern, Stromleitung mit Kabelgewirr, Rollerstau, zwei brechende Wellen. */
 import type { BuiltLevel } from '../../levels/types';
 import { rollerfahrer } from './leben';
-import { EAST, Frame, NORTH, SOUTH, WEST, wallFrame, type Kit, type P3, type Tint } from '../kit';
+import { EAST, Frame, NORTH, SOUTH, WEST, type Kit, type P3, type Tint } from '../kit';
 import { rng } from '../noise';
 import { FLOSS, WELLE } from '../../levels/weit/canggu';
-import { bale, cableRun, islandPole, lampion, lightChain, pennants, scooter, surfboard, thatchHip } from '../ortBau';
+import { bale, cableRun, islandPole, lampion, pennants, scooter, surfboard, thatchHip } from '../ortBau';
 import { brettstapel, grasfranse, jukung, surfer, topf } from '../ortBauBali';
 import { dunst } from '../wasser';
+import { resort, type Resort } from './resort';
 import { boulder } from '../tropenFlora';
 import { at } from '../tropenBau';
-import { dachbild, dachflecken, dachhaus, flaeche, leinenSchmuck, schleudern, seilbock, schaumsaum, wattfilm, wellenband, wellentunnel, type Schnitt, type Dachhaus, type Rechteck } from './bau';
+import { dachbild, dachflecken, dachhaus, flaeche, leinenSchmuck, schleudern, seilbock, schaumsaum, wattfilm, wellenband, wellentunnel, type Schnitt, type Dachhaus } from './bau';
 
 /** Die beiden Wellen: Rücken, umgebogene Enden, Wellentunnel in der Mitte und dahinter das Floß mit dem Blasloch. */
 function welle(k: Kit): void {
@@ -31,7 +32,12 @@ function welle(k: Kit): void {
   schaumsaum(k, [-37.2, 111, 211.2, 136.7], -0.985, fuss, 3.4, 3);
   k.quad('woge', [[W.mitteW - 0.4, -0.984, FLOSS.z0], [W.mitteO + 0.4, -0.984, FLOSS.z0], [W.mitteO + 0.4, -0.984, W.fuss], [W.mitteW - 0.4, -0.984, W.fuss]], '#ffffff', [0, 0], { shadow: false });
   // Gischtfahnen über den Kämmen und um die Kurven
-  for (let x = W.west; x < W.ost; x += 9) if (Math.abs(x - mx) > 10) dunst(k, x, 6.6, W.kamm + 3, 17, 4.6, 0.5);
+  // in Gruppen: Wo die Lippe bricht, steigt es hoch auf, dazwischen bleibt nur ein Hauch
+  for (let x = W.west, i = 0; x < W.ost; x += 4.5 + 2.5 * Math.abs(Math.sin(i * 2.4)), i++) {
+    if (Math.abs(x - mx) <= 10) continue;
+    const b = 0.5 + 0.5 * Math.sin(x * 0.23 + 0.8) * Math.sin(x * 0.091 + 2);
+    dunst(k, x, 6.2 + b * 1.7, W.kamm + 2.6 + (i % 3) * 0.9, 6 + b * 10, 2 + b * 4.6, 0.22 + b * 0.5);
+  }
   for (const s of [...ost.slice(0, 24), ...west.slice(-26)].filter((_, i) => i % 5 === 0)) dunst(k, s.x + s.ox * 3, 6.4, s.z + s.oz * 3, 13, 4.4, 0.45);
   floss(k);
 }
@@ -52,27 +58,6 @@ function floss(k: Kit): void {
   jukung(k, at(x0 - 4.2, -1.45, z0 + 8, 12), '#2f8f94', '#e2b33a', 3, 7, ['#d9382e', '#f6f1e6']); jukung(k, at(x1 + 4.4, -1.45, z0 + 10, -14), '#c9502f', '#efe6d2', 5, 7, ['#e2b33a', '#2f8f94']);
 }
 
-/** Bambusturm unter einem Deck: Stangengerüst mit Kreuzen, geflochtene Wände, Grasdachkränze in jedem Stock. */
-function bambusturm(k: Kit, r: Rechteck & { readonly y: number }, seed: number): void {
-  const q = rng(seed), st = 4.6, n = Math.max(2, Math.round(r.y / st));
-  for (const c of ['north', 'south', 'east', 'west'] as const) {
-    const f = wallFrame(c, r.x0 - 0.3, r.z0 - 0.3, r.x1 + 0.3, r.z1 + 0.3, -0.5), w = (c === 'north' || c === 'south' ? r.x1 - r.x0 : r.z1 - r.z0) + 0.6, H = r.y + 0.4, m = Math.round(w / 4.2);
-    k.quad('bamboo', [f.p(0, 0, 0), f.p(w, 0, 0), f.p(w, H, 0), f.p(0, H, 0)], '#d8b47c');
-    for (let i = 0; i <= m; i++) k.tube('bambooPole', [f.p((i * w) / m, 0, 0.18), f.p((i * w) / m, H, 0.18)], 0.15, 8, '#cfa45c');
-    for (let l = 0; l < n; l++) {
-      const y0 = (l * H) / n, y1 = ((l + 1) * H) / n;
-      for (let i = 0; i < m; i++) {
-        const a = (i * w) / m, b = ((i + 1) * w) / m;
-        if ((i + l) % 2 === 0) for (const [u, v] of [[a, b], [b, a]] as const) k.tube('bambooPole', [f.p(u, y0, 0.24), f.p(v, y1, 0.24)], 0.07, 6, '#e0bd78');
-        else if (l > 0 && q() < 0.75) { k.box('dark', f, a + 0.7, b - 0.7, y0 + 0.9, y1 - 1, 0.02, 0.05, '#3a2a1c', 'b'); k.box('glow', f, a + 0.9, b - 0.9, y0 + 1, y1 - 1.3, 0.05, 0.07, [1.0, 0.62, 0.28], 'bltru'); k.box('teak', f, a + 0.6, b - 0.6, y0 + 0.7, y0 + 0.9, 0.02, 0.5, '#8a5f3c', 'b'); }
-      }
-      if (l > 0) { k.tube('bambooPole', [f.p(-0.3, y0, 0.3), f.p(w + 0.3, y0, 0.3)], 0.12, 7, '#b98a48'); grasfranse(k, f, -0.4, w + 0.4, y0 + 0.2, 1.3, 0.8); }
-    }
-    grasfranse(k, f, -0.2, w + 0.2, H - 0.06, 0.8, 0.5);
-    lightChain(k, f.p(0.3, H - 1.1, 1.1), f.p(w - 0.3, H - 1.1, 1.1), 0.7, { gap: 0.9, every: 6, power: 0.5, halo: 0.3 });
-  }
-}
-
 /** Drachen: Körper aus zwei Flügelbögen, langer Schweif. Mitte, Größe, Farben. */
 function drachen(k: Kit, x: number, y: number, z: number, s: number, yaw: number, c: readonly [Tint, Tint, Tint], schweif: number): void {
   const f = at(x, y, z, yaw), P = (a: number, h: number, d: number): P3 => f.p(a * s, h * s, d * s);
@@ -91,18 +76,19 @@ function drachen(k: Kit, x: number, y: number, z: number, s: number, yaw: number
   for (let i = 0; i < m; i++) { const w = 0.09 * s * (1 - (i / m) * 0.7), v = 0.09 * s * (1 - ((i + 1) / m) * 0.7); k.quad('cloth', [S(i, -w), S(i + 1, -v), S(i + 1, v), S(i, w)], c[Math.floor(i / 2) % 3]!, [i, 0]); }
 }
 
+const HOTEL: readonly Resort[] = [{ putz: '#ece4d4', holz: '#7d5a3b', ziegel: '#a4583a', seed: 50 }, { putz: '#d9b48c', holz: '#5f452f', ziegel: '#8f4f38', seed: 51 }, { putz: '#e6ded0', holz: '#8a6646', ziegel: '#9c6244', seed: 52 }, { putz: '#c9d0c2', holz: '#6b4d34', ziegel: '#a4583a', seed: 53 }];
 const VILLEN: readonly (readonly [string, Dachhaus])[] = [
   ['C-VILLA1', { tint: '#efe6d6', seed: 31, front: 'swo', trim: '#6f5238', awn: '#c9502f' }], ['C-VILLA2', { tint: '#e3cdb0', seed: 32, front: 'swo', trim: '#2f7f8a' }], ['C-VILLA3', { tint: '#c9d3c0', seed: 33, front: 'swo', trim: '#8a5f3c', awn: '#e2b33a' }], ['C-VILLA4', { tint: '#efe6d6', seed: 34, front: 'swo', trim: '#3a4a4c' }], ['C-VILLAW', { tint: '#e0b49a', seed: 35, front: 'osn', trim: '#2f7f8a', awn: '#efe0c4' }],
 ];
 
 export function dressCangguWeit(k: Kit, built: BuiltLevel): void {
-  for (const [i, id] of ['C-TURM', 'C-TURMSUED', 'C-TURMMEER', 'C-TURMNORD'].entries()) { const f = flaeche(built, id); bambusturm(k, f, 50 + i); for (const [x, z] of [[f.x0 + 1.6, f.z1 - 1.6], [f.x1 - 1.6, f.z1 - 1.6]] as const) topf(k, x, f.y, z, 0.42, i + Math.round(x), 'banane'); }
+  for (const [i, id] of ['C-TURM', 'C-TURMSUED', 'C-TURMMEER', 'C-TURMNORD'].entries()) { const f = flaeche(built, id); resort(k, f, HOTEL[i]!); for (const [x, z] of [[f.x0 + 1.6, f.z1 - 1.6], [f.x1 - 1.6, f.z1 - 1.6]] as const) topf(k, x, f.y, z, 0.42, i + Math.round(x), 'banane'); }
   // Grasdach und Tor auf dem hohen Turm, hinter der Rampe
   thatchHip(k, at(227, 26, 39.6, 270), -3.6, 3.6, -1.4, 3.6, 4.4, 3.4, 1.2);
   for (const z of [36.4, 42.8]) for (const x of [223.4, 227.4]) k.tube('bambooPole', [[x, 26, z], [x, 30.6, z]], 0.13, 8, '#cfa45c');
   for (const [id, s] of VILLEN) {
     const f = flaeche(built, id);
-    dachhaus(k, f, { ...s, fern: 'facA', stock: 3.9, breite: 5 });
+    dachhaus(k, f, { ...s, kranz: '#c08a72', fern: 'facA', stock: 3.9, breite: 5 });
     dachflecken(k, f, s.seed, ['#c9bda4', '#8f8474', '#a8937a']);
     for (const c of [SOUTH, id === 'C-VILLAW' ? EAST : SOUTH]) { const w = c === SOUTH ? f.x1 - f.x0 : f.z1 - f.z0; grasfranse(k, new Frame(c === SOUTH ? [f.x0, f.y - 0.1, f.z1 + 0.3] : [f.x1 + 0.3, f.y - 0.1, f.z1], c), 0, w, -0.1, 0.9, 0.6); }
     for (const [x, z] of [[f.x0 + 1.5, f.z1 - 1.5], [f.x1 - 1.5, f.z1 - 1.5]] as const) topf(k, x, f.y, z, 0.4, Math.round(x) + s.seed, 'bluete');

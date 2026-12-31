@@ -36,6 +36,22 @@ describe('Aus dem Weg geschubst', () => {
     const s = new Schubser([einer], FREI), r = lage(); s.schritt(r); r.t += B; r.z = 40; s.schritt(r); expect(was(r)).toEqual([]);
   });
 
+  it('ein Schlag mit dem Brett trifft alle davor, auch aus dem Stand, und niemanden dahinter oder zu weit weg', () => {
+    const leute = [{ x: 0, y: 0, z: 1.4, ph: 0.8 }, { x: 0.9, y: 0, z: 1, ph: 0.6 }, { x: 0, y: 0, z: -1.2, ph: 0.7 }, { x: 0, y: 0, z: 2.6, ph: 0.9 }, { x: 0, y: 3, z: 1, ph: 0.5 }];
+    const s = new Schubser(leute, FREI), r = lage({ x: 0, z: 0, tempo: 0 });
+    s.schritt(r);
+    fahr(s, r, 0.2);
+    expect(was(r)).toEqual([]);
+    r.hieb = { n: r.hieb.n + 1, x: 0, y: 0, z: 0, dx: 0, dz: 1 };
+    fahr(s, r, 0.5);
+    expect(s.wer.map((g) => g.seit < 2)).toEqual([true, true, false, false, false]);
+    // Weg vom Schläger, nicht auf ihn zu
+    expect(s.wer[0]!.dz).toBeGreaterThan(0.8);
+    r.z = -3;
+    fahr(s, r, 12);
+    expect(s.wer.every((g) => g.phase === 'ruhe')).toBe(true);
+  });
+
   it('niemand landet in der Wand oder über dem Abgrund', () => {
     const nurLinks: Boden = (_a, _b, _c, x) => (x < 0.3 && x > -3 ? 0 : null), s = new Schubser([einer], nurLinks), r = lage({ x: -0.4 }), g = s.wer[0]!;
     s.schritt(r);

@@ -4,7 +4,7 @@
  */
 
 import { artUv, type LeafName } from './art';
-import { Frame, scale, type Kit, type P3, type Tint } from './kit';
+import { Frame, rgb, scale, type Kit, type P3, type Tint } from './kit';
 import { rng } from './noise';
 import { surfboard, shopfront, type Quarter, type ShopSpec } from './ortBau';
 import { baliQuad } from './ortKunstBali';
@@ -54,6 +54,8 @@ export function laneField(lanes: readonly Lane[]): Field {
   return (x, z) => {
     let m = 1e9;
     for (const [ax, az, bx, bz, h] of segs) {
+      // Weiter weg als der nächste bisher: gleich weiter
+      if (Math.max(Math.min(ax, bx) - x, x - Math.max(ax, bx), Math.min(az, bz) - z, z - Math.max(az, bz)) - h >= m) continue;
       const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
       m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t) - h);
     }
@@ -65,7 +67,7 @@ export type Rect4 = readonly [x0: number, z0: number, x1: number, z1: number];
 export const inRect = ([x0, z0, x1, z1]: Rect4): Field => (x, z) => Math.min(x - x0, x1 - x, z - z0, z1 - z);
 
 /** Belag überall dort, wo f > 0 ist, mit glattem Rand. edge bekommt jedes Randstück (Innenseite links). */
-export function carpet(k: Kit, mat: LookId, [x0, z0, x1, z1]: Rect4, y: number, f: Field, o: { res?: number; tint?: Tint; edge?: (a: P3, b: P3) => void } = {}): void {
+export function carpet(k: Kit, mat: LookId, [x0, z0, x1, z1]: Rect4, y: number, f: Field, o: { res?: number; tint?: Tint; /** Sand läuft am Rand weich aus, außer dort, wo ihn Holz bedeckt. */ saum?: boolean; edge?: (a: P3, b: P3) => void } = {}): void {
   const nx = Math.max(1, Math.ceil((x1 - x0) / (o.res ?? 1))), nz = Math.max(1, Math.ceil((z1 - z0) / (o.res ?? 1)));
   const X = (i: number): number => x0 + ((x1 - x0) * i) / nx, Z = (j: number): number => z0 + ((z1 - z0) * j) / nz;
   const v: number[][] = Array.from({ length: nx + 1 }, (_, i) => Array.from({ length: nz + 1 }, (_, j) => f(X(i), Z(j))));
@@ -83,6 +85,14 @@ export function carpet(k: Kit, mat: LookId, [x0, z0, x1, z1]: Rect4, y: number, 
     });
     k.poly(mat, out, out.map((p): [number, number] => [p[0], -p[2]]), o.tint ?? '#ffffff', { normal: [0, 1, 0], shadow: false });
     if (cut.length === 2 && o.edge) o.edge(cut[0]!, cut[1]!);
+    if (cut.length === 2 && mat === 'sand' && o.saum !== false) {
+      // Verwehter Saum, einen guten Meter breit
+      const t = rgb(o.tint ?? '#ffffff'), aus: Tint = [t[0] * 0.02, t[1] * 0.02, t[2] * 0.02], [p, q] = cut as [P3, P3], raus = (c: P3): P3 => { const n = steigung(f, c[0], c[2]); return [c[0] - n[0] * 1.3, y + 0.002, c[2] - n[1] * 1.3]; };
+      const innen = inRect([x0, z0, x1, z1]), am = (c: P3): Tint => { const g = Math.max(0.02, Math.min(1, innen(c[0], c[2]) / 2.5)); return [t[0] * g, t[1] * g, t[2] * g]; }; // am Rand des Belags läuft auch der Saum aus
+      const v: P3[] = [[p[0], y + 0.002, p[2]], [q[0], y + 0.002, q[2]], raus(q), raus(p)], c = [am(p), am(q), aus, aus];
+      if ((q[0] - p[0]) * (v[2]![2] - q[2]) - (q[2] - p[2]) * (v[2]![0] - q[0]) > 0) { v.reverse(); c.reverse(); }
+      k.poly('sandsaum', v, v.map((e): [number, number] => [e[0], -e[2]]), o.tint ?? '#ffffff', { normal: [0, 1, 0], tints: c, shadow: false });
+    }
   };
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const a = [X(i), Z(j + 1), v[i]![j + 1]!] as const, b = [X(i + 1), Z(j + 1), v[i + 1]![j + 1]!] as const, c = [X(i + 1), Z(j), v[i + 1]![j]!] as const, d = [X(i), Z(j), v[i]![j]!] as const;
@@ -101,6 +111,23 @@ export function wiese(k: Kit, r: Rect4, y: number, f: Field, seed: number, o: { 
       if (q() < (o.tufts ?? 0.55)) tuft(k, (a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2, 0.2 + q() * 0.22, Math.floor(q() * 900), 'grassGreen');
     },
   });
+}
+
+/**
+ * Wegleuchten im Grünstreifen: ein Pfahl aus Lavastein mit Holzdach, alle paar Meter eine, immer neben dem Weg. Tags milchiges Glas, nachts
+ * brennt sie und legt einen warmen Kreis auf Weg und Gras (gebacken, kostet im Spiel nichts).
+ */
+export function wegleuchten(k: Kit, [x0, z0, x1, z1]: Rect4, y: number, f: Field, o: { abstand?: number; kraft?: number; farbe?: Tint; frei?: (x: number, z: number) => boolean } = {}): void {
+  const A = o.abstand ?? 11, steht: XZ[] = [];
+  for (let x = x0 + 1; x < x1 - 0.8; x += 0.8) for (let z = z0 + 1; z < z1 - 0.8; z += 0.8) {
+    const g = f(x, z);
+    if (g < 0.75 || g > 1.5 || o.frei?.(x, z) === false || steht.some((q) => Math.hypot(q[0] - x, q[1] - z) < A) || k.belegt.some((b) => Math.abs(b[1] - y) < 2 && Math.hypot(b[0] - x, b[2] - z) < b[3]) || k.nahLinie(x, y, z, 1.7)) continue;
+    steht.push([x, z]);
+    const w = x * 13 + z * 7;
+    k.block('lavaStone', x, y - 0.05, z, 0.26, 0.5, 0.26, '#8f867a', w); k.block('teak', x, y + 0.45, z, 0.3, 0.04, 0.3, '#5f4630', w);
+    k.block(k.nacht ? 'glow' : 'lack', x, y + 0.49, z, 0.18, 0.22, 0.18, k.nacht ? '#ffc680' : '#e6d6b4', w); k.block('teak', x, y + 0.71, z, 0.36, 0.05, 0.36, '#4d3826', w);
+    if (k.nacht) { k.halo([x, y + 0.6, z], 1.1, '#ffb868', 0.3); k.lamp([x, y + 1.7, z], o.farbe ?? '#ffb060', o.kraft ?? 46, 9); }
+  }
 }
 
 /** Steigung eines Felds, normiert: zeigt nach innen (f wächst). */
@@ -132,21 +159,32 @@ export function terrasse(k: Kit, r: Rect4, y: number, f: Field, seed: number, o:
     },
   });
   const uv = artUv('leaf', o.ripe ? 'riceGold' : 'rice'), H = o.h ?? 0.62;
-  for (let z = r[1] + 0.5; z < r[3] - 0.4; z += sp) for (let x = r[0] + 0.5; x < r[2] - 0.4; x += sp * 1.35) {
-    const px = x + (q() - 0.5) * 0.16, pz = z + (q() - 0.5) * 0.14;
-    if (g(px, pz) < 0.12) continue;
-    const s = H * (0.85 + q() * 0.35), l = (o.ripe ? 0.58 : 0.84) + q() * 0.3, w = sp * 1.15, a = q() < 0.5 ? 0.35 : -0.35, c = Math.cos(a) * w * 0.7, d = Math.sin(a) * w * 0.7;
-    k.art('leafT', [[px - c, y + 0.08, pz - d], [px + c, y + 0.08, pz + d], [px + c, y + 0.1 + s, pz + d + 0.05], [px - c, y + 0.1 + s, pz - d + 0.05]], uv, [l, l, l * 0.95], [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+  // Stauden in Reihen, aber mal dicht und hoch, mal dünn: Wuchs in Flecken von zwei bis vier Metern. Unten im eigenen Schatten.
+  for (let z = r[1] + 0.5; z < r[3] - 0.4; z += sp) for (let x = r[0] + 0.5; x < r[2] - 0.4; x += sp * 1.2) {
+    const px = x + (q() - 0.5) * 0.34, pz = z + (q() - 0.5) * 0.3, fleck = 0.5 + 0.28 * Math.sin(px * 1.7 + seed + 1.3 * Math.sin(pz * 0.9)) + 0.22 * Math.sin(pz * 2.1 - px * 0.8 + seed * 2);
+    if (g(px, pz) < 0.12 || q() > 0.55 + fleck * 0.7) continue;
+    const l = (o.ripe ? 0.54 : 0.74) + q() * 0.22 + fleck * 0.2, gelb = 1 + (q() - 0.4) * 0.22, t = [l * gelb, l, l * 0.82] as const, u = [t[0] * 0.4, t[1] * 0.44, t[2] * 0.4] as const, dreh = q() * 3.14;
+    for (let i = 0; i < 2; i++) {
+      const s = H * (0.62 + q() * 0.3 + fleck * 0.42), w = sp * (0.5 + q() * 0.34), e = dreh + i * 1.35 + q() * 0.4, c = Math.cos(e) * w * 0.7, d = Math.sin(e) * w * 0.7, nx = (q() - 0.5) * 0.24, nz = (q() - 0.5) * 0.24, vor = i % 2 === 0;
+      k.poly('leafT', [[px - c, y + 0.05, pz - d], [px + c, y + 0.05, pz + d], [px + c * 1.2 + nx, y + 0.08 + s, pz + d * 1.2 + nz], [px - c * 1.2 + nx, y + 0.08 + s, pz - d * 1.2 + nz]], [[uv[vor ? 0 : 2], uv[1]], [uv[vor ? 2 : 0], uv[1]], [uv[vor ? 2 : 0], uv[3]], [uv[vor ? 0 : 2], uv[3]]], t, { normals: [[0, 1, 0], [0, 1, 0], [nx, 1, nz], [nx, 1, nz]], tints: [u, u, t, t] });
+    }
   }
 }
 
 /** Strauch: Laubkarten auf einer Halbkugel, wirkt von allen Seiten rund. */
-export function strauch(k: Kit, x: number, y: number, z: number, s: number, seed: number, name: LeafName = 'broad'): void {
+export function strauch(k: Kit, x: number, y: number, z: number, s: number, seed: number, name: LeafName = 'broad', glieder = s > 2.6 ? 1 : 2, blau = 0.92): void {
   if (k.zu(x, z, 1, y + s)) return;
   const r = rng(seed * 173 + 9), n = 9;
+  // Vier von zehn sind gescannte Büsche, Farne und Blattpflanzen: Sie werfen echte Schatten und haben Tiefe.
+  if (name === 'broad' && s < 2.7 && !k.ungeteilt) {
+    const v = rng(seed * 311 + Math.round(x * 13 + z * 7))(), g = 0.72 + v * 9 % 1 * 0.36, o = { dreh: v * 3600 % 360, farbe: [g * 0.94, g, g * 0.82] as const };
+    if (v < 0.26) { k.fundus((['busch_a', 'busch_b', 'busch_c', 'busch_d'] as const)[seed & 3]!, [x, y - 0.12 * s, z], { ...o, mass: s * 0.72 }); return; }
+    if (v < 0.36) { k.fundus(seed % 2 ? 'pachira_d' : 'pachira_a', [x, y - 0.04, z], { ...o, mass: s * (seed % 2 ? 0.85 : 1.1) }); return; }
+    if (v < 0.46) { k.fundus(seed % 2 ? 'farn_b' : 'farn_c', [x, y - 0.03, z], { ...o, mass: s * 1.5 }); if (seed % 3 === 0) k.fundus('calathea_a', [x + 0.5 * s, y - 0.02, z + 0.3 * s], { ...o, mass: s * 1.4 }); return; }
+  }
   for (let i = 0; i < n; i++) {
     const a = i * 2.4 + r() * 0.5, e = 1.35 - (i / n) * 1.15, c = Math.cos(e), d: P3 = [Math.cos(a) * c, Math.sin(e), Math.sin(a) * c], w = s * (0.5 + r() * 0.2), g = 0.42 + r() * 0.4;
-    k.leaf([x + d[0] * s * 0.16, y + s * 0.02, z + d[2] * s * 0.16], [d[0] * w * 1.1, d[1] * w * 1.15, d[2] * w * 1.1], [-Math.sin(a) * w, 0, Math.cos(a) * w], name, [g, g, g * 0.92], [d[0] * 0.6, 0.9, d[2] * 0.6], 0.35, 2, 0.04);
+    k.leaf([x + d[0] * s * 0.16, y + s * 0.02, z + d[2] * s * 0.16], [d[0] * w * 1.1, d[1] * w * 1.15, d[2] * w * 1.1], [-Math.sin(a) * w, 0, Math.cos(a) * w], name, [g, g, g * blau], [d[0] * 0.6, 0.9, d[2] * 0.6], 0.35, glieder, 0.04);
   }
 }
 
@@ -158,7 +196,7 @@ export function laub(k: Kit, r: Rect4, y: number, f: Field, n: number, seed: num
   for (let i = 0; i < n; i++) {
     const x = r[0] + (r[2] - r[0]) * q(), z = r[1] + (r[3] - r[1]) * q(), v = f(x, z);
     if (v > 0.2 || q() > Math.exp((v + 0.3) * 0.9)) continue;
-    const a = q() * 6.283, l = 0.035 + q() * 0.05, w = l * (0.32 + q() * 0.2), c = Math.cos(a), d = Math.sin(a), P = (u: number, v2: number, h: number): P3 => [x + c * u - d * v2, y + 0.014 + h, z + d * u + c * v2];
+    const a = q() * 6.283, l = 0.035 + q() * 0.05, w = l * (0.32 + q() * 0.2), c = Math.cos(a), d = Math.sin(a), P = (u: number, v2: number, h: number): P3 => [x + c * u - d * v2, y + 0.002 + h, z + d * u + c * v2];
     k.poly('paint', [P(-l, 0, 0), P(-l * 0.35, w, 0.008), P(l * 0.45, w * 0.75, 0.01), P(l, 0, 0.012), P(l * 0.45, -w * 0.75, 0.006), P(-l * 0.35, -w, 0.004)], [[0, 0], [l, w], [l, w], [l * 2, 0], [l, -w], [l, -w]], scale(tints[Math.floor(q() * tints.length)]!, 0.7 + q() * 0.5), { normal: [0, 1, 0], shadow: false });
   }
 }
@@ -182,7 +220,7 @@ export function fugenmoos(k: Kit, r: Rect4, y: number, f: Field, dens: number, s
   const q = rng(seed * 47 + 3);
   const strich = (x0: number, z0: number, dx: number, dz: number, l: number): void => {
     for (let s = 0; s < l; ) {
-      const e = 0.12 + q() * 0.5, w = 0.008 + q() * 0.02, v = f(x0 + dx * s, z0 + dz * s);
+      const e = 0.05 + q() * 0.17, w = 0.004 + q() * 0.009, v = f(x0 + dx * s, z0 + dz * s);
       if (v < 0.2 && q() < dens * Math.exp((v + 0.4) * 0.35)) {
         const a: P3 = [x0 + dx * s, y + 0.006, z0 + dz * s], b: P3 = [a[0] + dx * e, a[1], a[2] + dz * e], m: P3 = [(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2], n = [dz * w, dx * w] as const;
         k.poly('grass', [a, [m[0] + n[0], a[1], m[2] + n[1]], b, [m[0] - n[0], a[1], m[2] - n[1]]].reverse() as P3[], [[0, 0], [e / 2, w], [e, 0], [e / 2, -w]], '#cfd3a0', { normal: [0, 1, 0], shadow: false });
@@ -366,7 +404,7 @@ export function hausseite(k: Kit, f: Frame, H: number, parts: readonly Front[], 
     a += p.w;
   });
   for (const e of [0, a]) k.box('teak', f, e - 0.14, e + 0.14, 0, H, -0.14, 0.14, '#7d5a3c', '');
-  k.box('teak', f, -0.2, a + 0.2, H - 0.2, H, -0.1, 0.14, '#8a6442', 'b');
+  k.box('teak', f, -0.2, a + 0.2, H - 0.2, H, -0.1, 0.155, '#8a6442', 'b');
 }
 
 // --- Kleinkram --------------------------------------------------------------------------------------------------------------------------------
@@ -483,9 +521,10 @@ function agaveBau(k: Kit, x: number, y: number, z: number, s: number, seed: numb
     const P = (t: number, u: number, o: number): P3 => [x + c * Math.cos(e) * l * t - d * u, y + Math.sin(e) * l * t - 0.12 * t * t * l + o, z + d * Math.cos(e) * l * t + c * u];
     for (const [u0, u1] of [[-1, 0], [0, 1]] as const) {
       const q = [P(0, u0 * w * 0.7, u0 ? 0.03 * s : 0), P(0, u1 * w * 0.7, u1 ? 0.03 * s : 0), P(0.5, u1 * w, u1 ? 0.05 * s : 0), P(0.5, u0 * w, u0 ? 0.05 * s : 0)] as const, t = [q[3], q[2], P(1, 0, 0)] as const;
+      const unter = (l: readonly P3[]): P3[] => l.map((p): P3 => [p[0], p[1] - 0.012, p[2]]).reverse();
       for (const f of [1, -1]) {
-        k.poly('cloth', f > 0 ? q : [...q].reverse(), [[0, 0], [w, 0], [w, l], [0, l]], scale(T, f > 0 ? 1 : 0.8), { normal: [c * 0.3, 0.9, d * 0.3], shadow: false });
-        k.poly('cloth', f > 0 ? t : [...t].reverse(), [[0, 0], [w, 0], [w, l]], scale(T, f > 0 ? 1.08 : 0.86), { normal: [c * 0.3, 0.9, d * 0.3], shadow: false });
+        k.poly('cloth', f > 0 ? q : unter(q), [[0, 0], [w, 0], [w, l], [0, l]], scale(T, f > 0 ? 1 : 0.8), { normal: [c * 0.3, 0.9, d * 0.3], shadow: false });
+        k.poly('cloth', f > 0 ? t : unter(t), [[0, 0], [w, 0], [w, l]], scale(T, f > 0 ? 1.08 : 0.86), { normal: [c * 0.3, 0.9, d * 0.3], shadow: false });
       }
     }
   }
@@ -541,8 +580,8 @@ function weich(x: number, y: number, seed: number): number {
  * Steilküste aus Kalk: große Pfeiler und Buchten, Bänke mit Vorsprüngen, dunkle Wasserfahnen, unten eine Hohlkehle. Der Linienzug läuft
  * von außen gesehen von rechts nach links (wie cliff). gruen = Büsche je 100 m² auf den Bänken.
  */
-export function steilwand(k: Kit, path: readonly XZ[], y0: number, y1: number, seed: number, o: { amp?: number; notch?: number; cell?: number; gruen?: number; nass?: number; mat?: 'limestone' | 'lavaStone'; oben?: (x: number, z: number) => number } = {}): void {
-  const H = y1 - y0, amp = o.amp ?? 1.6, cell = o.cell ?? 1.5, rows = Math.max(2, Math.round(H / (cell * 0.8)));
+export function steilwand(k: Kit, path: readonly XZ[], y0: number, y1: number, seed: number, o: { amp?: number; notch?: number; cell?: number; gruen?: number; nass?: number; mat?: 'limestone' | 'lavaStone'; oben?: (x: number, z: number) => number; /** Vorspringende Pfeiler mit Rinnen dazwischen, so viele Meter tief. */ pfeiler?: number } = {}): void {
+  const pf = o.pfeiler ?? 0, H = y1 - y0, amp = o.amp ?? 1.6, cell = o.cell ?? 1.5, rows = Math.max(2, Math.round(H / (cell * 0.8)));
   const raw: { x: number; z: number; nx: number; nz: number; s: number }[] = [];
   let s0 = 0;
   for (let i = 0; i + 1 < path.length; i++) {
@@ -558,7 +597,9 @@ export function steilwand(k: Kit, path: readonly XZ[], y0: number, y1: number, s
     return { ...p, nx: nx / l, nz: nz / l };
   });
   /** 0 in der Kehle unter einer Bank, 1 an ihrer Kante. */
-  const bankAn = (s: number, y: number): number => { const b = (((y / 3.1 + weich(s / 19, 3, seed) * 1.4) % 1) + 1) % 1; return b < 0.75 ? b / 0.75 : (1 - b) / 0.25; };
+  const bankAn = (s: number, y: number): number => { const b = (((y / 3.1 + weich(s / 19, 3, seed) * 1.4 + weich(s / 9, y / 5, seed + 8) * 1.6) % 1) + 1) % 1; return b < 0.75 ? b / 0.75 : (1 - b) / 0.25; };
+  /** 0 in der Rinne, 1 auf dem Rücken eines Pfeilers. Die Rinnen laufen leicht schräg und werden nach oben flacher. */
+  const pfeil = (s: number, y: number): number => { const q = s + y * 0.12 + 5 * weich(s / 21, y / 17, seed + 21), a = Math.abs(2 * weich(q / 5.6, 3, seed + 22) - 1), b = Math.abs(2 * weich(q / 2.3, y / 19, seed + 23) - 1); return 0.72 * Math.min(1, a * 1.7) + 0.28 * Math.min(1, b * 1.6); };
   const P = (i: number, j: number): P3 => {
     const p = pts[rund ? (i + pts.length - 1) % (pts.length - 1) : Math.min(pts.length - 1, Math.max(0, i))]!, t = Math.min(rows, Math.max(0, j)) / rows, y = y0 + ((o.oben?.(p.x, p.z) ?? y1) - y0) * t;
     // Rundum laufender Fels: auf den letzten Metern in die Unebenheiten des Anfangs überblenden, sonst klafft die Naht.
@@ -567,7 +608,7 @@ export function steilwand(k: Kit, path: readonly XZ[], y0: number, y1: number, s
   };
   const tiefe = (s: number, y: number, t: number): number => {
     const bank = bankAn(s, y);
-    return amp * (1.5 * (weich(s / 15, y / 26, seed) - 0.5) + 0.95 * (weich(s / 5.2, y / 8, seed + 1) - 0.5) + 0.42 * (weich(s / 1.9, y / 1.5, seed + 2) - 0.5) + 0.62 * bank) - t * H * 0.07 - (o.notch ?? 0) * Math.exp(-t * 8) * (0.6 + 0.8 * weich(s / 7, 9, seed));
+    return amp * (1.5 * (weich(s / 15, y / 26, seed) - 0.5) + 0.95 * (weich(s / 5.2, y / 8, seed + 1) - 0.5) + 0.42 * (weich(s / 1.9, y / 1.5, seed + 2) - 0.5) + 0.4 * bank + 0.11) - t * H * 0.07 - (o.notch ?? 0) * Math.exp(-t * 8) * (0.6 + 0.8 * weich(s / 7, 9, seed)) + (pf ? pf * pfeil(s, y) * (1 - 0.92 * t ** 1.2) : 0);
   };
   const N = (i: number, j: number): P3 => {
     const a = P(i - 1, j), b = P(i + 1, j), c = P(i, j - 1), e = P(i, j + 1), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const, v = [e[0] - c[0], e[1] - c[1], e[2] - c[2]] as const;
@@ -576,12 +617,14 @@ export function steilwand(k: Kit, path: readonly XZ[], y0: number, y1: number, s
   };
   const C = (i: number, j: number): Tint => {
     const p = pts[i]!, y = y0 + (H * j) / rows, band = weich(p.s / 30, y / 1.3, seed + 4), fahne = weich(p.s / 1.7, y / 17, seed + 5) > 0.62 ? 0.74 : 1;
-    const g = (0.72 + 0.34 * weich(p.s / 8, y / 4.5, seed + 3) + 0.12 * (band - 0.5)) * (0.66 + 0.42 * Math.min(1, bankAn(p.s, y) * 1.6)) * fahne * (o.nass !== undefined && y < o.nass ? 0.5 : 1);
+    const g = (0.72 + 0.34 * weich(p.s / 8, y / 4.5, seed + 3) + 0.12 * (band - 0.5)) * (0.66 + 0.42 * Math.min(1, bankAn(p.s, y) * 1.6)) * fahne * (pf ? 0.4 + 0.68 * pfeil(p.s, y) : 1) * (o.nass !== undefined && y < o.nass ? 0.5 : 1);
     return [g, g * (fahne < 1 ? 0.99 : 0.965 + band * 0.04), g * (fahne < 1 ? 0.98 : 0.86 + band * 0.12)];
   };
+  // Bildhöhe nach Weg über die Bänke, nicht nach Höhe: sonst zieht sich die Körnung auf den Vorsprüngen zu Zickzackstreifen
+  const weg = pts.map((_, i) => { let w = y0, a = P(i, 0); return Array.from({ length: rows + 1 }, (_, j) => { const b = P(i, j); w += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); a = b; return w; }); });
   for (let i = 0; i + 1 < pts.length; i++) for (let j = 0; j < rows; j++) {
-    const c = [[i + 1, j], [i, j], [i, j + 1], [i + 1, j + 1]] as const, v = (q: number): number => y0 + (H * q) / rows;
-    k.poly(o.mat ?? 'limestone', c.map(([a, b]) => P(a, b)), c.map(([a, b]): [number, number] => [pts[a]!.s, v(b)]), '#ffffff', { normals: c.map(([a, b]) => N(a, b)), tints: c.map(([a, b]) => C(a, b)) });
+    const c = [[i + 1, j], [i, j], [i, j + 1], [i + 1, j + 1]] as const;
+    k.poly(o.mat ?? 'limestone', c.map(([a, b]) => P(a, b)), c.map(([a, b]): [number, number] => [pts[a]!.s, weg[a]![b]!]), '#ffffff', { normals: c.map(([a, b]) => N(a, b)), tints: c.map(([a, b]) => C(a, b)) });
   }
   const r = rng(seed * 29 + 1);
   for (let n = 0; n < ((o.gruen ?? 0) * s0 * H) / 100; n++) {

@@ -14,7 +14,8 @@ import { createLevelView } from '../render/levelView';
 import { createLighting } from '../render/lighting';
 import { createNpcFigure } from '../render/npc';
 import { createPostChain } from '../render/post';
-import { ZEILEN, type Sprecher, type Zeile } from '../story/drehbuch';
+import { ZEILEN as DREHBUCH, type Sprecher, type Zeile } from '../story/drehbuch';
+import { GESPRAECH_SAETZE } from '../story/gespraeche';
 import { TUNING } from '../core/tuning';
 import { warmScene, type Stage, type StageScene } from '../app/stage';
 import { hole, raeumeBesetzung, type Darsteller, type Rolle } from './besetzung';
@@ -23,8 +24,11 @@ import type { P3, Puppe } from './puppe';
 
 const LIPPEN = lippen as Readonly<Record<string, { readonly dauer: number; readonly ende: number; readonly laute: string }>>;
 
+/** Sätze aus dem Drehbuch und aus den kurzen Gesprächen, beide liegen als Aufnahme vor. */
+const ZEILEN: Readonly<Record<string, Zeile>> = { ...DREHBUCH, ...Object.fromEntries(GESPRAECH_SAETZE.map((s) => [s.id, { ...s, ton: true }])) };
+
 /** Wohin die Kamera sieht: ein Punkt oder das Gesicht einer Figur mit Versatz. */
-export type Blickpunkt = P3 | { readonly wer: string; readonly plus?: P3 };
+export type Blickpunkt = P3 | { readonly wer: string; readonly plus?: P3 } | ((r: Regie) => Vector3);
 export interface Kamera {
   readonly von: P3;
   readonly auf: Blickpunkt;
@@ -41,11 +45,13 @@ export interface Kamera {
   /** Licht von der anderen Seite. */
   readonly lichtSeite?: 1 | -1;
 }
-export const ROLLE_VON: Readonly<Record<Sprecher, readonly string[]>> = { SUB: ['sub'], RUDI: ['rudi'], KAISER: ['kaiser'], VAL: ['val'], CASS: ['cass2', 'cass'], PITT: ['pitt'], WANDA: ['wanda'], ANMELDUNG: ['anmeldung'], MIKA: ['mika'], BREAKER: ['breaker'] };
+export const ROLLE_VON: Readonly<Record<Sprecher, readonly string[]>> = { SUB: ['sub'], RUDI: ['rudi'], KAISER: ['kaiser'], VAL: ['val'], CASS: ['cass2', 'cass'], PITT: ['pitt'], WANDA: ['wanda'], ANMELDUNG: ['anmeldung'], MIKA: ['mika'], BREAKER: ['breaker'], LIO: ['lio'], NINO: ['nino'], MAESTRO: ['maestro'] };
 
 export interface Einstellung {
   readonly quelle?: 'funk' | 'telefon';
   readonly kam: Kamera;
+  /** Schnitte innerhalb der Einstellung: ab dieser Sekunde gilt die nächste Kamera, die Zeile läuft weiter. */
+  readonly dann?: readonly (readonly [ab: number, kam: Kamera])[];
   /** Gegenschnitt in eine zweite Karte, ohne Ladeblende mitten im Dialog. */
   readonly wechsel?: LevelId;
   readonly zeile?: string;
@@ -59,6 +65,8 @@ export interface Einstellung {
 export interface Film {
   readonly id: string;
   readonly ort: LevelId;
+  /** Bei Tageslicht. Sonst spielt der Film nachts. */
+  readonly tag?: boolean;
   readonly besetzung: Readonly<Record<string, Rolle>>;
   readonly aufbau: (r: Regie) => void;
   readonly bilder: readonly Einstellung[];
@@ -72,6 +80,8 @@ export interface FilmLauf extends StageScene {
   readonly fertig: Promise<void>;
   /** Fahrplan zum Prüfen: springt an eine Stelle und zeichnet (dev/film). */
   readonly bilder: number;
+  /** Länge der laufenden Einstellung, nur für die Prüfbilder. */
+  readonly laenge?: number;
   weiter(): void;
   ueberspringen(): void;
   zuBild(i: number, t: number): void;
@@ -82,6 +92,8 @@ const BLENDE_S = 0.55, WORT_NACH_S = 0.28, WORT_VOR_S = 0.18, SCHATTEN_BOX_M = 9
 export class Regie {
   readonly welt = new Group();
   readonly nachPose = new Set<()=>void>();
+  /** Läuft, wenn die Kamera steht: für Papier, das man lesen soll. */
+  readonly nachKam = new Set<(k: PerspectiveCamera) => void>();
   readonly eigen = new Set<{dispose():void}>();
   readonly puppen: Record<string, Puppe> = {};
   readonly ton: FilmTon | null;
@@ -115,7 +127,7 @@ export async function createFilm(opts: { readonly stage: Stage; readonly film: F
   const [built, truppe] = await Promise.all([stage.level(film.ort), Promise.all(namen.map(([n, rolle]) => hole(rolle, n))), ton?.lade(zeilen.filter((id) => ZEILEN[id]?.ton))]) as [Awaited<ReturnType<Stage['level']>>, Darsteller[], void];
   RUMMEL.ruhig = true;
   RUMMEL.fans = { spieler: 1, gegner: 0, hitze: 0, hitzeG: 0, gx: 0, gy: 0, gz: 0, tat: { n: 0, art: 'start', t: -99, x: 0, y: 0, z: 0, kraft: 0 } };
-  setNacht(true);
+  setNacht(!film.tag);
   const lassLos = stage.halte(built.def.id, built.def.environment), env = stage.environment(built.def.environment), scene = new Scene();
   scene.background = env.background; scene.environment = env.environment; scene.fog = env.fog;
   scene.environmentIntensity = TUNING.RSKY_ENV_INTENSITY;
@@ -137,7 +149,7 @@ export async function createFilm(opts: { readonly stage: Stage; readonly film: F
   const haupt = new PointLight('#ffd9ab', 0, 14, 1.6), kante = new PointLight('#ffc48f', 0, 12, 1.6);
   scene.add(haupt, kante);
   namen.forEach(([n], i) => { const p = truppe[i]!.puppe; r.puppen[n] = p; r.welt.add(p.gruppe); });
-  const kam = new PerspectiveCamera(30, stage.width / stage.height, 0.08, 500);
+  const kam = new PerspectiveCamera(30, stage.width / stage.height, 0.08, 2200);
   const post = createPostChain(stage.renderer, scene, kam), snap = restSnapshot(film.ort);
 
   // Keine schwebenden Sammelbuchstaben im Film.
@@ -147,6 +159,7 @@ export async function createFilm(opts: { readonly stage: Stage; readonly film: F
   const fertig = new Promise<void>((ok) => { fertigMelden = ok; });
   const von = new Vector3(), auf = new Vector3(), aufB = new Vector3(), hilf = new Vector3(), seite = new Vector3();
   const punkt = (b: Blickpunkt, out: Vector3): Vector3 => {
+    if (typeof b === 'function') return out.copy(b(r));
     if (!('wer' in b)) return out.set(...b);
     r.p(b.wer).gesicht(out);
     return b.plus ? out.add(hilf.set(...b.plus)) : out;
@@ -175,11 +188,12 @@ export async function createFilm(opts: { readonly stage: Stage; readonly film: F
     if (b.zeile) r.bei(b.vor ?? WORT_VOR_S, () => sage(b.zeile!, b.quelle));
   };
   const kamera = (): void => {
-    const b = film.bilder[Math.min(nr, film.bilder.length - 1)]!, k = b.kam, u = Math.min(1, seit / Math.max(0.01, laenge)), e = u * u * (3 - 2 * u) * 0.5 + u * 0.5;
+    const b = film.bilder[Math.min(nr, film.bilder.length - 1)]!, dann = b.dann ?? [], j = dann.filter(([q]) => seit >= q).length - 1, k = j < 0 ? b.kam : dann[j]![1], ab = j < 0 ? 0 : dann[j]![0];
+    const u = Math.min(1, (seit - ab) / Math.max(0.01, (dann[j + 1]?.[0] ?? laenge) - ab)), e = u * u * (3 - 2 * u) * 0.5 + u * 0.5;
     von.set(...k.von); if (k.nach) von.lerp(hilf.set(...k.nach), e);
     punkt(k.auf, auf); if (k.aufNach) auf.lerp(punkt(k.aufNach, aufB), e);
     // Handkamera: ganz leichte Unruhe
-    const t = r.t + nr * 7;
+    const t = r.t + (nr + j) * 7;
     kam.position.copy(von).add(hilf.set(Math.sin(t * 0.7) + Math.sin(t * 1.3) * 0.5, Math.sin(t * 0.9 + 2) * 0.7, Math.sin(t * 0.6 + 4)).multiplyScalar(0.006));
     kam.lookAt(hilf.copy(auf).add(seite.set(Math.sin(t * 0.8 + 1), Math.sin(t * 1.1) * 0.7, 0).multiplyScalar(0.004)));
     const f = k.brenn + ((k.brennNach ?? k.brenn) - k.brenn) * e;
@@ -201,6 +215,7 @@ export async function createFilm(opts: { readonly stage: Stage; readonly film: F
     for (const p of Object.values(r.puppen)) p.update(dt);
     for(const f of r.nachPose)f();
     kamera();
+    for (const f of r.nachKam) f(kam);
     RUMMEL.t += dt;
     if (zweite?.group.visible && andererStand) zweite.update(andererStand, dt);
     else view.update(snap, dt);
@@ -223,6 +238,7 @@ export async function createFilm(opts: { readonly stage: Stage; readonly film: F
   return {
     fertig,
     bilder: film.bilder.length,
+    get laenge() { return laenge; },
     render(dt) {
       if (tot) return;
       seit += dt;

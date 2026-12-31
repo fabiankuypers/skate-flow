@@ -7,8 +7,9 @@
  */
 import { PLAKAT, WOLKEN } from '../../levels/weit/regenbogen';
 import { KARTON, PAPIER, TINTE, TON } from '../druck';
-import { scale, type Kit, type P3, type Tint } from '../kit';
+import { Frame, scale, type Kit, type P3, type Tint } from '../kit';
 import { rng } from '../noise';
+import { koffer } from './einrichtung';
 import type { Buehne } from './leben';
 import { RUMMEL } from './rummel';
 import { mod, TAU, weich, Wolke } from './spektakel/arroyo';
@@ -139,7 +140,7 @@ function mast(k: Kit, x: number, y: number, z: number, h: number, dx: number, dz
     for (const e of [-1, 1]) { const p: P3 = [x + e * dz * 1.6, y + h * 0.8 - 0.75, z - e * dx * 1.6]; k.tube('glow', [[p[0], p[1] - 0.42, p[2]], [p[0], p[1] + 0.42, p[2]]], [0.3, 0.38], 8, scale(GLUT, 1.5), { shadow: false }); k.halo(p, 1.9, GLUT, 0.8); }
     k.tube('glow', [[x, y + h, z], [x, y + h + 0.9, z]], [0.16, 0.02], 6, scale(farbe, 1.8), { shadow: false });
   });
-  k.lamp([x + dx * 4, y + 4.5, z + dz * 4], GLUT, 26);
+  k.lamp([x + dx * 4, y + 4.5, z + dz * 4], GLUT, 46, 15);
 }
 
 /** Lichterkette zwischen zwei Masten. */
@@ -167,6 +168,21 @@ function laternen(k: Kit): void {
   seite(6, (t) => [-5, 6 + 132 * t], 1, 0, (t) => t > 0.4 && t < 0.6);
   seite(6, (t) => [165, 6 + 132 * t], -1, 0, (t) => t > 0.4 && t < 0.65);
   for (const [x, y, z, dx, dz] of [[41, 44, -79, 1, -1], [109, 44, -79, -1, -1], [41, 44, -103, 1, 0], [109, 44, -103, -1, 0], [-74, 12, 67, 1, 1], [-43, 12, 61, -1, 1], [59, 12, 181, 1, -1], [101, 12, 181, -1, -1], [191, 8, 125, 1, -1], [222, 8, 74, -1, 1], [57, 12, 243, 1, 1], [107, 12, 283, -1, -1]] as const) mast(k, x, y, z, 7.5, dx, dz, ton(x + 80));
+  // Ketten quer über dem Startplatz, darunter warmes Licht in Pfützen auf dem Holz
+  for (const [i, z] of [-103, -79].entries()) {
+    kette(k, [41, 50.9, z], [75, 52.6, z + 1.5], i * 3); kette(k, [75, 52.6, z + 1.5], [109, 50.9, z], i * 3 + 2);
+    for (const x of [50, 63, 77, 90, 101]) k.lamp([x, 48.6, z + 0.8], x === 77 ? '#ffc27a' : GLUT, 30, 13);
+  }
+  // Technik an den Stirnseiten der Pflanzkästen: Transportkisten, schräge Monitorbox, warmes Licht von unten in die Blätter
+  const wuerfel = rng(541);
+  for (const [x, z, s] of [[45, -94.9, 1], [51, -108.9, 1], [51, -117.1, -1], [88, -101.9, 1], [88, -110.1, -1], [104, -93.9, 1]] as const) {
+    const f = new Frame([x, 44, z + s * 0.35], [0, 0, s]);
+    koffer(k, f, wuerfel, 0);
+    k.quad('riffel', [f.p(-0.95, 0.02, 0.86), f.p(-0.2, 0.02, 0.86), f.p(-0.2, 0.42, 0.52), f.p(-0.95, 0.42, 0.52)], '#30333a'); k.box('lack', f, -0.95, -0.2, 0, 0.42, 0.4, 0.52, '#15171b', 'b');
+    k.tube('guss', [f.p(0.62, 0, 0.55), f.p(0.62, 0.16, 0.55)], 0.11, 9, '#1b1d21'); k.tube('glow', [f.p(0.62, 0.16, 0.55), f.p(0.62, 0.18, 0.54)], 0.09, 9, '#ffb469', { shadow: false });
+    k.lamp([x, 45.4, z - s * 0.6], '#ff9c4a', 9, 7);
+  }
+  kette(k, [41, 50.9, -103], [41, 50.9, -79], 5); kette(k, [109, 50.9, -103], [109, 50.9, -79], 1);
 }
 
 export function dressNacht(k: Kit): void {

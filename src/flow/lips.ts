@@ -27,7 +27,17 @@ export interface LipPoint {
   readonly over: number;
 }
 
+/** Die Lippen je Karte und Kollisionswelt nur einmal: Beide ändern sich nie, und `gruppen` merkt sich die Reihen je Liste. */
+const LIPPEN = new WeakMap<CollisionWorld, WeakMap<BuiltLevel, readonly Lip[]>>();
 export function buildLips(level: BuiltLevel, col: CollisionWorld): readonly Lip[] {
+  let je = LIPPEN.get(col);
+  if (!je) LIPPEN.set(col, (je = new WeakMap()));
+  let lips = je.get(level);
+  if (!lips) je.set(level, (lips = findLips(level, col)));
+  return lips;
+}
+
+function findLips(level: BuiltLevel, col: CollisionWorld): readonly Lip[] {
   const out: Lip[] = [];
   for (const rail of level.rails) {
     if (rail.kind !== 'coping') continue;

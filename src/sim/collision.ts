@@ -55,7 +55,16 @@ const EMPTY: CollisionWorld = {
   surfaceIds: [],
 };
 
+/** One world per collider: both never change, and a restart or a test run asks for the same level again and again. */
+const WORLDS = new WeakMap<BuiltCollider, CollisionWorld>();
+
 export function createCollisionWorld(collider: BuiltCollider): CollisionWorld {
+  let world = WORLDS.get(collider);
+  if (!world) WORLDS.set(collider, (world = buildCollisionWorld(collider)));
+  return world;
+}
+
+function buildCollisionWorld(collider: BuiltCollider): CollisionWorld {
   if (collider.triangleCount === 0) return { ...EMPTY, surfaceIds: collider.surfaceIds };
   const geometry = new BufferGeometry();
   // Copy: MeshBVH writes an index into the geometry and reorders it; the collider stays untouched.

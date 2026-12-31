@@ -57,6 +57,11 @@ export class RummelLeiter {
       case 'schleuder': tat('schleuder', e.pos, 1); stoss(e.pos, 0.6); break;
       case 'flugring': tat('gap', e.pos, 0.4 + (0.6 * (e.nr + 1)) / e.von); break;
       case 'schub': tat('schleuder', e.pos, 0.7); stoss(e.pos, 0.6); break;
+      case 'schlag': {
+        const l = Math.hypot(e.dir.x, e.dir.z) || 1;
+        if (e.teil === 'treffer') RUMMEL.hieb = { n: RUMMEL.hieb.n + 1, x: RUMMEL.x, y: RUMMEL.y, z: RUMMEL.z, dx: e.dir.x / l, dz: e.dir.z / l };
+        break;
+      }
       case 'beute': if (e.art === 'krempel') tat('krach', e.pos, e.speed / 26); break;
       case 'station': tat('bank', e.pos, 0.6); break;
       case 'runde': tat('bank', e.pos, 1); stoss(e.pos, 1); break;

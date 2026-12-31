@@ -83,6 +83,13 @@ function muster(art: 'faust' | 'pfeil' | 'rampe') {
 }
 const schild = (w: number, h: number, map: CanvasTexture) =>
   new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map, side: DoubleSide, toneMapped: false, alphaTest: 0.5 }));
+/** Leuchtröhre (1) oder dunkles Stahlrohr drumherum (0), oben heller als unten. */
+function getoent<G extends BufferGeometry>(g: G, an: number): G {
+  const n = g.getAttribute('normal'), c: number[] = [];
+  for (let i = 0; i < n.count; i++) { const l = an ? 1.25 : 0.05 + 0.05 * n.getY(i) + 0.03 * n.getZ(i); c.push(l, l, l); }
+  g.setAttribute('color', new Float32BufferAttribute(c, 3));
+  return g;
+}
 /**
  * Beschleuniger: Leuchtpfeile schießen über das Band, Lichtbögen darüber zünden nacheinander in Fahrtrichtung. Fährt jemand darauf,
  * glüht alles auf. Die Pfeile laufen mit knapp zwei Wechseln je Sekunde an einer Stelle vorbei, damit nichts flackert.
@@ -96,23 +103,31 @@ function beschleuniger(x0: number, x1: number, z: number, richtung: 1 | -1, boeg
     uniforms: u,
     vertexShader: 'varying vec2 vP; uniform float uL; void main() { vP = vec2( uv.x * uL, uv.y * 8.0 - 4.0 ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
     fragmentShader: `varying vec2 vP; uniform float uT; uniform float uAn; uniform float uL;
+      float wurf( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 41.0 ); }
+      float korn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( wurf( i ), wurf( i + vec2( 1, 0 ) ), f.x ), mix( wurf( i + vec2( 0, 1 ) ), wurf( i + vec2( 1, 1 ) ), f.x ), f.y ); }
       void main() {
         float q = abs( vP.y ), weit = vP.x / uL, w = fwidth( vP.x ) + fwidth( vP.y );
         // Lamellen des Bandes
         float la = abs( fract( ( vP.x - uT * 13.0 ) / 1.0 ) - 0.5 );
         vec3 c = mix( vec3( 0.010, 0.022, 0.035 ), vec3( 0.028, 0.060, 0.085 ), smoothstep( 0.05, 0.05 + w, la ) );
+        // Gummi: Staub, blanke Laufspur in der Mitte, Schrammen in Fahrtrichtung
+        vec2 band = vec2( mod( vP.x - uT * 13.0, 400.0 ), vP.y );
+        float staub = korn( band * vec2( 0.8, 1.6 ) ) * 0.6 + korn( band * vec2( 3.1, 6.3 ) ) * 0.4, ritz = smoothstep( 0.78, 0.92, korn( band * vec2( 0.7, 26.0 ) ) );
+        c = mix( vec3( 0.017, 0.018, 0.021 ), vec3( 0.045, 0.045, 0.047 ), smoothstep( 0.05, 0.05 + w, la ) ) * ( 0.65 + 0.9 * staub ) + 0.03 * ritz + 0.012 * exp( - q * q * 0.5 );
         // Große Pfeile, nach vorn immer heller
         float f = fract( ( vP.x + q * 1.15 - uT * 13.0 ) / 8.0 ), d = abs( f - 0.5 ) * 8.0;
         float innen = 1.0 - smoothstep( 3.05, 3.05 + w, q );
-        float pfeil = ( 1.0 - smoothstep( 1.15, 1.15 + w, d ) ) * innen, hof = exp( -max( 0.0, d - 1.15 ) * 1.4 ) * innen;
+        // Jeder Pfeil: drei eingelassene Leuchtleisten im Gummi, die mittlere am hellsten
+        float leiste = 1.0 - smoothstep( 0.15, 0.15 + w, abs( abs( d - 0.29 ) - 0.29 ) ), glied = smoothstep( 0.46, 0.46 - w * 1.5, abs( fract( q * 1.6 ) - 0.5 ) );
+        float pfeil = leiste * mix( 1.0, glied, 0.55 ) * innen, hof = exp( -max( 0.0, d - 0.5 ) * 2.2 ) * innen;
         vec3 farbe = mix( vec3( 0.03, 0.85, 0.62 ), vec3( 0.75, 1.0, 0.16 ), weit );
-        c += farbe * ( pfeil * ( 0.95 + 0.9 * uAn ) + hof * ( 0.16 + 0.35 * uAn ) );
-        c += vec3( 0.55 ) * pfeil * ( 1.0 - smoothstep( 0.0, 0.7, d ) ) * ( 0.35 + 0.65 * uAn );
+        c += farbe * ( pfeil * ( 0.62 + 0.6 * uAn ) + hof * ( 0.045 + 0.1 * uAn ) );
+        c += vec3( 0.4 ) * pfeil * ( 1.0 - smoothstep( 0.0, 0.3, d ) ) * ( 0.2 + 0.6 * uAn );
         // Lauflicht an den Rändern, außen die Warnstreifen
         float lauf = pow( fract( weit * 2.0 - uT * 0.8 ), 3.0 );
-        c += farbe * ( 1.0 - smoothstep( 0.09, 0.09 + w, abs( q - 3.22 ) ) ) * ( 0.5 + 1.6 * lauf );
+        c += farbe * ( 1.0 - smoothstep( 0.09, 0.09 + w, abs( q - 3.22 ) ) ) * ( 0.3 + 0.9 * lauf );
         float rand = smoothstep( 3.38, 3.38 + w, q ), st = smoothstep( 0.25 - w, 0.25 + w, abs( fract( ( vP.x + q ) * 0.7 ) - 0.5 ) );
-        c = mix( c, mix( vec3( 0.016, 0.026, 0.036 ), vec3( 0.92, 0.42, 0.015 ), st ), rand );
+        c = mix( c, mix( vec3( 0.02, 0.021, 0.024 ), vec3( 0.42, 0.2, 0.012 ), st ) * ( 0.6 + 0.6 * korn( vP * 2.3 ) ), rand );
         gl_FragColor = vec4( c, 1.0 );
       }`,
   })));
@@ -120,8 +135,8 @@ function beschleuniger(x0: number, x1: number, z: number, richtung: 1 | -1, boeg
     // Die mittleren Bögen schweben, damit sie auf den Schienen daneben niemandem im Weg stehen
     const fuss = i === 0 || i === boegen.length - 1, w = fuss ? Math.PI : Math.PI * 0.6;
     const m = new Mesh(
-      mergeGeometries([...[[5.2, 0.13], [5.55, 0.06]].map(([r, d]) => new TorusGeometry(r, d, 8, 40, w).rotateZ((Math.PI - w) / 2)), ...(fuss ? [-1, 1] : []).map((s) => new BoxGeometry(0.75, 0.7, 0.5).translate(5.35 * s, 0.35, 0))].map((g) => g.toNonIndexed())),
-      new MeshBasicMaterial({ toneMapped: false }),
+      mergeGeometries([...[[5.2, 0.13, 0], [5.36, 0.045, 1], [5.55, 0.06, 0]].map(([r, d, an]) => getoent(new TorusGeometry(r, d, 8, 40, w).rotateZ((Math.PI - w) / 2), an!)), ...(fuss ? [-1, 1] : []).map((s) => getoent(new BoxGeometry(0.75, 0.7, 0.5).translate(5.35 * s, 0.35, 0), 0))].map((g) => g.toNonIndexed())),
+      new MeshBasicMaterial({ toneMapped: false, vertexColors: true }),
     );
     m.rotation.y = Math.PI / 2;
     m.position.set(x, 0, z);
@@ -140,8 +155,8 @@ function beschleuniger(x0: number, x1: number, z: number, richtung: 1 | -1, boeg
         // In einer Mission sehen die Bögen wie Ziele aus. Dort leuchtet nur das Band.
         m.visible = !RUMMEL.auftrag;
         if (!m.visible) return;
-        const p = (t * 1.1 - i * 0.2) % 1, h = 0.3 + 0.9 * voll * voll * Math.exp(-4 * p) + 0.8 * u.uAn.value;
-        m.material.color.setRGB(0.3 * h, h, 0.5 * h);
+        const p = (t * 1.1 - i * 0.2) % 1, h = 0.22 + 0.6 * voll * voll * Math.exp(-4 * p) + 0.8 * u.uAn.value;
+        m.material.color.setRGB(0.42 * h, 1.4 * h, 0.8 * h);
       });
     },
   };

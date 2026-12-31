@@ -7,6 +7,7 @@ import { RUMMEL } from './rummel';
 
 export const HIMMEL_FARBEN: Readonly<Record<string, readonly [string, string, string]>> = {
   arroyo: ['#ff3d7a', '#ff9a2e', '#7a3dff'], kohPhangan: ['#ff2ec8', '#2ee6ff', '#8a4dff'], canggu: ['#ff6a3d', '#ffe03d', '#2ed0c0'],
+  laternenbucht: ['#ffb03a', '#ff5a4a', '#ffd98a'],
   sriThanu: ['#ffb765', '#ff9ab0', '#8fd8c8'], ubud: ['#9dff3d', '#ff5fb8', '#ffd23f'], uluwatu: ['#2ec8ff', '#6a5dff', '#ff8a5c'],
   regenbogen: ['#8a1f78', '#c4641c', '#1562a8'],
   kronenturm: ['#ffc84a', '#7fe8ff', '#a96bff'], oper: ['#ff4268', '#ffd25a', '#6b2a8c'], westside: ['#ff3d8e', '#2ff9fb', '#ffc215'],

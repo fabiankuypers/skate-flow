@@ -20,6 +20,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lack, LEUCHTEN } from './spielarten/modelle';
 import type { AuftragStand } from './auftrag';
 import type { Motiv, Strecke } from './strecke';
 import type { Vec3 } from '../core/types';
@@ -113,10 +114,11 @@ function schein(boden: boolean) {
     depthWrite: false,
     side: DoubleSide,
     blending: AdditiveBlending,
-    vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    vertexShader: 'varying vec2 v;varying float t;void main(){v=uv;vec4 q=modelViewMatrix*vec4(position,1.);t=-q.z;gl_Position=projectionMatrix*q;}',
     fragmentShader:
-      'varying vec2 v;void main(){float a=' +
-      (boden ? 'pow(max(0.,1.-length(v-.5)*2.),2.)' : '0.22*pow(max(0.,1.-v.y),1.6)') +
+      'varying vec2 v;varying float t;void main(){float a=' +
+      // Der Kegel verblasst vor der Kamera, sonst liegt er beim Durchfahren gelb über dem ganzen Bild
+      (boden ? 'pow(max(0.,1.-length(v-.5)*2.),2.)' : '0.22*pow(max(0.,1.-v.y),1.6)*smoothstep(3.2,7.5,t)') +
       ';gl_FragColor=vec4(1.,.51,.055,a);}',
   });
 }
@@ -125,7 +127,7 @@ export class Haeppchen {
   readonly gruppe = new Group();
   readonly ziel = new Vector3();
   private readonly netze = new Map<Motiv, BufferGeometry>();
-  private readonly farbe = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  private readonly farbe = lack(LEUCHTEN);
   private readonly vorschau = [0.58, 0.34, 0.19].map(
     (opacity) =>
       new MeshBasicMaterial({

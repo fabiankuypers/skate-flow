@@ -51,13 +51,27 @@ export interface TropenOpts {
   readonly sky?: Partial<Sky>;
   readonly surfaces?: LookTheme['surfaces'];
   readonly level?: LookTheme['level'];
+  readonly bild?: LookTheme['bild'];
+  readonly bounce?: number;
+  readonly lampen?: number;
+  readonly fensterLicht?: number;
+  readonly fenster?: LookTheme['fenster'];
   readonly fogDensity?: number;
+  readonly bodenDunst?: number;
+  readonly eckenTag?: number;
+  readonly nachtdunst?: number;
   readonly heights?: LookTheme['heights'];
+  readonly lichtraum?: LookTheme['lichtraum'];
   readonly schatten?: LookTheme['schatten'];
   readonly cuts?: LookTheme['cuts'];
   readonly dress: LookTheme['dress'];
   readonly weit?: LookTheme['weit'];
   readonly leben?: LookTheme['leben'];
+  /** Faktor auf das Laternenlicht der Nachtfassung. */
+  readonly nachtlicht?: number;
+  readonly nachthimmel?: number;
+  readonly nachtmond?: number;
+  readonly nachtzonen?: LookTheme['nachtzonen'];
 }
 
 export function tropenTheme(o: TropenOpts): LookTheme {
@@ -67,9 +81,17 @@ export function tropenTheme(o: TropenOpts): LookTheme {
     sun: { ...t.sun, ...o.sun },
     sky: { ...t.sky, ...o.sky },
     fogDensity: o.fogDensity ?? t.fogDensity,
-    bounce: t.bounce,
+    bodenDunst: o.bodenDunst ?? 1,
+    bounce: o.bounce ?? 0.95,
+    ...(o.eckenTag !== undefined ? { eckenTag: o.eckenTag } : {}),
+    ...(o.nachtdunst !== undefined ? { nachtdunst: o.nachtdunst } : {}),
     exposure: 1,
+    ...(o.lampen !== undefined ? { lampen: o.lampen } : {}),
+    ...(o.fenster ? { fenster: o.fenster } : {}),
+    ...(o.fensterLicht !== undefined ? { fensterLicht: o.fensterLicht } : {}),
+    bild: { kontrast: 1.08, satt: 1.03, glanz: 0.07, schatten: '#e8f0ff', licht: '#fff8ea', ...o.bild },
     ...(o.heights ? { heights: o.heights } : {}),
+    ...(o.lichtraum ? { lichtraum: o.lichtraum } : {}),
     ...(o.schatten ? { schatten: o.schatten } : {}),
     surfaces: { asphalt: { tint: '#5f5a50' }, concFloor: { tint: '#b9b09c' }, concSlope: { tint: '#c9c0ac' }, ...o.surfaces },
     level: {
@@ -92,6 +114,10 @@ export function tropenTheme(o: TropenOpts): LookTheme {
     dress: o.dress,
     ...(o.weit ? { weit: o.weit } : {}),
     ...(o.leben ? { leben: o.leben } : {}),
+    ...(o.nachtlicht !== undefined ? { nachtlicht: o.nachtlicht } : {}),
+    ...(o.nachthimmel !== undefined ? { nachthimmel: o.nachthimmel } : {}),
+    ...(o.nachtmond !== undefined ? { nachtmond: o.nachtmond } : {}),
+    ...(o.nachtzonen ? { nachtzonen: o.nachtzonen } : {}),
   };
 }
 

@@ -1,9 +1,11 @@
 import { CylinderGeometry, Group, Mesh, TorusGeometry, type PerspectiveCamera } from 'three';
-import { DEFAULT_BOARD, type Vec3 } from '../../../core/types';
+import { DEFAULT_BOARD, type SimSnapshot, type Vec3 } from '../../../core/types';
 import { restSnapshot } from '../../../core/mock';
 import { basisQuat, UP } from '../../../sim/physics/vec';
 import { createSkaterView } from '../../../render/skater/skaterView';
-import { Form, weiss, leder, gelb, haut, mint } from '../modelle';
+import { Form, weiss, leder, gelb, haut, mint, muetze } from '../modelle';
+import { GAST, Gaenger } from '../gaenger';
+import { Fahrkunst, STILE, type Fahrt } from '../mitfahrer';
 export const wein = '#a21846',
   messing = '#dd9136';
 export function ente(mutter = false) {
@@ -27,18 +29,21 @@ export function ente(mutter = false) {
   }
   return f.bau();
 }
-export function gastBild(hut: boolean) {
+/** Derselbe Gast mit Gelenken. */
+export const gastLaeufer = (hut: boolean, ph?: number) => new Gaenger(gastBild(hut, false), GAST(wein), undefined, ph);
+export function gastBild(hut: boolean, starr = true) {
   const f = new Form();
   f.kugel(hut ? wein : leder, 0, 1.2, 0, 0.39, 0.6, 0.46);
   f.kugel(haut, 0, 1.99, 0, 0.345, 0.39, 0.36);
   f.kugel(leder, 0.09, 2.18, 0, 0.34, 0.29, 0.39);
   f.kugel(haut, -0.35, 1.95, 0, 0.069);
   for (const d of [-1, 1]) {
+    f.stab(leder, [-0.32, 2.03, d * 0.075], [-0.28, 2.02, d * 0.23], 0.024);
+    if (!starr) continue;
     f.stab(leder, [0, 0.86, d * 0.23], [0.08, 0.14, d * 0.31], 0.16);
     f.kugel(leder, 0, 0.1, d * 0.31, 0.26, 0.12, 0.17);
     f.stab(wein, [0, 1.45, d * 0.38], [-0.33, 1.01, d * 0.55], 0.13);
     f.kugel(haut, -0.34, 1, d * 0.55, 0.16);
-    f.stab(leder, [-0.32, 2.03, d * 0.075], [-0.28, 2.02, d * 0.23], 0.024);
   }
   if (hut) {
     f.kugel(wein, 0, 2.29, 0, 0.81, 0.083, 0.9);
@@ -87,13 +92,14 @@ export function torte() {
     return f.bau();
   });
 }
-export function akteur(rolle: 'cass' | 'maestro' | 'sub') {
+export function akteur(rolle: 'cass' | 'maestro' | 'sub' | 'ferro') {
   const m = rolle === 'maestro',
     c = rolle === 'cass',
+    z = rolle === 'ferro',
     f = new Form(),
     g = new Form(),
     basis = restSnapshot('oper');
-  const fahrer = createSkaterView({ ...DEFAULT_BOARD, deckGraphic: c ? 4 : 2 }, false, m ? wein : c ? '#fff5df' : '#0c9485');
+  const fahrer = createSkaterView({ ...DEFAULT_BOARD, deckGraphic: z ? 3 : c ? 4 : 2 }, false, z ? '#ffb300' : m ? wein : c ? '#fff5df' : '#0c9485');
   if (m) {
     for (const d of [-1, 1]) {
       for (let j = 0; j < 4; j++) f.kugel(weiss, 0.128 * d, 0.13 + j * 0.044, 0.045 - j * 0.032, 0.083, 0.066, 0.094);
@@ -110,23 +116,43 @@ export function akteur(rolle: 'cass' | 'maestro' | 'sub') {
   }
   const hut = f.bau(),
     stock = g.bau();
+  if (z) hut.add(muetze(0));
   fahrer.loeser.knochen.head.add(hut);
   fahrer.loeser.knochen.hand_r.add(stock);
+  const kunst = new Fahrkunst(STILE[rolle]);
+  function zeig(bild: SimSnapshot, dt: number, schlag: number) {
+    fahrer.group.visible = fahrer.fertig;
+    fahrer.update(bild, dt);
+    stock.rotation.set(0.45 + schlag * 0.64, 0, 1.14 + schlag * 0.69);
+  }
   return {
     group: fahrer.group,
     rahmen: fahrer.rahmen,
-    update(pos: Vec3, dir: Vec3, t: number, dt: number, schlag = 0) {
-      fahrer.group.visible = fahrer.fertig;
-      fahrer.update(
+    /** Fährt wirklich: schiebt an, springt, macht Tricks (mitfahrer.ts). */
+    fahre(f: Fahrt, dt: number, schlag = 0) {
+      zeig(kunst.schritt(f, dt), dt, schlag);
+    },
+    /** Steht oder dirigiert an seinem Platz. flug 0 bis 1: Flip auf der Stelle. */
+    update(pos: Vec3, dir: Vec3, t: number, dt: number, schlag = 0, flug = 0, flip: 'kickflip' | 'heelflip' = 'kickflip') {
+      const luft = flug > 0 && flug < 1,
+        dreht = Math.min(1, Math.max(0, (flug - 0.12) / 0.66));
+      zeig(
         {
           ...basis,
           tick: Math.floor(t * 120),
           simTime: t,
-          skater: { ...basis.skater, pos, forward: dir, rot: basisQuat(dir, UP), contactPoint: pos, speed: c ? 10 : 0 },
+          skater: {
+            ...basis.skater,
+            pos,
+            forward: dir,
+            rot: basisQuat(dir, UP),
+            contactPoint: luft ? null : pos,
+            ...(luft ? { state: 'Air' as const, pose: dreht > 0 && dreht < 1 ? ('flip' as const) : ('air' as const), poseVariant: flip, posePhase: dreht, flipId: flip, flipPhase: dreht } : {}),
+          },
         },
         dt,
+        schlag,
       );
-      stock.rotation.set(0.45 + schlag * 0.64, 0, 1.14 + schlag * 0.69);
       if (m && schlag > 2)
         for (const d of ['l', 'r'] as const) {
           fahrer.loeser.knochen[d === 'l' ? 'upperarm_l' : 'upperarm_r'].rotation.z += (d === 'l' ? -1 : 1) * 1.22;

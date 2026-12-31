@@ -24,7 +24,7 @@ const WEG: readonly (readonly [number, number, Art])[] = [
   [17.4, -6.4, 'nuss'], [26, 5.4, 'roller'], [35, -6.2, 'hund'], [43.6, 5.6, 'tisch'], [57, 5.8, 'nuss'], [61, -6.4, 'meister'], [69.8, -6.2, 'tisch'], [87.4, -6.4, 'roller'], [96, 5.8, 'hund'], [104.8, -6.3, 'nuss'], [112.6, 5.8, 'tisch'],
 ];
 const FREI: readonly (readonly [number, number, number, Art])[] = [
-  [52.6, 0, 53, 'meister'], [145.6, 3, 93, 'meister'], [66, 0, 35.6, 'roller'], [61.6, 0, 62.4, 'hund'], [79.6, 0, 49.6, 'nuss'], [68.4, 0, 88.4, 'tisch'], [81.4, 0, 103.4, 'nuss'], [70.2, 0, 103.6, 'hund'],
+  [52.6, 0, 53, 'meister'], [145.6, 3, 93, 'meister'], [70.8, 0, 33.6, 'roller'], [61.6, 0, 62.4, 'hund'], [79.6, 0, 49.6, 'nuss'], [68.4, 0, 88.4, 'tisch'], [81.4, 0, 103.4, 'nuss'], [70.2, 0, 103.6, 'hund'],
   [142.6, 3, 26, 'hund'], [142.4, 3, 39.6, 'nuss'], [142.8, 3, 98.8, 'roller'], [11.4, 0, 30.6, 'nuss'], [8, 0, 43, 'tisch'], [108.4, 0, 52, 'nuss'], [108.6, 0, 76, 'tisch'],
 ];
 
@@ -32,7 +32,7 @@ interface Ding { x: number; y: number; z: number; yaw: number; hub: number; h: n
 
 export function eigenheitSriThanu(b: Buehne, built: BuiltLevel): void {
   eigenheit(b, built, (w) => {
-    const teil = (n: number, bau: (f: Form) => void, rauh = 0.7): Vielfach => { const v = new Vielfach(w.g, n, bau, rauh); v.netz.castShadow = true; return v; };
+    const teil = (n: number, bau: (f: Form) => void, rauh = 0.7, art: 'glatt' | 'stein' | 'tuch' = 'glatt'): Vielfach => { const v = new Vielfach(w.g, n, bau, rauh, art); v.netz.castShadow = true; return v; };
     const mitte = (z: number): number => 31 + 5 * Math.sin(((z - 59.85) * TAU) / 57);
     const orte = [...WEG.map(([z, s, a]) => [mitte(z) + s, 0, z, a] as const), ...FREI], von = (a: Art): (readonly [number, number, number, Art])[] => orte.filter((o) => o[3] === a);
     const ding = (x: number, y: number, z: number, yaw: number, hub: number, i: number): Ding => ({ x, y, z, yaw, hub, h: 0, v: 0, an: false, warte: 0, ph: wuerfel(i, 7) * TAU, boden: true });
@@ -66,24 +66,39 @@ export function eigenheitSriThanu(b: Buehne, built: BuiltLevel): void {
 
     const nuss = teil(NM + D.nuss.length, (f) => { f.kugel(0, 0, 0, 0.17, 0.19, 0.17, (u, v) => (Math.floor(v * 24) % 2 ? '#7a4a28' : '#8d5932'), 0.06, 8, 14); for (let i = 0; i < 3; i++) f.kugel(Math.cos(i * 2.1) * 0.06, 0.165, Math.sin(i * 2.1) * 0.06, 0.026, 0.02, 0.026, DUNKEL, 0, 3, 5); });
     const meister = teil(D.meister.length, (f) => {
-      for (const s of [-1, 1]) f.rohr([[s * 0.16, 0.2, 0, 0.17], [s * 0.6, 0.16, 0.24, 0.14], [s * 0.24, 0.13, 0.52, 0.11], [-s * 0.2, 0.16, 0.5, 0.08]], '#fff3dc', 0.12, { m: 12 }).rohr([[s * 0.3, 0.96, 0, 0.09], [s * 0.52, 0.66, 0.1, 0.075], [s * 0.58, 0.36, 0.34, 0.06]], HAUT, 0.08, { m: 10 }).kugel(s * 0.58, 0.36, 0.42, 0.075, 0.05, 0.09, HAUT, 0.08, 8, 10)
-        .rohr([[s * 0.13, 1.42, 0.205, 0.012], [s * 0.085, 1.4, 0.225, 0.014], [s * 0.04, 1.42, 0.22, 0.012]], DUNKEL, 0, { n: 6, m: 6 });
-      f.kugel(0, 0.46, 0.06, 0.4, 0.36, 0.37, HAUT, 0.08).kugel(0, 0.85, 0, 0.33, 0.28, 0.23, HAUT, 0.08).kugel(0, 0.44, 0.425, 0.025, 0.03, 0.02, '#9a6644', 0, 6, 8).kugel(0, 1.38, 0.02, 0.21, 0.24, 0.21, HAUT, 0.08).kugel(0, 1.36, 0.24, 0.045, 0.06, 0.05, '#e09a78', 0.1, 8, 10);
-      f.kugel(0, 1.2, 0.13, 0.17, 0.27, 0.13, '#f4efe4', 0.16).kugel(0, 1.5, -0.05, 0.22, 0.2, 0.21, '#f4efe4', 0.14).kugel(0, 1.74, -0.06, 0.1, 0.1, 0.1, '#f4efe4', 0.14, 10, 14).reif(0, 1.5, 0.01, 0.215, 0.03, '#d9486a', 0.2, 6, 6, 1);
+      // Schlanker Mann im Leinenhemd, Schneidersitz, Hände auf den Knien. Etwas größer als ein Mensch, damit man ihn schweben sieht.
+      const LEINEN = '#e8dfcc', PLUDER = '#b9654a', HAAR = '#d8d3c8';
+      f.lage(0, 0, 0, 0, 0, 0, 1.45);
+      for (const s of [-1, 1]) {
+        f.rohr([[s * 0.09, 0.12, 0, 0.1], [s * 0.3, 0.13, 0.12, 0.085], [s * 0.38, 0.1, 0.24, 0.07], [s * 0.2, 0.07, 0.34, 0.062], [-s * 0.02, 0.07, 0.33, 0.05]], PLUDER, 0, { n: 26, m: 16 }).kugel(-s * 0.09, 0.06, 0.33, 0.085, 0.035, 0.045, HAUT, 0, 8, 12);
+        f.rohr([[s * 0.17, 0.62, -0.01, 0.062], [s * 0.25, 0.48, 0.01, 0.054], [s * 0.3, 0.36, 0.06, 0.058]], LEINEN, 0, { n: 14, m: 14 }).rohr([[s * 0.295, 0.38, 0.05, 0.036], [s * 0.33, 0.26, 0.15, 0.031], [s * 0.34, 0.2, 0.25, 0.025]], HAUT, 0, { n: 12, m: 12 }).kugel(s * 0.345, 0.2, 0.29, 0.036, 0.018, 0.05, HAUT, 0, 8, 12);
+        f.kugel(s * 0.036, 0.885, 0.098, 0.017, 0.005, 0.007, DUNKEL, 0, 6, 10).kugel(s * 0.103, 0.87, 0, 0.012, 0.03, 0.02, HAUT, 0, 6, 8);
+      }
+      f.rohr([[0, 0.08, -0.01, 0.17, 0.13], [0, 0.26, 0, 0.145, 0.105], [0, 0.44, 0.01, 0.17, 0.115], [0, 0.6, 0, 0.19, 0.1], [0, 0.69, -0.005, 0.09, 0.075]], LEINEN, 0, { n: 30, m: 26, bezug: [1, 0, 0] });
+      f.rohr([[0, 0.66, 0, 0.055], [0, 0.78, 0.01, 0.05]], HAUT, 0, { n: 5, m: 12 }).kugel(0, 0.88, 0.01, 0.093, 0.125, 0.108, HAUT).kugel(0, 0.86, 0.115, 0.016, 0.03, 0.02, HAUT, 0, 8, 10);
+      f.kugel(0, 0.79, 0.07, 0.066, 0.085, 0.052, HAAR).kugel(0, 0.7, 0.09, 0.04, 0.09, 0.03, HAAR).kugel(0, 0.93, -0.025, 0.1, 0.095, 0.1, HAAR).kugel(0, 1.045, -0.03, 0.042, 0.042, 0.042, HAAR, 0, 10, 14);
       // Holzkette
-      for (let i = 0; i < 13; i++) { const a = (i / 12 - 0.5) * 2.7; f.kugel(Math.sin(a) * 0.27, 0.82 - Math.cos(a) * 0.12, 0.2 + Math.cos(a) * 0.12, 0.035, 0.035, 0.035, '#d9743f', 0.14, 4, 6); }
-    });
-    const kissen = teil(D.meister.length * 6, (f) => f.quader(0, 0.09, 0, 0.3, 0.1, 0.3, WEISS, 0.12, 0.5), 0.9);
+      for (let i = 0; i < 17; i++) { const a = (i / 16 - 0.5) * 2.8; f.kugel(Math.sin(a) * 0.1, 0.56 - Math.cos(a) * 0.12, 0.085 + Math.cos(a) * 0.035, 0.0125, 0.0125, 0.0125, '#6b3f26', 0, 5, 7); }
+      f.lage();
+    }, 0.85, 'tuch');
+    const kissen = teil(D.meister.length * 6, (f) => f.quader(0, 0.09, 0, 0.3, 0.1, 0.3, WEISS, 0.02, 0.5), 0.9, 'tuch');
     const tisch = teil(D.tisch.length, (f) => { f.rohr([[0, 0.4, 0, 0.62], [0, 0.46, 0, 0.62]], HOLZ, 0.06, { n: 2, m: 24 }); for (let i = 0; i < 4; i++) { const a = (i + 0.5) * 1.571; f.rohr([[Math.cos(a) * 0.42, 0.4, Math.sin(a) * 0.42, 0.05], [Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5, 0.035]], '#7d5232', 0.05, { n: 2, m: 8 }); } });
     const kanne = teil(D.tisch.length, (f) => f.kugel(0, 0.17, 0, 0.2, 0.17, 0.2, '#2f9fa4', 0.14).kugel(0, 0.35, 0, 0.045, 0.04, 0.045, HOSE, 0.2, 8, 10).kugel(0, 0.31, 0, 0.1, 0.03, 0.1, '#23777b', 0.12, 8, 14).rohr([[0.16, 0.13, 0, 0.05], [0.28, 0.2, 0, 0.035], [0.33, 0.33, 0, 0.026]], '#2f9fa4', 0.14, { m: 8 }).rohr([[-0.17, 0.26, 0, 0.022], [-0.32, 0.25, 0, 0.022], [-0.31, 0.1, 0, 0.022], [-0.18, 0.08, 0, 0.022]], '#23777b', 0.12, { m: 7 }), 0.3);
     const tasse = teil(D.tisch.length * 3, (f) => f.rohr([[0, 0, 0, 0.06], [0, 0.1, 0, 0.09]], '#ffe2b0', 0.16, { n: 3, m: 12 }).kugel(0, 0.115, 0, 0.075, 0.02, 0.075, '#b5651d', 0.25, 6, 12), 0.3);
     const roller = teil(D.roller.length, (f) => {
-      const ROSA = '#ff7aa8', GRAU = '#c9d0d2';
-      for (const z of [-0.62, 0.66]) f.lage(0, 0.26, z, 0, Math.PI / 2, 0).reif(0, 0, 0, 0.19, 0.08, '#1d1d20', 0.02, 24, 10).reif(0, 0, 0, 0.1, 0.04, GRAU, 0.1, 20, 8).lage();
-      f.rohr([[0, 0.3, 0.3, 0.2, 0.06], [0, 0.29, -0.1, 0.22, 0.07], [0, 0.42, -0.4, 0.2, 0.2], [0, 0.56, -0.72, 0.17, 0.16], [0, 0.5, -0.95, 0.05, 0.05]], ROSA, 0.12, { bezug: [1, 0, 0], m: 18 }).rohr([[0, 0.26, 0.36, 0.17, 0.05], [0, 0.62, 0.46, 0.2, 0.05], [0, 0.94, 0.42, 0.12, 0.05]], ROSA, 0.12, { bezug: [1, 0, 0], m: 16 });
-      f.rohr([[0, 0.3, 0.66, 0.045], [0, 1.02, 0.42, 0.045]], GRAU, 0.1, { n: 3, m: 8 }).kugel(0, 0.42, 0.68, 0.11, 0.1, 0.22, ROSA, 0.12, 10, 14).rohr([[-0.36, 1.08, 0.32, 0.03], [0, 1.05, 0.44, 0.035], [0.36, 1.08, 0.32, 0.03]], '#2b2b30', 0.05, { m: 8 }).kugel(0, 1.02, 0.5, 0.11, 0.1, 0.08, '#fff2c0', 0.8, 10, 14);
-      f.rohr([[0, 0.72, -0.12, 0.13, 0.06], [0, 0.76, -0.46, 0.16, 0.07], [0, 0.78, -0.84, 0.13, 0.06]], '#6b4226', 0.06, { bezug: [1, 0, 0], m: 14 });
-      for (const s of [-1, 1]) f.rohr([[s * 0.3, 1.1, 0.4, 0.014], [s * 0.34, 1.34, 0.42, 0.014]], GRAU, 0.1, { n: 2, m: 6 }).kugel(s * 0.34, 1.4, 0.42, 0.09, 0.07, 0.02, GRAU, 0.3, 8, 12);
+      const ROSA = '#a63a4e', GRAU = '#8d9396', GUMMI = '#17181a', O = { m: 26, bezug: [1, 0, 0] as const };
+      for (const z of [-0.62, 0.66]) { f.lage(0, 0.25, z, 0, Math.PI / 2, 0).reif(0, 0, 0, 0.195, 0.052, GUMMI, 0, 36, 14).reif(0, 0, 0, 0.13, 0.016, GRAU, 0, 30, 8).kugel(0, 0, 0, 0.045, 0.045, 0.06, GRAU, 0, 10, 14); for (let i = 0; i < 5; i++) { const a = (i * TAU) / 5; f.rohr([[0, 0, 0, 0.014], [Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0, 0.012]], GRAU, 0, { n: 2, m: 8 }); } f.lage(); }
+      // Trittbrett, Heck mit Backen, Beinschild aus dünnem Blech mit umlaufender Zierleiste
+      f.rohr([[0, 0.24, 0.34, 0.17, 0.025], [0, 0.235, 0.1, 0.19, 0.03], [0, 0.25, -0.18, 0.17, 0.03]], '#3a3c3f', 0, O);
+      f.rohr([[0, 0.3, -0.16, 0.13, 0.05], [0, 0.5, -0.3, 0.165, 0.15], [0, 0.53, -0.6, 0.18, 0.15], [0, 0.5, -0.86, 0.12, 0.09], [0, 0.47, -0.98, 0.05, 0.03]], ROSA, 0, { ...O, n: 36 });
+      f.rohr([[0, 0.24, 0.36, 0.15, 0.016], [0, 0.5, 0.45, 0.2, 0.018], [0, 0.78, 0.44, 0.19, 0.018], [0, 0.95, 0.4, 0.1, 0.03]], ROSA, 0, { ...O, n: 30 });
+      for (const s of [-1, 1]) f.rohr([[s * 0.15, 0.26, 0.37, 0.007], [s * 0.202, 0.5, 0.46, 0.007], [s * 0.192, 0.78, 0.45, 0.007], [s * 0.1, 0.95, 0.41, 0.007]], GRAU, 0, { n: 26, m: 8 }).kugel(s * 0.165, 0.5, -0.88, 0.022, 0.03, 0.03, '#c8641e', 0, 8, 10);
+      f.rohr([[0, 0.25, 0.66, 0.026], [0, 0.62, 0.52, 0.03], [0, 1.0, 0.4, 0.028]], GRAU, 0, { n: 8, m: 12 }).rohr([[0, 0.35, 0.86, 0.045, 0.01], [0, 0.465, 0.72, 0.062, 0.012], [0, 0.44, 0.54, 0.055, 0.012]], ROSA, 0, { ...O, n: 20 });
+      f.kugel(0, 1.0, 0.45, 0.085, 0.075, 0.075, ROSA, 0, 16, 22).kugel(0, 1.0, 0.51, 0.06, 0.055, 0.03, '#e9e6dc', 0.1, 12, 18).lage(0, 1.0, 0.515).reif(0, 0, 0, 0.062, 0.007, GRAU, 0, 28, 8).lage();
+      for (const s of [-1, 1]) f.rohr([[0, 1.03, 0.4, 0.014], [s * 0.18, 1.07, 0.36, 0.013], [s * 0.24, 1.07, 0.33, 0.013]], GRAU, 0, { n: 10, m: 10 }).rohr([[s * 0.23, 1.07, 0.335, 0.019], [s * 0.34, 1.065, 0.28, 0.019]], GUMMI, 0, { n: 4, m: 12 }).rohr([[s * 0.2, 1.06, 0.38, 0.005], [s * 0.33, 1.05, 0.33, 0.004]], GRAU, 0, { n: 3, m: 6 })
+        .rohr([[s * 0.17, 1.08, 0.36, 0.006], [s * 0.23, 1.26, 0.37, 0.006]], GRAU, 0, { n: 3, m: 6 }).kugel(s * 0.235, 1.31, 0.37, 0.055, 0.04, 0.012, GUMMI, 0, 10, 16);
+      f.rohr([[0, 0.7, -0.18, 0.1, 0.03], [0, 0.735, -0.4, 0.13, 0.04], [0, 0.735, -0.66, 0.135, 0.04], [0, 0.72, -0.84, 0.1, 0.03]], '#4a2f1f', 0, { ...O, n: 26 }).rohr([[0.14, 0.24, -0.3, 0.03], [0.17, 0.22, -0.7, 0.045], [0.17, 0.24, -0.98, 0.04]], '#6a6d70', 0, { n: 12, m: 14 });
+      f.quader(0, 0.4, -0.985, 0.09, 0.055, 0.006, '#e8e6de').kugel(0, 0.53, -0.955, 0.05, 0.03, 0.025, '#8e1c1a', 0.1, 8, 12);
       // Obstkiste auf dem Gepäckträger
       f.quader(0, 0.97, -0.86, 0.22, 0.13, 0.18, HOLZ, 0.08); for (let i = 0; i < 6; i++) f.kugel(-0.13 + (i % 3) * 0.13, 1.13, -0.94 + Math.floor(i / 3) * 0.15, 0.08, 0.08, 0.08, i % 2 ? '#ff9a2e' : '#ffd23e', 0.2, 8, 12);
     }, 0.35);
@@ -98,7 +113,7 @@ export function eigenheitSriThanu(b: Buehne, built: BuiltLevel): void {
     bluete.netz.castShadow = false;
 
     MATTEN.forEach((m, i) => matte.farbe(i, new Color(m[5])));
-    for (let i = 0; i < D.meister.length * 6; i++) kissen.farbe(i, new Color(['#e8b23a', '#d9743f', '#c9557a', '#2f8f94', '#fff0d0', '#8a5a9a'][i % 6]!));
+    for (let i = 0; i < D.meister.length * 6; i++) kissen.farbe(i, new Color(['#b98a34', '#a3553a', '#8f4358', '#2f6a6d', '#cfc2a4', '#5f4468'][i % 6]!));
     for (let i = 0; i < D.roller.length; i++) roller.farbe(i, new Color(['#ffffff', '#b9f2ee', '#fff0a8'][i % 3]!));
 
     const lap = MATTEN.map(() => ({ h: 0, v: 0, warte: -1, schreck: 9, hutH: 0, hutV: 0 })), B = Array.from({ length: NB }, () => ({ p: new Vector3(0, -99, 0), v: 0, s: 0, ph: 0 }));

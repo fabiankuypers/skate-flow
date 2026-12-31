@@ -6,6 +6,7 @@
  * live in src/core/tuning/audio.ts.
  */
 
+import type { BrettKlang } from '../data/bretter';
 import { SILENT, ahr, clamp01, driveCurve, filter, finite, gain, mtof, noise, perc, tone, type Dest } from './synth';
 
 export interface VoiceParams {
@@ -22,7 +23,7 @@ export const VOICE_IDS = [
   'revertScuff', 'transfer', 'bail', 'specialReady', 'specialUsed', 'gap', 'letter', 'macguffin', 'goal', 'rausch', 'rauschEnde', 'schleuder', 'schub', 'platsch',
   'comboBank', 'comboLost', 'clockTick', 'runEndHorn', 'crack', 'fang', 'wandAn', 'wandTritt', 'schritt',
   'stueck', 'krempel', 'kiste', 'mond', 'riese', 'magnet', 'gold', 'turbo', 'effektEnde', 'wahnStart', 'wahnEnde', 'station', 'runde',
-  'pogo', 'hupe', 'doppelsprung', 'uhrTick', 'uhrAus',
+  'pogo', 'hupe', 'doppelsprung', 'schwung', 'brettSchlag', 'brettWeg', 'brettDa', 'uhrTick', 'uhrAus',
   'uiMove', 'uiConfirm', 'uiBack', 'uiError', 'uiToast',
 ] as const;
 export type VoiceId = (typeof VOICE_IDS)[number];
@@ -110,6 +111,31 @@ export const STUECK_STUFEN = 12;
 /** Oben angekommen wandert die Kette durch die obere Oktave, statt zwischen zwei Tönen zu piepen wie ein Wecker. */
 const OBEN_WEG = [0, 3, 1, 4, 2, 5, 3] as const;
 /** So lange läuft der Wahnsinn an, dann schlägt er ein. */
+/** Ein Ton mit weicher Kante, der von f0 nach f1 gleitet. */
+function gleite(d: Dest, typ: OscillatorType, f0: number, f1: number, at: number, dauer: number, peak: number): void {
+  const g = gain(d.ctx, SILENT);
+  g.connect(d.out);
+  ahr(g.gain, d.t + at, peak, 0.012, dauer * 0.6, dauer * 0.4);
+  tone(d.ctx, typ, f0, d.t + at, dauer + 0.05, g).frequency.exponentialRampToValueAtTime(f1, d.t + at + dauer);
+}
+/** Laute der verrückten Bretter (data/bretter.ts), Rückgabe = Dauer in s. */
+const BRETT_LAUT: Readonly<Record<BrettKlang, (d: Dest, i: number) => number>> = {
+  strom: (d, i) => { [0, 4, 7, 12].forEach((n, k) => gleite(d, 'square', mtof(72 + n), mtof(72 + n), 0.05 + k * 0.055, 0.09, 0.09 * i)); return 0.45; },
+  weich: (d, i) => { thump(d, 'sine', 210, 80, 0.06, 0.6 * i, 0.14, 0.02); burst(d, 'lowpass', 700, 1, 0.4 * i, 0.08, 0.02); return 0.35; },
+  holz: (d, i) => { thump(d, 'triangle', 190, 130, 0.03, 0.6 * i, 0.16, 0.01); partials(d, [520, 870], 0.14 * i, 0.12, 0.01); return 0.35; },
+  blech: (d, i) => { partials(d, [610, 1370, 2210, 3480], 0.13 * i, 0.4, 0.01); sweep(d, 3000, 6000, 1, 0.3 * i, 0.05, 0.1, 0.25, 0.2); return 0.75; },
+  tasten: (d, i) => { [60, 64, 67, 71, 74].forEach((n, k) => partials(d, [mtof(n), mtof(n) * 2, mtof(n) * 3.01], 0.13 * i, 0.7, 0.03 + k * 0.05)); return 1; },
+  platsch: (d, i) => { for (const at of [0, 0.13]) { burst(d, 'bandpass', 900, 0.8, 0.7 * i, 0.06, at); thump(d, 'sine', 320, 110, 0.05, 0.45 * i, 0.1, at); } return 0.45; },
+  tuer: (d, i) => { for (const at of [0.08, 0.22, 0.36]) thump(d, 'triangle', 240, 150, 0.02, 0.75 * i, 0.08, at); return 0.6; },
+  schellen: (d, i) => { for (let k = 0; k < 5; k++) partials(d, [4180 + k * 60, 5630, 7020], 0.08 * i, 0.16, 0.04 + k * 0.11); return 0.8; },
+  ente: (d, i) => { gleite(d, 'sawtooth', 620, 1180, 0.05, 0.09, 0.16 * i); gleite(d, 'sawtooth', 1080, 540, 0.17, 0.12, 0.13 * i); return 0.45; },
+  tuch: (d, i) => { for (const at of [0.02, 0.16, 0.29]) sweep(d, 500, 1500, 0.9, 0.4 * i, 0.03, 0.02, 0.09, at); [76, 77, 80, 81].forEach((n, k) => gleite(d, 'triangle', mtof(n), mtof(n), 0.1 + k * 0.09, 0.1, 0.1 * i)); return 0.65; },
+  sirene: (d, i) => { for (let k = 0; k < 2; k++) { gleite(d, 'square', 440, 440, 0.05 + k * 0.5, 0.22, 0.08 * i); gleite(d, 'square', 587, 587, 0.3 + k * 0.5, 0.22, 0.08 * i); } return 1.15; },
+  zisch: (d, i) => { sweep(d, 300, 3200, 0.7, 0.8 * i, 0.12, 0.25, 0.4, 0.02); thump(d, 'sine', 90, 45, 0.3, 0.6 * i, 0.5, 0.05); return 0.95; },
+  ufo: (d, i) => { for (let k = 0; k < 4; k++) gleite(d, 'sine', k % 2 ? 1250 : 620, k % 2 ? 620 : 1250, 0.04 + k * 0.14, 0.15, 0.16 * i); return 0.75; },
+  spuelung: (d, i) => { [67, 72, 76, 79].forEach((n, k) => gleite(d, 'square', mtof(n), mtof(n), 0.04 + k * 0.08, k === 3 ? 0.3 : 0.08, 0.08 * i)); sweep(d, 1800, 320, 0.8, 0.55 * i, 0.15, 0.4, 0.6, 0.45); return 1.7; },
+};
+
 export const WAHN_EINSCHLAG_S = 0.9;
 /** Akkorde der Stationen, von der letzten rückwärts: Jeder liegt höher als der davor, der letzte drängt nach C zur Fanfare. */
 export const STATION_AKKORDE = [[67, 71, 74, 77], [65, 69, 72], [64, 67, 71], [62, 65, 69], [60, 64, 67], [57, 60, 64]] as const;
@@ -200,6 +226,39 @@ export const VOICES: Readonly<Record<VoiceId, VoiceFn>> = {
     burst(d, 'bandpass', 1100, 2.2, 0.55 * i, 0.04);
     burst(d, 'highpass', 3000, 0.7, 0.2 * i, 0.02, 0.012, 0.2);
     return 0.16;
+  },
+  /** Schlag mit dem Brett durch die Luft: erst ein kurzes Ausholen, dann saust das Holz vorbei. */
+  schwung: (d, p) => {
+    const i = level(p, 0.9);
+    sweep(d, 300, 620, 1.2, 0.22 * i, 0.05, 0.02, 0.06);
+    sweep(d, 700, 2600, 1.6, 0.75 * i, 0.08, 0.04, 0.18, 0.09);
+    sweep(d, 260, 900, 1.1, 0.5 * i, 0.08, 0.04, 0.2, 0.09);
+    return 0.5;
+  },
+  /** Das Brett trifft eine Wand: trockenes Ahornholz, und die Achsen klappern nach. */
+  brettSchlag: (d, p) => {
+    const i = level(p, 1);
+    burst(d, 'bandpass', 1900, 1.1, 0.8 * i, 0.03);
+    thump(d, 'triangle', 420, 210, 0.03, 0.75 * i, 0.09);
+    thump(d, 'sine', 150, 90, 0.04, 0.6 * i, 0.11);
+    partials(d, [2350, 3710], 0.1 * i, 0.07, 0.03);
+    partials(d, [2100, 3300], 0.06 * i, 0.06, 0.08);
+    return 0.3;
+  },
+  /** Das alte Brett fliegt davon: kräftiger Wurf, das Trudeln wird leiser, und ganz hinten am Himmel blitzt es auf. */
+  brettWeg: (d, p) => {
+    const i = level(p, 0.9);
+    sweep(d, 380, 2400, 1.4, 0.8 * i, 0.04, 0.03, 0.16, 0.1);
+    for (let n = 0; n < 7; n++) sweep(d, 1100 - n * 70, 520 - n * 30, 1.8, 0.2 * i * 0.72 ** n, 0.04, 0.02, 0.07, 0.26 + n * 0.23);
+    partials(d, [2637, 3951, 5274], 0.09 * i, 0.5, 2.35);
+    return 2.95;
+  },
+  /** Das neue Brett klatscht in die Hand, und jede Sorte meldet sich mit ihrem eigenen Laut. */
+  brettDa: (d, p) => {
+    const i = level(p, 0.9), art = (typeof p.variant === 'string' ? p.variant : '') as BrettKlang;
+    burst(d, 'bandpass', 1500, 1.2, 0.6 * i, 0.03);
+    thump(d, 'triangle', 300, 150, 0.03, 0.6 * i, 0.09);
+    return Math.max(0.3, BRETT_LAUT[art]?.(d, i) ?? 0);
   },
   /** Doppelsprung zu Fuß: Sohle stößt sich von der Luft ab, federnder Ton nach oben, dazu fliegt Stoff vorbei. */
   doppelsprung: (d, p) => {

@@ -5,9 +5,10 @@
  */
 import type { Sprecher } from './drehbuch';
 
-export type Redner = Exclude<Sprecher, 'ANMELDUNG'> | 'LIO' | 'NINO' | 'MAESTRO';
+export type Redner = Exclude<Sprecher, 'ANMELDUNG'>;
 export interface Satz { readonly id: string; readonly sprecher: Redner; readonly regie: string; readonly text: string; readonly de: string }
-type Roh = readonly [wer: Redner, regie: string, en: string, de: string];
+/** nr: Kennung der Aufnahme, wenn ein Satz später dazukam und vor älteren steht. Sonst zählt die Reihenfolge. */
+type Roh = readonly [wer: Redner, regie: string, en: string, de: string, nr?: number];
 
 const ROH: Readonly<Record<string, readonly Roh[]>> = {
   // Kapitel 1: Der Kurier will einmal selbst im Freibad fahren.
@@ -167,8 +168,10 @@ const ROH: Readonly<Record<string, readonly Roh[]>> = {
     ['NINO', 'cutting in', '…thirty cones. Use the tire!', '…dreißig Pylonen. Nimm den Reifen!'],
   ],
   K5_TH: [
-    ['NINO', 'competitive', 'Semifinal. You against me!', 'Halbfinale. Du gegen mich!'],
-    ['SUB', 'uneasy, under his breath', 'One loss and the kids are locked out again.', 'Verliere ich einmal, stehen die Kinder wieder vor dem Tor.'],
+    ['MIKA', 'worried', 'Cass is smiling tonight. He only does that when he thinks he’s already won. Did you promise him something?', 'Cass lächelt heute. Das macht er nur, wenn er glaubt, dass er schon gewonnen hat. Hast du ihm was versprochen?', 3],
+    ['SUB', 'evasive', 'Nothing I can’t win.', 'Nichts, was ich nicht gewinnen kann.', 4],
+    ['NINO', 'competitive', 'Semifinal. You against me!', 'Halbfinale. Du gegen mich!', 1],
+    ['SUB', 'uneasy, under his breath', 'One loss and the kids are locked out again.', 'Verliere ich einmal, stehen die Kinder wieder vor dem Tor.', 2],
   ],
   K5_M06: [
     ['WANDA', 'practical', 'You’re in the final! But first, our sponge goes up on the roof.', 'Du bist im Finale! Aber erst muss unser Schwamm aufs Dach.'],
@@ -222,7 +225,10 @@ const ROH: Readonly<Record<string, readonly Roh[]>> = {
     ['SUB', 'showing off', 'Who needs stairs? There’s a chandelier.', 'Wer braucht eine Treppe? Da hängt ein Kronleuchter.'],
   ],
   K6_TF: [
-    ['MAESTRO', 'formal', 'The final. Never play me the same trick twice.', 'Das Finale. Spiel mir keinen Trick zweimal.'],
+    ['MIKA', 'gently', 'You didn’t come for coffee this morning.', 'Du warst heute Morgen nicht zum Kaffee da.', 2],
+    ['SUB', 'casual', 'I had a photo shoot.', 'Ich hatte einen Fototermin.', 3],
+    ['MIKA', 'sad', 'Eight kilometers never stopped you before.', 'Acht Kilometer haben dich sonst nie abgehalten.', 4],
+    ['MAESTRO', 'formal', 'The final. Never play me the same trick twice.', 'Das Finale. Spiel mir keinen Trick zweimal.', 1],
   ],
   K6_S02: [
     ['MAESTRO', 'warm for the first time', 'The square is open. That last jump was beautiful. My hand on it.', 'Der Platz ist offen. Dein letzter Sprung war wunderschön. Meine Hand darauf.'],
@@ -269,6 +275,7 @@ const ROH: Readonly<Record<string, readonly Roh[]>> = {
     ['MIKA', 'live on air, urgent', 'This is Mika, back on the air! Sub, get to the car wash.', 'Hier ist Mika, wieder auf Sendung! Sub, fahr zur Waschanlage.'],
     ['SUB', 'confused', 'Why? What’s there?', 'Warum? Was ist da?'],
     ['MIKA', 'hiding a smile', 'Don’t ask. Hurry!', 'Frag nicht. Beeil dich!'],
+    ['MIKA', 'warm, quiet', 'And Cass, if you’re listening: you were a delivery boy once, too.', 'Und Cass, falls du zuhörst: Du warst auch mal Lieferjunge.'],
   ],
   K7_S02: [
     ['VAL', 'proud', 'Surprise! We glued your board. All five stripes.', 'Überraschung! Wir haben dein Brett geklebt. Mit allen fünf Streifen.'],
@@ -308,6 +315,10 @@ const ROH: Readonly<Record<string, readonly Roh[]>> = {
     ['CASS', 'impressed despite himself', 'You actually flew here.', 'Du bist wirklich hergeflogen.'],
     ['SUB', 'clear', 'If I win, every gate stays open. For good.', 'Wenn ich gewinne, bleiben alle Tore offen. Für immer.'],
     ['CASS', 'quiet', 'Then win.', 'Dann gewinn.'],
+    ['SUB', 'curious', 'You used to deliver, too?', 'Du hast auch mal ausgeliefert?'],
+    ['CASS', 'quiet, bitter', 'Pizza. Two years. Nobody asked my name, and nobody let me in.', 'Pizza. Zwei Jahre lang. Keiner hat nach meinem Namen gefragt, und keiner hat mich reingelassen.'],
+    ['CASS', 'cold', 'Now I’ve got the keys.', 'Jetzt hab ich die Schlüssel.'],
+    ['SUB', 'calm', 'Then you know what it’s like outside the gate.', 'Dann weißt du ja, wie es vor dem Tor ist.'],
   ],
   K8_S02: [
     ['MIKA', 'on the microphone', 'Round one goes to… wait. The board just says “delivery”.', 'Die erste Runde geht an… Moment. Auf der Tafel steht nur „Lieferung“.'],
@@ -318,8 +329,14 @@ const ROH: Readonly<Record<string, readonly Roh[]>> = {
     ['SUB', 'pushing off', 'Then we catch it. Together!', 'Dann fangen wir sie. Zusammen!'],
   ],
   K8_M06: [
-    ['CASS', 'out of breath', 'We got it. What now?', 'Wir haben sie. Und jetzt?'],
+    ['CASS', 'out of breath, in disbelief', 'You could have won alone.', 'Du hättest allein gewinnen können.'],
+    ['SUB', 'warm, wry', 'I tried that already.', 'Hab ich schon versucht.'],
+    ['CASS', 'unsure', 'What now?', 'Und jetzt?'],
     ['SUB', 'happy', 'Now we pick everybody up. The city is open!', 'Jetzt holen wir alle ab. Die Stadt ist offen!'],
+    ['MIKA', 'warm', 'Cass? Breakfast at my place tomorrow.', 'Cass? Morgen Frühstück bei mir.'],
+    ['CASS', 'dry, touched', 'Is your coffee still terrible?', 'Ist dein Kaffee immer noch so furchtbar?'],
+    ['MIKA', 'laughing', 'Worse. Sub, you’re coming too.', 'Noch schlimmer. Sub, du kommst auch.'],
+    ['SUB', 'smiling', 'Eight kilometers. Worth it.', 'Acht Kilometer. Lohnt sich.'],
   ],
   K8_S03: [
     ['CASS', 'at the counter', 'I’ve never had one of these. What do you recommend?', 'Ich hatte noch nie so eins. Was empfiehlst du?'],
@@ -330,7 +347,7 @@ const ROH: Readonly<Record<string, readonly Roh[]>> = {
 };
 
 export const GESPRAECHE: Readonly<Record<string, readonly Satz[]>> = Object.fromEntries(Object.entries(ROH).map(([station, saetze]) =>
-  [station, saetze.map(([sprecher, regie, text, de], i) => ({ id: `G_${station}_${i + 1}`, sprecher, regie, text, de }))]));
+  [station, saetze.map(([sprecher, regie, text, de, nr], i) => ({ id: `G_${station}_${nr ?? i + 1}`, sprecher, regie, text, de }))]));
 export const GESPRAECH_SAETZE: readonly Satz[] = Object.values(GESPRAECHE).flat();
 
 /** Worum es im Kapitel geht: Das steht während jeder Fahrt klein über dem Auftrag und beim Weiterspielen im Menü. */

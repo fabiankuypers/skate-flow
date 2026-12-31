@@ -12,6 +12,7 @@ import { el, setText } from './dom';
 import { formatScore } from './format';
 import { button, kopf, list, page, row, type Screen, type ScreenContext } from './screens';
 import type { FocusItem } from './types';
+import { adresse } from '../render/holen';
 
 const STUFEN_NAMEN: Readonly<Record<Stufe, string>> = { leicht: 'Leicht', normal: 'Normal', schwer: 'Schwer' };
 const kann = (karte: MapId, r: RegelArt): boolean => r !== 'wasser' || WASSER[karte] !== undefined;
@@ -64,7 +65,7 @@ export function wand(ctx: ScreenContext): Screen {
   return page(ctx, 'wand', (box) => {
     const s = ctx.state().turnier;
     if (!s) { const items = [button('Zum Hauptmenü', () => ctx.actions.quitToMenu())]; box.append(list(items)); return { items, hints: [] }; }
-    box.style.setProperty('--wand', `url("${new URL('turnier/wand.webp?v=1', document.baseURI).href}")`);
+    box.style.setProperty('--wand', `url("${adresse(new URL('turnier/wand.webp', document.baseURI).href)}")`);
     void ladeBilder().then((b) => { if (ctx.state().turnier === s) maleWand(leinwand, s.t, ctx.state().save.story.status, b); });
     const A = ctx.actions.turnier, items: FocusItem[] = [];
     if (s.t.sieger) items.push(button('Neues Turnier', () => A.neu()));

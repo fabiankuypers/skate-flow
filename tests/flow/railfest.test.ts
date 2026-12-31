@@ -6,7 +6,7 @@ import type { BuiltRail } from '../../src/levels/types';
 import { loadLevelDef } from '../../src/levels/registry';
 import { gebaut, Rider } from './harness';
 
-const KARTEN: LevelId[] = ['arroyo', 'canggu', 'kohPhangan', 'sriThanu', 'ubud', 'uluwatu', 'regenbogen', 'northside', 'galleria', 'stahlwerk', 'westside', 'oper', 'kronenturm'];
+const KARTEN: LevelId[] = ['arroyo', 'canggu', 'kohPhangan', 'sriThanu', 'laternenbucht', 'ubud', 'uluwatu', 'regenbogen', 'northside', 'galleria', 'stahlwerk', 'westside', 'oper', 'kronenturm'];
 /** Höhe der Rail über den Füßen, wo der Schritt von a nach b sie kreuzt, sonst -1. */
 function quert(l: BuiltRail, a: Vec3, b: Vec3): number {
   const dx = b.x - a.x, dz = b.z - a.z;

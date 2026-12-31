@@ -161,6 +161,16 @@ export const ENV: Readonly<Record<EnvironmentPreset, EnvLights>> = {
     fill: null,
     skyFill: null,
   },
+  laternenbucht: {
+    sunColor: '#fff0d8',
+    skyColor: '#7fb9e2',
+    groundColor: '#7d8060',
+    sun: { elevationDeg: 46, azimuthDeg: 70 },
+    sunIntensity: () => TUNING.RLIT_SUN_INTENSITY,
+    hemiIntensity: () => TUNING.RLIT_HEMI_INTENSITY,
+    fill: null,
+    skyFill: null,
+  },
   sriThanu: {
     sunColor: '#fff0d8',
     skyColor: '#7fb9e2',

@@ -523,6 +523,15 @@ const bucht: Painter = (g, w, h) => {
     g.fillStyle = c;
     curve(g, [[w * (x - 0.1), h * 0.64], [w * (x - 0.08), h * (0.62 - s * 0.7)], [w * (x - 0.02), h * (0.62 - s)], [w * (x + 0.05), h * (0.62 - s * 0.9)], [w * (x + 0.09), h * (0.62 - s * 0.4)], [w * (x + 0.1), h * 0.64]]);
     g.fill();
+    g.save();
+    g.clip();
+    for (let i = 0; i < 26; i++) {
+      const u = r(), v = r();
+      g.fillStyle = i % 3 ? 'rgba(18,34,40,0.35)' : 'rgba(240,170,130,0.3)';
+      g.fillRect(w * (x - 0.1 + 0.2 * u), h * (0.62 - s * v), w * (0.004 + 0.006 * r()), h * s * (0.08 + 0.2 * r()));
+    }
+    for (let i = 0; i < 14; i++) { g.fillStyle = i % 2 ? '#2f5a3f' : '#46714a'; g.beginPath(); g.ellipse(w * (x - 0.09 + 0.18 * r()), h * (0.62 - s * (0.55 + 0.42 * r())), w * 0.014, h * 0.02, 0, 0, 7); g.fill(); }
+    g.restore();
   }
   g.fillStyle = '#1f6f7f';
   g.fillRect(0, h * 0.62, w, h * 0.38);
@@ -537,6 +546,24 @@ const bucht: Painter = (g, w, h) => {
   g.fillRect(w * 0.42, h * 0.6, w * 0.13, h * 0.025);
   g.fillStyle = INK;
   for (const x of [0.43, 0.535]) g.fillRect(w * x, h * 0.61, w * 0.005, h * 0.14);
+  // Mit der Rolle gemalt: ungleicher Rand mit Bahnen und Läufern statt eines glatten Rechtecks
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = '#000';
+  // Vier Seiten, jede als feiner, langsam wandernder Rand; dazu trockene Borstenspuren
+  for (let seite = 0; seite < 4; seite++) {
+    const quer = seite < 2, lang = quer ? w : h, tief = quer ? h : w, n = Math.round(lang / 3);
+    let t = 0.03, ziel = 0.03;
+    for (let i = 0; i < n; i++) {
+      if (r() < 0.045) ziel = 0.008 + 0.055 * r() * r();
+      t += (ziel - t) * 0.22;
+      const d = tief * t * (quer ? 1 : 0.6) + 2.5 * r(), u = (i / n) * lang, b = lang / n + 0.6, q = seite % 2 ? tief - d : 0;
+      if (quer) g.fillRect(u, q, b, d); else g.fillRect(q, u, d, b);
+      if (quer && r() < 0.12) { const l = tief * 0.04 * r(); g.fillRect(u, seite % 2 ? tief - d - l : d, b * 0.6, l); }
+      else if (!quer && r() < 0.1) { g.beginPath(); g.ellipse(seite % 2 ? tief - d : d, u, 3 + 9 * r(), 2 + 4 * r(), r() * 3, 0, 7); g.fill(); }
+    }
+  }
+  g.restore();
   erode(g, w, h, 12, 0.7);
 };
 

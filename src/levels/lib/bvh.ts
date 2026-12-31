@@ -30,7 +30,16 @@ export interface LevelRaycaster {
 
 const EMPTY: LevelRaycaster = { raycast: () => null, triangleCount: 0 };
 
+/** Ein Suchbaum je Karte: Kamera, Begleiter, Beute und Eigenheiten fragen alle denselben. Jeder eigene kostete beim Laden rund 60 ms. */
+const fertige = new WeakMap<BuiltCollider, LevelRaycaster>();
+
 export function createLevelRaycaster(collider: BuiltCollider): LevelRaycaster {
+  let r = fertige.get(collider);
+  if (!r) fertige.set(collider, (r = baue(collider)));
+  return r;
+}
+
+function baue(collider: BuiltCollider): LevelRaycaster {
   if (collider.triangleCount === 0) return EMPTY;
   const geometry = new BufferGeometry();
   // Copy: MeshBVH writes an index into the geometry and reorders it.

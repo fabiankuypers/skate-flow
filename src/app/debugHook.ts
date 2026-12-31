@@ -10,8 +10,12 @@ import type { CodeSkaterDebug } from '../core/debugApi';
 import type { LevelId, RunMode } from '../core/types';
 import type { LaufPlan } from '../turnier/typen';
 import type { FilmLauf } from '../film/regie';
+import type { RawTickInput } from '../input/types';
 import type { UiActions } from '../ui/types';
 import type { GameSession } from './session';
+
+/** Ein aufgezeichneter Lauf, der im echten Spiel und in echter Zeit noch einmal gefahren wird (tools/nachfahrt.mjs). */
+export type Nachfahrt = Window & { __nachfahrt?: { readonly seed: number; readonly krone: boolean; readonly trophaeen: number; taste(tick: number): RawTickInput } };
 
 /** What the hook needs from the app (src/app/boot.ts). */
 export interface DebugHost {

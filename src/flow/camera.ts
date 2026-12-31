@@ -23,7 +23,7 @@ export function timeLerp(l: number, dtS: number): number {
 }
 
 export function createFlowCamera(raycast: CameraRaycast | null): CameraRig {
-  const camera = new PerspectiveCamera(45, 16 / 9, 0.05, 600);
+  const camera = new PerspectiveCamera(45, 16 / 9, 0.05, 2200);
   const q = new Quaternion();
   const want = new Quaternion();
   const flip = new Quaternion();
@@ -400,11 +400,48 @@ export function createFlowCamera(raycast: CameraRaycast | null): CameraRig {
     return true;
   };
 
+  /** Mit in der Rutsche: hinter ihm auf derselben Bahn, sie legt sich mit in jede Kurve. */
+  const mitrutschen = (s: SimSnapshot, dt: number): boolean => {
+    const r = s.camera.reise?.rinne;
+    if (!r) return false;
+    const { pos } = s.skater, neu = rinneRest < T.F_RUTSCHE_CAM_AUS_S, w = neu ? 1 : timeLerp(0.35, dt);
+    rinneAb.lerp(probe.set(r.ab.x, r.ab.y, r.ab.z), w);
+    rinneUp.lerp(probe.set(r.up.x, r.up.y, r.up.z), neu ? 1 : timeLerp(0.2, dt)).normalize();
+    rinneZiel.lerp(probe.set(r.up.x * 1.05 + r.vor.x * 2.2, r.up.y * 1.05 + r.vor.y * 2.2, r.up.z * 1.05 + r.vor.z * 2.2), w);
+    rinneRest = T.F_RUTSCHE_CAM_AUS_S;
+    camera.position.set(pos.x, pos.y, pos.z).add(rinneAb);
+    camera.up.copy(rinneUp);
+    camera.lookAt(probe.set(pos.x, pos.y, pos.z).add(rinneZiel));
+    camera.fov = (2 * Math.atan(Math.tan((T.F_CAM_FOV * DEG) / 2) * (3 / 4))) / DEG + T.F_CAM_WEIT_FOV;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return true;
+  };
+  const rinneAb = new Vector3(), rinneUp = new Vector3(0, 1, 0), rinneZiel = new Vector3(), rinneOrt = new Vector3(), rinneBlick = new Quaternion();
+  let rinneRest = 0;
+  /** Nach der Rutsche gleitet sie weich in die normale Lage zurück. */
+  const ausgleiten = (s: SimSnapshot, dt: number): void => {
+    rinneRest = Math.max(0, rinneRest - dt);
+    if (rinneRest <= 0) return;
+    const u = rinneRest / T.F_RUTSCHE_CAM_AUS_S, w = u * u * (3 - 2 * u), { pos } = s.skater;
+    rinneOrt.set(pos.x, pos.y, pos.z).add(rinneAb);
+    camera.position.lerp(rinneOrt, w);
+    camera.quaternion.slerp(rinneBlick, w);
+    camera.updateMatrixWorld();
+  };
+
   const rig: CameraRig = {
     camera,
     update(s, look, dtS) {
       const dt = Math.max(0, Math.min(0.1, dtS));
+      if (mitrutschen(s, dt)) {
+        rinneBlick.copy(camera.quaternion);
+        vorher.set(s.skater.pos.x, s.skater.pos.y, s.skater.pos.z);
+        zuschauer = 'rinne';
+        return;
+      }
       if (zusehen(s, dt)) {
+        rinneRest = 0;
         vorher.set(s.skater.pos.x, s.skater.pos.y, s.skater.pos.z);
         return;
       }
@@ -431,6 +468,7 @@ export function createFlowCamera(raycast: CameraRaycast | null): CameraRig {
         orbitPitch = Math.abs(orbitPitch) < 1e-3 ? 0 : orbitPitch * (1 - k);
       }
       if (dt > 0) place(s, dt, false);
+      ausgleiten(s, dt);
     },
     onEvent(e: SimEvent) {
       if (e.type === 'bail') shake = 1;

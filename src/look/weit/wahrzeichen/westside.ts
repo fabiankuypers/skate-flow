@@ -4,6 +4,7 @@ import { BufferGeometry, Color } from 'three';
 import type { BuiltLevel } from '../../../levels/types';
 import { schild } from '../../themes/northside';
 import type { Buehne } from '../leben';
+import { taxi } from '../taxi';
 import { haut } from '../spektakel/kohPhangan';
 import { Form, glied, laune, lichtshow, Netz, riesenhaut, schein, stelle, strahler, TAU, viele, wahrzeichen } from './werkzeug';
 
@@ -12,16 +13,6 @@ const MITTE = 84, UNTEN = 6, OBEN = 104;
 /** Halbmesser des Trichters in GLSL und hier gleich: schmal durch die Spirale (innen frei bis 26 m), darüber weit offen. */
 const TRICHTER = 'float trichter( float h ) { return 5.0 + 11.0 * smoothstep( 4.0, 40.0, h ) + 24.0 * pow( clamp( ( h - 36.0 ) / 68.0, 0.0, 1.0 ), 1.35 ); }';
 
-function taxi(f: Form): void {
-  f.quader(0, 0, 0, 1.08, 0.42, 2.5, GOLD, 0.3, 0.3);
-  f.quader(0, 0.68, -0.2, 0.92, 0.42, 1.35, (u) => (u < 0.32 ? GOLD : '#27405e'), 0.24, 0.4);
-  f.quader(0, 1.2, -0.2, 0.42, 0.17, 0.22, WEISS, 1.5, 0.3);
-  for (const s of [-1, 1]) {
-    f.kugel(s * 0.7, 0.08, 2.46, 0.24, 0.2, 0.12, WEISS, 1.8, 6, 8).kugel(s * 0.74, 0.08, -2.46, 0.24, 0.16, 0.1, '#ff2a3a', 1.6, 6, 8);
-    for (let i = 0; i < 6; i++) f.quader(s * 1.08, 0.02 + (i % 2 ? 0.1 : -0.1), -1 + i * 0.4, 0.03, 0.1, 0.2, TINTE, 0, 0.2);
-    for (const z of [-1.5, 1.5]) f.lage(s * 1, -0.4, z, 0, Math.PI / 2).reif(0, 0, 0, 0.32, 0.17, '#11151f', 0, 14, 7).lage();
-  }
-}
 function huetchen(f: Form): void {
   f.rohr([[0, -0.9, 0, 0.75], [0, 0.2, 0, 0.45], [0, 1.2, 0, 0.14]], (u) => (Math.floor(u * 5) % 2 ? WEISS : '#ff6a1e'), 0.35, { n: 15, m: 12 }).quader(0, -0.95, 0, 0.95, 0.12, 0.95, '#ff6a1e', 0.25);
 }
@@ -29,7 +20,7 @@ function huetchen(f: Form): void {
 export function wahrzeichenWestside(b: Buehne, built: BuiltLevel): void {
   const l = laune(b), w = { value: 0 };
   wahrzeichen(b, (g) => {
-    flugringe(b, g, l, built, ['#ffc215', '#2ff9fb']);
+    flugringe(b, g, l, built, ['#e2a516', '#2bb6c4']);
     const auf = { value: 0 };
     let kreis = 0, steig = 0;
     /** Schar gleicher Stücke auf Spiralbahnen: Winkel und Höhe rechnet der Vertexshader. */
@@ -43,7 +34,7 @@ export function wahrzeichenWestside(b: Buehne, built: BuiltLevel): void {
         dreh.set([(z(5) - 0.5) * 1.3, (z(6) - 0.5) * 2.2, 0.25 + z(7), gross * (0.8 + 0.5 * z(8))], i * 4);
       }
       const m = haut(b, name, {
-        uniforms: { uW: w, uAuf: auf }, vpars: `attribute vec4 bahn; attribute vec4 dreh; uniform float uW; uniform float uAuf; ${TRICHTER}`, rauh: 0.32, dunst: 0.3,
+        uniforms: { uW: w, uAuf: auf }, vpars: `attribute vec4 bahn; attribute vec4 dreh; uniform float uW; uniform float uAuf; ${TRICHTER}`, rauh: 0.16, dunst: 0.3,
         vertex: /* glsl */ `
           float u = fract( bahn.z + uAuf ), h = ${UNTEN.toFixed(1)} + ${(OBEN - UNTEN).toFixed(1)} * u, a = bahn.x + uW * bahn.y * ( 1.25 - 0.5 * u );
           float r = trichter( h ) + bahn.w, s = dreh.w * smoothstep( 0.0, 0.06, u ) * ( 1.0 - smoothstep( 0.92, 1.0, u ) ) * ( 0.62 + 0.5 * u );
@@ -57,17 +48,17 @@ export function wahrzeichenWestside(b: Buehne, built: BuiltLevel): void {
       });
       stelle(b, viele(f.netz, n, { bahn: [4, bahn], dreh: [4, dreh] }), m, g).name = 'wahrzeichen';
     };
-    schar('taxis', 74, 1.55, taxi, 1);
+    schar('taxis', 74, 1.55, (f) => taxi(f, true), 1);
     schar('huetchen', 60, 1.15, huetchen, 5);
     schar('reifen', 36, 1.5, (f) => f.reif(0, 0, 0, 0.8, 0.36, (_u, v) => (v > 0.42 && v < 0.58 ? WEISS : '#3a4668'), 0.12, 20, 9), 9);
 
     // --- Konvoi: Taxis jagen in zwei Spuren rund um den Platz, knapp über dem Horizont, mit Lichtspuren hinter sich
     const RING = 'vec3 ring( float a, float q ) { float c = cos( a ), s = sin( a ), k = pow( pow( abs( c ), 6.0 ) + pow( abs( s ), 6.0 ), - 0.16667 ); return vec3( 84.0 + ( 74.0 - 5.0 * q ) * c * k, 10.0 + 3.4 * q + 2.2 * sin( a * 3.0 + q * 2.0 ) + 1.2 * sin( a * 7.0 - q ), 84.0 + ( 74.0 - 5.0 * q ) * s * k ); }';
     const kn = 34, F = new Form(), spur = new Float32Array(kn * 4), jagd = { value: 0 };
-    taxi(F);
+    taxi(F, true);
     for (let i = 0; i < kn; i++) { const q = i % 2; spur.set([(Math.floor(i / 2) / (kn / 2)) * TAU + 0.1 * Math.sin(i * 5.3), q, 1.5 + 0.35 * Math.sin(i * 3.1), i * 1.7], i * 4); }
     stelle(b, viele(F.netz, kn, { spur: [4, spur] }), haut(b, 'konvoi', {
-      uniforms: { uJagd: jagd }, vpars: `attribute vec4 spur; uniform float uJagd; ${RING}`, rauh: 0.32, dunst: 0.25,
+      uniforms: { uJagd: jagd }, vpars: `attribute vec4 spur; uniform float uJagd; ${RING}`, rauh: 0.16, dunst: 0.25,
       vertex: /* glsl */ `
         float d = spur.y > 0.5 ? - 1.0 : 1.0, a = spur.x + uJagd * d;
         vec3 o = ring( a, spur.y ), v = normalize( ring( a + 0.02 * d, spur.y ) - o ), r = normalize( cross( vec3( 0.0, 1.0, 0.0 ), v ) );

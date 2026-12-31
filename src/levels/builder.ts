@@ -148,7 +148,7 @@ export function buildLevel(def: LevelDef): BuiltLevel {
           const p=oben[a]!,innen=vor[c]!;
           face(sink,{surfaceId:bahn.id,material:'concrete',role:'wall',tag:'solid'},[p,oben[b]!,unten[b]!,unten[a]!],{x:p.x-innen.x,y:0,z:p.z-innen.z});
         }
-        face(sink,{surfaceId:bahn.id,material:'asphalt',role:'surface',tag:'solid'},oben,{x:0,y:1,z:0});
+        face(sink,{surfaceId:bahn.id,material:'asphalt',role:'surface',tag:'solid',ownPart:true},oben,{x:0,y:1,z:0});
         face(sink,{surfaceId:bahn.id,material:'concrete',role:'surface',tag:'solid'},unten,{x:0,y:-1,z:0});
       }
     });

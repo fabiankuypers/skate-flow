@@ -36,6 +36,18 @@ export const REISEN_KLAENGE: Readonly<Record<string, Klangbau>> = {
   reiseFontaene: (d, k) => { blas(d, 1 * k, 420, 3600, 1.5); ton(d, 'sine', 0.8 * k, 90, 540, 0.4); return 1.6; },
   reiseRuelps: (d, k) => { flatter(d, 0.75 * k, 96, 58, 0.85, 27, 900); return 0.9; },
   reisePlopp: (d, k) => { ton(d, 'triangle', 0.8 * k, 620, 210, 0.13); ton(d, 'square', 0.16 * k, 1250, 640, 0.05); blas(d, 0.5 * k, 2400, 900, 0.09); return 0.2; },
+  // Quietscheente: zwei nasale Silben, die zweite tiefer; n = Halbtöne.
+  reiseQuak: (d, k, n) => {
+    for (const [a, l, m] of [[0, 0.13, 1.12], [0.15, 0.26, 1]] as const) {
+      const t = d.t + a, f0 = 330 * m * 2 ** (n / 12), g = gain(d.ctx, SILENT), form = filter(d.ctx, 'bandpass', 1150, 2.4), nase = filter(d.ctx, 'bandpass', 2500, 3);
+      g.gain.setValueAtTime(SILENT, t); g.gain.linearRampToValueAtTime(0.8 * k, t + 0.018); g.gain.exponentialRampToValueAtTime(SILENT, t + l);
+      form.connect(g); nase.connect(g); g.connect(d.out);
+      const o = tone(d.ctx, 'sawtooth', f0, t, l + 0.02, form); o.connect(nase); o.frequency.linearRampToValueAtTime(f0 * 1.18, t + l * 0.3); o.frequency.exponentialRampToValueAtTime(f0 * 0.72, t + l);
+    }
+    return 0.45;
+  },
+  // Wasser schießt durch die Rinne.
+  reiseRausch: (d, k) => { blas(d, 0.42 * k, 900, 1900, 0.75, 0.5); blas({ ...d, t: d.t + 0.1 }, 0.2 * k, 3600, 2400, 0.6); return 0.8; },
   // Ein ganzer Strand macht „Uuuh“.
   reiseUuh: (d, k) => {
     for (const [i, f] of [175, 208, 233, 262, 311].entries()) {

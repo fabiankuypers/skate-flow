@@ -90,6 +90,7 @@ const FOG_RANGE: Readonly<Record<EnvironmentPreset, readonly [number, number]>> 
   arroyo: [70, 420],
   ubud: [70, 420],
   sriThanu: [70, 420],
+  laternenbucht: [70, 420],
   regenbogen: [90, 700],
   uluwatu: [70, 420],
   kronenturm: [100,600],
@@ -112,6 +113,7 @@ const FOG_DEFAULT: Readonly<Record<EnvironmentPreset, string>> = {
   arroyo: '#e3dccd',
   ubud: '#dbe7e6',
   sriThanu: '#f6cf9c',
+  laternenbucht: '#f0d6a8',
   regenbogen: '#ffc4dc',
   uluwatu: '#f3cfa4',
   kronenturm: '#ffac81',
@@ -299,6 +301,7 @@ export function createEnvironment(renderer: GameRenderer, environment: Environme
     case 'northside':
     case 'ubud':
     case 'sriThanu':
+    case 'laternenbucht':
     case 'regenbogen':
     case 'uluwatu':
     case 'tropen':

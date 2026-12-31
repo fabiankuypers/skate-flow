@@ -4,9 +4,10 @@ import { stand } from '../story/serie';
 import { t } from '../core/sprache';
 import { AUFTRAEGE } from '../story/kapitel';
 import { FOLGE, ziel } from '../story/folge';
-import { KAPITEL, kapitelVon } from '../story/gespraeche';
+import { GESPRAECHE, KAPITEL, kapitelVon } from '../story/gespraeche';
+import type { FocusItem } from './types';
 import { el } from './dom';
-import { button, kopf, list, page, type Screen, type ScreenContext } from './screens';
+import { button, kopf, list, page, row, type Screen, type ScreenContext } from './screens';
 
 const BAU = 'Danach kannst du frei fahren, ein Turnier starten oder ein Kapitel wiederholen.';
 const ERFOLGE = [
@@ -115,4 +116,33 @@ export function geschichte(ctx: ScreenContext): Screen {
     box.append(list(items));
     return { items, back: ctx.back, hints: [['move', 'Auswählen'], ['confirm', 'Weiter'], ['back', 'Zurück']] };
   });
+}
+
+const ART = { film: 'Film', tafel: 'Film', auftrag: 'Mission', turnier: 'Turnier' } as const;
+let kapitel = 1;
+/** Nach dem Abspann: jede Mission und jeder Film einzeln, nach Kapiteln. Links und rechts wechseln das Kapitel. */
+export function missionen(ctx: ScreenContext): Screen {
+  const seite: Screen = page(ctx, 'missionen', (box) => {
+    const kronen = ctx.state().save.story.kronen;
+    const wechsel = (d: number): boolean => {
+      kapitel = ((kapitel + d + 7) % 8) + 1;
+      ctx.sound('move');
+      seite.enter(0);
+      return true;
+    };
+    const wahl = row('Kapitel', () => `${kapitel}: ${t(KAPITEL[kapitel - 1]!.ziel)}`, () => undefined);
+    const items: FocusItem[] = [{ el: wahl.el, onAdjust: (d) => wechsel(d), onConfirm: () => wechsel(1) }];
+    FOLGE.forEach((s, i) => {
+      if (kapitelVon(s.id) !== kapitel) return;
+      // Die Tafeln erzählen ganze Szenen: Für die Liste reicht der erste Satz.
+      const text = s.art === 'tafel' ? t(s.text).split(/(?<=[.!?]) /)[0]! : t(s.text);
+      const o = el('button', `eintrag mission mission--${ART[s.art]}`, el('span', 'mission__art', t(ART[s.art])), el('span', 'mission__text', text), // Vor jeder Mission mit Gespräch läuft ein kurzer Film.
+        s.art !== 'film' && s.art !== 'tafel' && GESPRAECHE[s.id] ? el('span', 'mission__krone', '▶ ' + t('Film')) : null, kronen?.includes(s.id) ? el('span', 'mission__krone', '♛') : null);
+      o.type = 'button';
+      items.push({ el: o, onAdjust: (d) => wechsel(d), onConfirm: () => ctx.actions.story.waehle(i + 1) });
+    });
+    box.append(kopf('Missionen'), list(items));
+    return { items, back: ctx.back, hints: [['move', 'Auswählen'], ['confirm', 'Weiter'], ['back', 'Zurück']] };
+  });
+  return seite;
 }

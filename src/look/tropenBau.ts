@@ -41,7 +41,7 @@ export function roof(k: Kit, f: Frame, a0: number, a1: number, d0: number, d1: n
     k.poly(s.mat === 'thatch' ? 'weave' : s.mat, [...P].reverse().map((p): P3 => [p[0], p[1] - thick, p[2]]), [...uv].reverse(), s.mat === 'thatch' ? '#7a6242' : scale(T, 0.5));
     // Traufkante
     const [p, r] = [P[0]!, P[1]!];
-    k.quad(s.mat, [[p[0], p[1] - thick, p[2]], [r[0], r[1] - thick, r[2]], r, p], scale(T, 0.72));
+    if (s.mat !== 'thatch') k.quad(s.mat, [[p[0], p[1] - thick, p[2]], [r[0], r[1] - thick, r[2]], r, p], scale(T, 0.72));
     if (s.mat === 'thatch') {
       // Ausgefranster Saum
       const n = Math.ceil(l / 0.45);
@@ -59,6 +59,27 @@ export function roof(k: Kit, f: Frame, a0: number, a1: number, d0: number, d1: n
     face([[A0, Y, D0], [A0, Y, D1], [c - half, R, m]]);
   }
   k.tube(s.mat === 'thatch' ? 'thatch' : 'steel', [f.p(c - half - 0.1, R + 0.02, m), f.p(c + half + 0.1, R + 0.02, m)], s.mat === 'thatch' ? 0.17 : 0.07, 8, scale(T, 0.8));
+  dachschmuck(k, f, [A0, A1, D0, D1], [c - half, c + half, R, m], Y, s.mat, (s.ridge ?? 0.45) < 0.98);
+}
+
+/** Geschnitzte Spitzen auf dem First, Gratziegel oder Bambusgrate und geschwungene Hörner an den Ecken: So liest sich die Silhouette als Bali und Thailand. */
+function dachschmuck(k: Kit, f: Frame, [A0, A1, D0, D1]: readonly number[] & [number, number, number, number], [c0, c1, R, m]: readonly number[] & [number, number, number, number], Y: number, mat: RoofMat, walm: boolean): void {
+  if (mat !== 'thatch' && mat !== 'roofTile') return;
+  const ziegel = mat === 'roofTile', g = Math.min(1.25, Math.max(0.55, (A1 - A0) / 11)), holz: LookId = ziegel ? 'putz' : 'teak', ton: Tint = ziegel ? '#8d4a34' : '#7d5a38', grat: LookId = ziegel ? 'putz' : 'bambooPole', gratTon: Tint = ziegel ? '#a2573d' : '#a98a58';
+  for (const [a, s] of c1 - c0 > 1.2 ? [[c0, -1], [c1, 1]] as const : [[(c0 + c1) / 2, 0]] as const) {
+    k.tube(holz, [[0, 0.02], [0, 0.16], [0, 0.24], [0, 0.42], [0, 0.56], [0, 0.95]].map(([, y]) => f.p(a, R + y! * g, m)), [0.17, 0.19, 0.09, 0.15, 0.06, 0.012].map((q) => q * g), 8, ton, { cap: false });
+    if (s) k.tube(holz, [f.p(a, R + 0.08, m), f.p(a + s * 0.34 * g, R + 0.12 * g, m), f.p(a + s * 0.62 * g, R + 0.32 * g, m), f.p(a + s * 0.68 * g, R + 0.62 * g, m)], [0.1, 0.09, 0.06, 0.015].map((q) => q * g), 6, ton, { cap: false });
+  }
+  if (walm) for (const [a, d, c] of [[A0, D0, c0], [A1, D0, c1], [A1, D1, c1], [A0, D1, c0]] as const) {
+    const u = Math.hypot(a - c, d - m) || 1, x = (a - c) / u, z = (d - m) / u;
+    k.tube(grat, [f.p(c, R + 0.04, m), f.p(a, Y + 0.05, d), f.p(a + x * 0.22 * g, Y + 0.08 * g, d + z * 0.22 * g), f.p(a + x * 0.4 * g, Y + 0.27 * g, d + z * 0.4 * g), f.p(a + x * 0.42 * g, Y + 0.5 * g, d + z * 0.42 * g)], [0.07, 0.085, 0.08, 0.05, 0.012].map((q) => q * g), 6, gratTon, { cap: false });
+  }
+  // Dunkle Sparren unter dem Überstand: Von unten zeigt das Dach, was es trägt
+  const o = Math.min(1.7, (D1 - m) * 0.32), sparren = (a: number, d: number, da: number, dd: number): void => { const u = (R - Y) / (da ? c0 - A0 : D1 - m) * o, P = (t: number): P3 => f.p(a + da * t * o, Y - (ziegel ? 0.1 : 0.3) + u * t, d + dd * t * o); k.tube('teak', [P(0.06), P(1)], 0.055, 4, '#46311f', { cap: false, shadow: false }); };
+  for (const [d, s] of [[D1, -1], [D0, 1]] as const) for (let a = A0 + (walm ? o : 0.4), n = Math.max(1, Math.round((A1 - A0 - 2 * (a - A0)) / 1.05)), e = (A1 - A0 - 2 * (a - A0)) / n, i = 0; i <= n; i++) sparren(a + i * e, d, 0, s);
+  if (walm) for (const [a, s] of [[A0, 1], [A1, -1]] as const) for (let n = Math.max(1, Math.round((D1 - D0 - 2 * o) / 1.05)), i = 0; i <= n; i++) sparren(a, D0 + o + ((D1 - D0 - 2 * o) * i) / n, s, 0);
+  // Stirnbrett unter der Traufe mit hellem Zierstreifen
+  if (ziegel) for (const [a0, a1, d] of [[A0, A1, D1], [A1, A0, D0]] as const) { const p = Math.min(a0, a1), q = Math.max(a0, a1); k.box('teak', f, p, q, Y - 0.2, Y - 0.02, d - 0.05, d - 0.01, '#6b4327'); k.box('paint', f, p, q, Y - 0.235, Y - 0.2, d - 0.045, d - 0.005, '#d9a441'); }
 }
 
 /** Pultdach aus Wellblech: hinten y0, vorn y1. */
@@ -119,6 +140,8 @@ export function warung(k: Kit, f: Frame, s: { w?: number; d?: number; roof?: Roo
   // Wände: innen dunkler, außen bemalt
   k.box('weave', f, -h, h, 0.14, H + 0.2, -d - 0.04, -d, '#b48f5c');
   for (const a of [-h, h]) k.box('weave', f, a - 0.02, a + 0.02, 0.14, H, -d, -d * 0.35, '#c09a64');
+  // Leisten halten die Matten: Ecken, Fuß, Mitte
+  for (const K of [f.right(h + 0.02, 0, -d * 0.675), f.left(-h - 0.02, 0, -d * 0.675)]) { const q = d * 0.325; for (const y of [0.14, 1.35, H - 0.1]) k.box('teak', K, -q, q, y, y + 0.09, 0, 0.035, '#5d4128', 'b'); for (const a of [-q, -0.04, q - 0.08]) k.box('teak', K, a, a + 0.08, 0.14, H, 0, 0.045, '#5d4128', 'b'); }
   // Tresen mit gestrichenen Brettern
   k.box('planks', f, -h + 0.05, h * 0.42, 0.14, 1.0, -0.62, -0.08, T, 'b');
   k.box('teak', f, -h - 0.05, h * 0.42 + 0.1, 1.0, 1.06, -0.72, 0.04, '#c8a071', '');
@@ -178,6 +201,15 @@ export function marketStall(k: Kit, f: Frame, s: { w?: number; stripe?: readonly
   }
 }
 
+/** Kleine warme Laterne, die nur in der Nachtfassung hängt: unter Traufen, Schirmen und Pavillondächern. */
+export function abendlaterne(k: Kit, p: P3, power = 46): void {
+  if (!k.nacht) return;
+  k.block('glow', p[0], p[1] - 0.12, p[2], 0.15, 0.24, 0.15, '#ffb866');
+  k.block('dark', p[0], p[1] + 0.13, p[2], 0.21, 0.04, 0.21, '#2a2119');
+  k.lamp([p[0], p[1] - 0.2, p[2]], '#ffb870', power, 8);
+  k.halo(p, 0.9, '#ffb866', 0.26);
+}
+
 /** Bungalow auf Stelzen: Veranda, Mattenwände in Teakrahmen, steiles Dach. */
 export function bungalow(k: Kit, f: Frame, s: { w?: number; d?: number; raise?: number; roof?: RoofMat; tint?: Tint; seed?: number } = {}): void {
   const w = s.w ?? 5.6, d = s.d ?? 5, R = s.raise ?? 0.8, H = 2.5, h = w / 2, V = 1.7, W = s.tint ?? '#d2b27a';
@@ -226,6 +258,7 @@ export function bungalow(k: Kit, f: Frame, s: { w?: number; d?: number; raise?: 
   for (let i = 0; i < 3; i++) k.box('teak', f, -0.9, 0.9, (R * (i + 0.6)) / 3.4, (R * (i + 0.6)) / 3.4 + 0.07, 0.15 + (2 - i) * 0.3, 0.45 + (2 - i) * 0.3, '#a98560', '');
   beam(k, f, -h - 0.1, h + 0.1, top - 0.1, 0);
   roof(k, f, -h, h, -d, 0, { mat: s.roof ?? 'thatch', y: top - 0.12, rise: 2.5, over: 0.95, ridge: 0.36, ...(s.roof === 'roofTile' ? { tint: '#cbb0a2' } : {}) });
+  for (const a of [-h + 0.7, h - 0.7]) abendlaterne(k, f.p(a, top - 0.42, -0.5), 58);
 }
 
 /** Sonnenschirm mit Stoff- oder Grasdach. */
@@ -233,11 +266,14 @@ export const parasol: typeof parasolBau = (...a) => a[0].requisit(() => parasolB
 function parasolBau(k: Kit, x: number, y: number, z: number, r: number, cloth: readonly [Tint, Tint] | 'thatch', seed = 1): void {
   const h = 2.35, n = 10, t = (seed * 0.37) % 0.12;
   k.tube('teak', [[x, y, z], [x + t, y + h + 0.12, z]], 0.03, 7, '#b08c63');
+  if (Math.round(seed) % 3) abendlaterne(k, [x + 0.16, y + h - 0.62, z], 34);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.283, b = ((i + 1) / n) * 6.283, top: P3 = [x + t, y + h, z], P = (c: number): P3 => [x + t + Math.cos(c) * r, y + h - r * 0.36, z + Math.sin(c) * r], l = r * 1.06, w = (r * 6.283) / n;
     const mat = cloth === 'thatch' ? 'thatch' : 'cloth', c: Tint = cloth === 'thatch' ? '#93794f' : cloth[i % 2]!;
     k.poly(mat, [P(b), P(a), top], [[0, 0], [w, 0], [w / 2, l]], c);
-    k.poly(mat, [P(a), P(b), top], [[0, 0], [w, 0], [w / 2, l]], scale(c, 0.6), { shadow: false });
+    // Unterseite 1,5 cm tiefer: Genau aufeinander flimmern helle und dunkle Seite
+    const tief = (p: P3): P3 => [p[0], p[1] - 0.015, p[2]];
+    k.poly(mat, [tief(P(a)), tief(P(b)), tief(top)], [[0, 0], [w, 0], [w / 2, l]], scale(c, 0.6), { shadow: false });
     if (cloth !== 'thatch') k.quad('cloth', [[P(b)[0], P(b)[1] - 0.14, P(b)[2]], [P(a)[0], P(a)[1] - 0.14, P(a)[2]], P(a), P(b)], scale(c, 0.9));
   }
 }

@@ -102,8 +102,11 @@ function compile(name: string, l: Leg, closed: boolean, number: () => number) {
   };
   const project = (x: number, z: number, from = -Infinity, to = Infinity): { s: number; d: number } => {
     let best = Infinity, s = 0;
+    // Mit Fenster nur die Punkte ansehen, die darin liegen können (pts ist nach s sortiert, eine Handbreit Rand). Die Prüfung unten entscheidet wie immer.
+    const eng = from > -Infinity && to - from < total - 2, a = eng ? (closed ? ((from % total) + total) % total : from) - 1 : 0, b = eng ? a + to - from + 2 : 0;
     for (const p of pts) {
       let ps = p.s;
+      if (eng && !(ps >= a && ps <= b) && !(closed && (ps + total <= b || ps - total >= a))) continue;
       if (from > -Infinity) {
         if (closed) { while (ps < from) ps += total; while (ps >= from + total) ps -= total; }
         if (ps < from || ps > to) continue;

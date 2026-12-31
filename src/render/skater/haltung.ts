@@ -33,6 +33,12 @@ export interface Zielangaben {
   readonly tempo?: number;
   /** Fährt rückwärts (Nose zeigt gegen die Fahrt). */
   readonly rueck?: boolean;
+  /** Mitten in einer Haltung im Manual dreht sich das Brett einmal (FLAT_FLIP): Fortschritt 0..1. */
+  readonly dreh?: number;
+  /** Zu Fuß: Schlag mit dem Brett, Fortschritt 0..1. */
+  readonly schlag?: number;
+  /** Zu Fuß: altes Brett wegwerfen, neues fangen, Fortschritt 0..1. */
+  readonly wurf?: number;
 }
 
 const TOE = DECK.width / 2;
@@ -48,7 +54,7 @@ const BODEN = -(DECK.wheelRadius + DECK.truckHeight + DECK.thickness);
 const ROLL = haltung();
 const HOCKE = haltung({
   hipT: -0.135, hipH: 0.475, hipN: -0.02, hipYaw: 18, hipPitch: 34, bend: 46, twist: 26, headPitch: -6,
-  hfO: 0.50, hfU: -0.62, hfF: 0.36, hfC: 0.6, hbO: 0.62, hbU: -0.42, hbF: -0.44, hbC: 0.6,
+  hfO: 0.50, hfU: -0.62, hfF: 0.36, hfC: 0.5, hbO: 0.74, hbU: -0.58, hbF: 0.02, hbC: 0.42,
   ffN: 0.17, ffYaw: 28, fbN: -0.285, fbYaw: -2, kneeF: 18, kneeB: 14,
 });
 const PUMPE = haltung({
@@ -276,8 +282,45 @@ function huepfer(seit: number): readonly [hoch: number, tief: number, x: number,
   return [hoch, (1 - hoch) ** 3, x, Math.floor(seit / takt)];
 }
 
+/** Zweimal Flip in einer Haltung: Er drückt sich kurz ab, das Brett dreht sich frei darunter, und er fängt es in derselben Haltung wieder auf. */
+function flipImStand(id: BaseTrickId | null, p: number, out: Vektor): void {
+  const plus = (k: keyof typeof K, v: number): void => { out[K[k]] = (out[K[k]] as number) + v; };
+  const mal = (k: keyof typeof K, w: number): void => { out[K[k]] = (out[K[k]] as number) * w; };
+  const mitte = Math.sin(Math.PI * p), frei = stufe(0.04, 0.16, p) * (1 - stufe(0.8, 0.96, p));
+  // Vor dem Abdrücken und nach dem Fangen gibt er kurz nach.
+  const tief = Math.sin(Math.PI * klemme(p / 0.16, 0, 1)) + Math.sin(Math.PI * klemme((p - 0.86) / 0.14, 0, 1));
+  for (const k of ['gfW', 'gbW', 'ffLock', 'fbLock'] as const) mal(k, 1 - frei);
+  if (id === 'flat_handstand') {
+    // Der ganze Körper federt aus den Armen, die Hände bleiben dicht über dem Brett.
+    for (const k of ['hipH', 'ffH', 'fbH'] as const) plus(k, 0.36 * mitte - 0.07 * tief);
+    plus('bH', 0.07 * mitte); plus('ffN', 0.10 * mitte); plus('fbN', -0.10 * mitte); plus('headPitch', -6 * mitte);
+    return;
+  }
+  if (id === 'flat_onefoot' || id === 'flat_onefoot_nose' || id === 'flat_spacewalk') {
+    const steht = id === 'flat_onefoot' ? 'fbH' : id === 'flat_onefoot_nose' ? 'ffH' : null;
+    plus('bH', 0.22 * mitte); plus('hipH', 0.34 * mitte - 0.06 * tief); mal('bPitch', 1 - mitte); mal('bYaw', 1 - mitte);
+    for (const k of ['ffH', 'fbH'] as const) plus(k, (steht === null || steht === k ? 0.50 : 0.20) * mitte);
+    plus('hfU', 0.2 * mitte); plus('hbU', 0.2 * mitte);
+    return;
+  }
+  const pogo = id === 'flat_pogo' || id === 'flat_switch_pogo';
+  // Pogo und Truckstand: Das Brett dreht sich um seine senkrechte Achse, die Beine machen ihm Platz. Casper und Rail: Es rollt unter ihm durch.
+  const senkrecht = pogo || id === 'flat_truckstand';
+  plus('bH', (pogo ? 0.20 : senkrecht ? 0.10 : 0.16) * mitte);
+  for (const k of ['ffH', 'fbH'] as const) plus(k, (senkrecht ? 0.24 : 0.36) * mitte);
+  plus('hipH', 0.30 * mitte - 0.07 * tief); plus('bend', 10 * tief);
+  if (senkrecht) { plus('ffT', -0.20 * mitte); plus('fbT', 0.20 * mitte); plus('kneeF', 12 * mitte); plus('kneeB', -12 * mitte); }
+  for (const k of ['hfU', 'hbU'] as const) out[K[k]] = (out[K[k]] as number) + (0.25 - (out[K[k]] as number)) * mitte;
+  for (const k of ['hfO', 'hbO'] as const) out[K[k]] = (out[K[k]] as number) + (0.9 - (out[K[k]] as number)) * mitte;
+}
+
 /** Tricks mitten im Manual. false = gibt es nicht, dann gilt die Grundhaltung. */
 function flatHaltung(z: Zielangaben, nadel: number, unruhe: number, out: Vektor): boolean {
+  if (!flatGrund(z, nadel, unruhe, out)) return false;
+  if (z.dreh !== undefined) flipImStand(z.variant, z.dreh, out);
+  return true;
+}
+function flatGrund(z: Zielangaben, nadel: number, unruhe: number, out: Vektor): boolean {
   const id = z.variant as FlatId | null, nose = z.pose === 'noseManual';
   const setz = (k: keyof typeof K, v: number): void => { out[K[k]] = v; };
   const plus = (k: keyof typeof K, v: number): void => { out[K[k]] = (out[K[k]] as number) + v; };
@@ -556,6 +599,101 @@ function laufHaltung(p: number, tempo: number, zeit: number, out: Vektor): Vekto
   return out;
 }
 
+// ------------------------------------------------------------------ Zu Fuß: Schlag und Wurf mit dem Brett
+
+/**
+ * Ein Schlüsselbild ist um die Hand herum gebaut: hand = Griffpunkt auf der Mittellinie des Bretts, richtung = wohin es von dort zeigt
+ * (yaw, pitch, roll). Zwischen den Bildern laufen Hand und Richtung getrennt, erst danach kommt die Brettmitte heraus. So schwingt das Brett
+ * im Bogen um die Hände statt geradeaus. pitch 90 = senkrecht nach oben, über 90 = über den Kopf nach hinten.
+ */
+const handBild = (hand: readonly [t: number, h: number, n: number], richtung: readonly [yaw: number, pitch: number, roll: number], ...w: Werte[]): Vektor =>
+  haltung(FUSS, { bT: hand[0], bH: hand[1], bN: hand[2], bYaw: richtung[0], bPitch: richtung[1], bRoll: richtung[2] }, ...w);
+/** Rechnet zwischen Griffpunkt und Brettmitte um: seite = 1 zur Mitte, -1 zurück zur Hand. */
+function umGriff(v: Vektor, seite: 1 | -1): void {
+  const g = Math.PI / 180, yaw = (v[K.bYaw] as number) * g, pitch = (v[K.bPitch] as number) * g, l = -(v[K.gbN] as number) * seite;
+  dazu(v, K.bT, -Math.sin(yaw) * Math.cos(pitch) * l);
+  dazu(v, K.bN, Math.cos(yaw) * Math.cos(pitch) * l);
+  dazu(v, K.bH, Math.sin(pitch) * l);
+}
+function dazu(v: Vektor, i: number, d: number): void { v[i] = (v[i] as number) + d; }
+/** Rumpf, Arme und Brett gelten immer. Beine und Beckenhöhe nur im Stand, sonst liefe er nicht weiter. */
+const OBEN_K = ['hipYaw', 'hipPitch', 'bend', 'side', 'twist', 'headYaw', 'headPitch', 'headRoll', 'look', 'hfO', 'hfU', 'hfF', 'hfE', 'hfC', 'hbO', 'hbU', 'hbF', 'hbE', 'hbC', 'gfW', 'gfT', 'gfN', 'gbW', 'gbT', 'gbN', 'bT', 'bH', 'bN', 'bPitch', 'bYaw', 'bRoll'] as const;
+const STAND_K = ['hipT', 'hipH', 'hipN', 'ffT', 'ffH', 'ffN', 'ffPitch', 'ffYaw', 'fbT', 'fbH', 'fbN', 'fbPitch', 'fbYaw', 'kneeF', 'kneeB'] as const;
+const handZiel = vektor();
+/** Legt die Bewegung über Laufen oder Stehen. steh: 1 = steht, 0 = rennt. Wippen = Nachzittern in Grad (Brett, Kopf). */
+function mitBrett(bilder: Parameters<typeof spur>[1], w: number, p: number, steh: number, wippen: number, out: Vektor): void {
+  spur(p, bilder, handZiel);
+  dazu(handZiel, K.bPitch, wippen);
+  dazu(handZiel, K.headRoll, wippen * 0.45);
+  dazu(handZiel, K.bend, wippen * -0.22);
+  umGriff(out, -1);
+  const huefte = out[K.hipH] as number;
+  for (const k of OBEN_K) out[K[k]] = (out[K[k]] as number) + ((handZiel[K[k]] as number) - (out[K[k]] as number)) * w;
+  for (const k of STAND_K) out[K[k]] = (out[K[k]] as number) + ((handZiel[K[k]] as number) - (out[K[k]] as number)) * w * steh;
+  // Im Lauf federt das Becken nur halb mit, die Hände gehen mit ihm.
+  out[K.hipH] = (out[K.hipH] as number) + ((handZiel[K.hipH] as number) - (FUSS.hipH as number)) * w * (1 - steh) * 0.5;
+  dazu(out, K.bH, ((out[K.hipH] as number) - huefte - ((handZiel[K.hipH] as number) - (FUSS.hipH as number)) * w) * 0.8);
+  umGriff(out, 1);
+}
+const steht = (z: Zielangaben): number => (z.pose === 'walk' ? 1 - stufe(0.4, 2.6, z.tempo ?? 0) : 0);
+
+/** Beide Hände am Tail, links und rechts an den Kanten, wie an einem Vorschlaghammer. */
+const HAMMER: Werte = { gbW: 1, gbT: TOE, gbN: -0.29, gfW: 1, gfT: -TOE, gfN: -0.27 };
+/**
+ * Schlag mit dem Brett: Beide Hände holen über die rechte Schulter weit hinter den Rücken aus, das linke Knie geht hoch, dann springt er hinein und
+ * haut es mit dem ganzen Körper schräg von oben herunter, bis links neben das Knie. So sieht man das Brett auch von hinten. Unten zittert das Brett nach, und der Kopf wackelt mit. Treffer bei F_SCHLAG_TREFFER_MS (0,35).
+ */
+const SCHLAG = [
+  [0, handBild([0.335, 0.60, 0.03], [0, -4, 90])],
+  [0.06, handBild([0.28, 0.80, 0.30], [4, 24, 58], HAMMER, { hipH: 0.77, bend: 18, hipPitch: 8, twist: -6, gfW: 0.7 })],
+  [0.12, handBild([0.16, 1.20, 0.48], [12, 88, 12], HAMMER, { hipH: 0.79, bend: 6, hipPitch: 2, twist: -14, ffN: 0.10, ffH: BODEN + 0.10, ffPitch: 14, hipN: -0.03 })],
+  [0.185, handBild([0.10, 1.66, 0.12], [22, 178, 0], HAMMER, { hipH: 0.85, hipN: -0.07, hipT: 0.03, bend: -16, hipPitch: -9, side: 8, twist: -26, headPitch: 2, ffN: 0.24, ffH: BODEN + 0.34, ffPitch: 4, fbPitch: 8 })],
+  [0.245, handBild([0.09, 1.72, 0.0], [26, 224, 0], HAMMER, { hipH: 0.87, hipN: -0.09, hipT: 0.03, bend: -22, hipPitch: -12, side: 10, twist: -30, headPitch: 0, ffN: 0.30, ffH: BODEN + 0.40, ffPitch: -6, fbPitch: 16 })],
+  [0.295, handBild([0.06, 1.72, 0.32], [20, 128, 0], HAMMER, { hipH: 0.95, hipN: 0.04, bend: 2, hipPitch: 2, twist: -8, headPitch: -2, ffN: 0.32, ffH: BODEN + 0.30, ffPitch: -10, fbH: BODEN + 0.17, fbPitch: 46, fbN: -0.12 })],
+  [0.35, handBild([-0.04, 1.00, 0.76], [24, 4, 0], HAMMER, { hipH: 0.74, hipN: 0.12, bend: 28, hipPitch: 14, twist: 18, headPitch: -16, ffN: 0.36, ffH: BODEN, fbN: -0.22, fbH: BODEN + 0.05, fbPitch: 48 })],
+  [0.42, handBild([-0.26, 0.52, 0.62], [64, -22, 0], HAMMER, { hipH: 0.64, hipN: 0.14, bend: 48, hipPitch: 26, side: -8, twist: 34, headPitch: -26, ffN: 0.36, ffH: BODEN, fbN: -0.40, fbH: BODEN + 0.24, fbPitch: 66 })],
+  [0.56, handBild([-0.24, 0.60, 0.62], [60, -12, 0], HAMMER, { hipH: 0.68, hipN: 0.12, bend: 40, hipPitch: 22, side: -6, twist: 30, headPitch: -20, ffN: 0.36, ffH: BODEN, fbN: -0.34, fbH: BODEN + 0.12, fbPitch: 52 })],
+  [0.72, handBild([0.10, 0.88, 0.52], [14, 22, 24], HAMMER, { hipH: 0.78, hipN: 0.06, bend: 16, hipPitch: 8, twist: 2, headPitch: -6, ffN: 0.26, ffH: BODEN + 0.02, fbN: -0.12, fbH: BODEN + 0.04, fbPitch: 20, gfW: 0.8 })],
+  // Fertig: Das Brett pendelt an die Seite zurück, die linke Faust sagt Ja.
+  [0.86, handBild([0.38, 0.74, 0.20], [0, 14, 80], { gbN: -0.08, gfW: 0, hfO: 0.20, hfU: -0.30, hfF: 0.50, hfC: 1, hipH: 0.80, bend: 10, twist: -6, side: -3, ffN: 0.10, ffH: BODEN })],
+  [1, handBild([0.335, 0.60, 0.03], [0, -4, 90], { hfO: 0.22, hfU: -0.55, hfF: 0.34, hfC: 0.9 })],
+] as const;
+
+/** Eine Hand hinten am Brett, der linke Arm hält das Gleichgewicht. LEER: Das Brett fliegt, der Arm ist frei. Negatives hbC = Hand offen am Griffpunkt. */
+const WERFER: Werte = { gfW: 0, gbN: -0.16, hfC: 0.15 };
+const LEER: Werte = { ...WERFER, gbW: 0, hbC: 0.12 };
+const GREIFT: Werte = { ...WERFER, hbC: -0.55 };
+/**
+ * Brettwurf: Er geht in die Knie und holt nach hinten aus, schleudert das Brett aus den Beinen heraus nach vorn oben, schaut ihm nach, entdeckt das
+ * neue, hüpft ihm mit langem Arm entgegen, wird vom Schwung nach hinten gezogen und fängt das Gewicht tief in den Knien ab.
+ * Zeiten wie F_WURF_LOS_MS und F_WURF_FANG_MS: los bei 0,22, gefangen bei 0,73.
+ */
+const WURF = [
+  [0, handBild([0.335, 0.60, 0.03], [0, -4, 90])],
+  [0.07, handBild([0.40, 0.58, -0.20], [-4, -34, 90], WERFER, { hipH: 0.74, hipN: -0.02, bend: 24, hipPitch: 14, twist: -22, side: 3, headPitch: -6, hfO: 0.18, hfU: -0.35, hfF: 0.62, fbN: -0.16, fbH: BODEN + 0.02 })],
+  [0.125, handBild([0.42, 0.68, -0.38], [-8, -58, 90], WERFER, { hipH: 0.68, hipN: -0.05, bend: 32, hipPitch: 20, twist: -34, side: 5, headPitch: -14, hfO: 0.12, hfU: -0.12, hfF: 0.82, ffN: 0.14, fbN: -0.24, fbH: BODEN, kneeF: 22, kneeB: -8 })],
+  [0.18, handBild([0.40, 0.80, 0.36], [-2, 0, 90], WERFER, { hipH: 0.80, hipN: 0.06, bend: 16, hipPitch: 8, twist: -4, headPitch: -12, hfO: 0.42, hfU: -0.60, hfF: 0.10, ffN: 0.18, fbN: -0.22, fbPitch: 26, fbH: BODEN + 0.01 })],
+  [0.225, handBild([0.32, 1.50, 0.50], [4, 58, 84], WERFER, { hipH: 0.90, hipN: 0.09, bend: -8, hipPitch: -2, twist: 22, side: 6, headPitch: -18, hfO: 0.62, hfU: -0.62, hfF: -0.34, ffN: 0.17, ffPitch: 30, fbN: -0.34, fbH: BODEN + 0.20, fbPitch: 58 })],
+  [0.30, handBild([0.18, 1.80, 0.26], [10, 96, 70], LEER, { gbW: 0.25, hbO: 0.02, hbU: 0.90, hbF: 0.34, hipH: 0.92, hipN: 0.08, bend: -14, hipPitch: -4, twist: 30, side: 9, headPitch: -22, hfO: 0.80, hfU: -0.30, hfF: -0.38, ffN: 0.17, ffPitch: 34, fbN: -0.40, fbH: BODEN + 0.32, fbPitch: 66 })],
+  // Hand an die Stirn: Wo fliegt es denn hin?
+  [0.41, handBild([0.30, 1.50, 0.30], [0, 60, 80], LEER, { hbO: -0.24, hbU: 0.50, hbF: 0.33, hbE: 34, hbC: 0.18, hipH: 0.83, hipN: 0.05, bend: 4, hipPitch: 5, twist: 6, headPitch: -20, headRoll: 5, hfO: 0.40, hfU: -0.66, hfF: 0.02, hfC: 0.3, ffN: 0.12, ffPitch: 10, fbN: -0.12, fbH: BODEN, fbPitch: 10 })],
+  [0.50, handBild([0.34, 1.50, 0.30], [0, 60, 80], LEER, { hbO: -0.20, hbU: 0.50, hbF: 0.36, hbE: 30, hbC: 0.18, hipH: 0.80, hipN: 0.04, bend: 8, hipPitch: 7, twist: -2, headPitch: -24, headRoll: -4, hfO: 0.42, hfU: -0.55, hfF: 0.20, hfC: 0.2, ffN: 0.12, fbN: -0.12, fbH: BODEN })],
+  // Da kommt was: tief in die Knie, beide Arme gehen auf.
+  [0.60, handBild([0.38, 1.60, 0.30], [0, 66, 80], LEER, { gbW: 0.2, hbO: 0.42, hbU: 0.30, hbF: 0.46, hbC: 0, hipH: 0.66, hipN: -0.02, bend: 18, hipPitch: 15, twist: -10, headPitch: -36, hfO: 0.55, hfU: 0.05, hfF: 0.50, hfC: 0, ffN: 0.10, fbN: -0.12, fbH: BODEN, kneeF: 26, kneeB: -26 })],
+  [0.70, handBild([0.36, 1.98, 0.12], [0, 78, 80], GREIFT, { hbO: 0.16, hbU: 0.98, hbF: 0.16, hipH: 0.99, bend: -10, hipPitch: -4, twist: -10, side: 6, headPitch: -34, hfO: 0.70, hfU: 0.10, hfF: 0.24, ffN: 0.10, ffH: BODEN + 0.19, ffPitch: 34, fbN: -0.18, fbH: BODEN + 0.26, fbPitch: 56 })],
+  [0.73, handBild([0.36, 1.98, 0.08], [0, 82, 80], WERFER, { hipH: 0.99, bend: -12, hipPitch: -5, twist: -14, side: 6, headPitch: -30, hfO: 0.76, hfU: 0.16, hfF: 0.20, ffN: 0.12, ffH: BODEN + 0.15, ffPitch: 30, fbN: -0.16, fbH: BODEN + 0.18, fbPitch: 48 })],
+  // Der Schwung reißt ihn nach hinten, ein Bein fliegt hoch.
+  [0.79, handBild([0.42, 1.74, -0.22], [-6, 118, 80], WERFER, { hipH: 0.84, hipN: -0.12, bend: -24, hipPitch: -14, twist: -32, side: 8, headPitch: -8, hfO: 0.95, hfU: 0.26, hfF: 0.30, ffN: 0.36, ffH: BODEN + 0.34, ffPitch: -16, fbN: -0.10, fbH: BODEN, fbPitch: 0 })],
+  [0.85, handBild([0.46, 1.34, 0.42], [0, 40, 86], WERFER, { hipH: 0.76, hipN: 0.0, bend: 8, hipPitch: 6, twist: -10, headPitch: -2, hfO: 0.90, hfU: -0.10, hfF: 0.20, ffN: 0.28, ffH: BODEN + 0.08, fbN: -0.12, fbH: BODEN })],
+  // Schwer! Das Gewicht zieht ihn nach unten.
+  [0.90, handBild([0.42, 0.62, 0.34], [0, -14, 90], WERFER, { hipH: 0.67, hipN: 0.05, bend: 32, hipPitch: 18, twist: 8, side: 6, headPitch: -10, hfO: 0.80, hfU: -0.34, hfF: -0.10, ffN: 0.26, ffH: BODEN, fbN: -0.14, fbH: BODEN, fbPitch: 14 })],
+  [1, handBild([0.335, 0.60, 0.03], [0, -4, 90])],
+] as const;
+/** Abklingendes Wackeln ab Phase ab: Ausschlag in Grad, Wellen je Bewegung. */
+const nachwippen = (p: number, ab: number, grad: number, wellen: number): number => (p <= ab ? 0 : grad * Math.exp((ab - p) * 9) * Math.sin((p - ab) * wellen * 2 * Math.PI) * (1 - stufe(0.85, 1, p)));
+const wurfUeber = (z: Zielangaben, p: number, out: Vektor): void => mitBrett(WURF, stufe(0, 0.07, p) * (1 - stufe(0.9, 1, p)), p, steht(z), nachwippen(p, 0.73, 10, 9), out);
+const schlagUeber = (z: Zielangaben, p: number, out: Vektor): void => mitBrett(SCHLAG, stufe(0, 0.07, p) * (1 - stufe(0.84, 1, p)), p, steht(z), nachwippen(p, 0.36, 20, 8), out);
+
 const AUFSTEHEN_TIEF = haltung({ hipT: -0.10, hipH: 0.36, hipYaw: 50, hipPitch: 40, bend: 50, twist: 10, look: 0.4, headPitch: 20, hfO: 0.3, hfU: -0.85, hfF: 0.42, hbO: 0.35, hbU: -0.8, hbF: 0.3, kneeF: 24, kneeB: 24, hfC: 0.1, hbC: 0.1 });
 const LIEGEN = haltung({ hipH: 0.06, hipPitch: 80, bend: 10, look: 0 });
 
@@ -814,9 +952,15 @@ export function zielHaltung(z: Zielangaben, out: Vektor): Vektor {
       }
       return misch(WP_TRITT, WP_STRECK, stufe(0.55, 1, p), out);
     }
-    case 'walk': return laufHaltung(p >= 1 ? 0 : p, z.tempo ?? 0, z.zeit, out);
+    case 'walk':
+      laufHaltung(p >= 1 ? 0 : p, z.tempo ?? 0, z.zeit, out);
+      if (z.schlag !== undefined) schlagUeber(z, z.schlag, out);
+      if (z.wurf !== undefined) wurfUeber(z, z.wurf, out);
+      return out;
     case 'walkJump':
       misch(FUSS_AUF, FUSS_AB, stufe(3, -6, z.steig), out);
+      if (z.schlag !== undefined && !z.variant) schlagUeber(z, z.schlag, out);
+      if (z.wurf !== undefined && !z.variant) wurfUeber(z, z.wurf, out);
       return z.variant ? misch(out, FUSS_SALTO, stufe(0, 0.22, p) * (1 - stufe(0.72, 1, p)), out) : out;
     case 'hang': return misch(HAENGEN_VOR, HAENGEN_RUECK, 0.5 - 0.5 * Math.cos(p * Math.PI * 2), out);
     case 'kante': return kantenHaltung(p, z.zeit, out);

@@ -83,7 +83,7 @@ export const DIR8: readonly Dir8[] = ['U', 'UR', 'R', 'DR', 'D', 'DL', 'L', 'UL'
  * Logical buttons (SPEC §5). Directions are not buttons: they come from InputFrame.dir.
  * ollie = Cross/A/Space, flip = Square/X/J, grab = Circle/B/K, grind = Triangle/Y/L,
  * revert = R2/RT/Shift, nollie = L2/LT/Z (or Ctrl), spinL/spinR = L1,R1/LB,RB/Q,E,
- * walk = L1+R1/LB+RB/M/X (ab- und aufsteigen),
+ * walk = R1/RB am Boden, L1+R1/LB+RB überall, M/X (ab- und aufsteigen),
  * pause = Options/Menu/Esc, dev = Share,View/View/~ (dev tuning panel).
  */
 export type Button = 'ollie' | 'flip' | 'grab' | 'grind' | 'revert' | 'nollie' | 'spinL' | 'spinR' | 'walk' | 'pause' | 'dev';
@@ -244,7 +244,7 @@ export type GrindTypeId =
   | 'noseslide' | 'tailslide' | 'bluntslide' | 'nosebluntslide' | 'darkslide' | 'crail_slide' | 'willy' | 'salad' | 'hurricane'
   | 'gpu_slide' | 'handstand_grind' | 'coffin_grind';
 /** Bewegungen, die selbst als Trick zählen. */
-export type MoveId = 'wallride' | 'wallplant' | 'pivot' | 'boneless' | 'spine_transfer' | 'hip_transfer' | 'acid_drop' | 'ollie' | 'caveman' | 'double_jump' | 'back_tuck' | 'wallflip' | 'boned_ollie' | 'layback_slide' | 'schleuder' | 'randtor' | 'luftballon' | 'walflug' | 'padelball' | 'ramp_transfer' | SaltoId;
+export type MoveId = 'wallride' | 'wallplant' | 'pivot' | 'boneless' | 'spine_transfer' | 'hip_transfer' | 'acid_drop' | 'ollie' | 'caveman' | 'double_jump' | 'back_tuck' | 'wallflip' | 'boned_ollie' | 'layback_slide' | 'schleuder' | 'randtor' | 'luftballon' | 'walflug' | 'padelball' | 'entenrutsche' | 'ramp_transfer' | SaltoId;
 /** post_* stehen auf Hydranten und Pfosten statt auf einer Lippe. */
 export type LipId = 'axle_stall' | 'rock_to_fakie' | 'invert' | 'gymnast_plant' | 'one_foot_invert' | 'varial_invert' | 'andrecht' | 'switcheroo' | 'eggplant'
   | 'bs_boneless' | 'fs_noseblunt' | 'fs_nosepick' | 'blunt_to_fakie' | 'disaster' | 'post_stall' | 'post_spin' | 'post_handstand' | 'post_onefoot' | 'post_lsit';
@@ -256,7 +256,8 @@ export type SpecialId =
 /** Tricks mitten im Manual: zwei Tasten schnell nacheinander (FLAT_FOLGE in src/data/tricks.ts). */
 export type FlatId =
   | 'flat_pogo' | 'flat_switch_pogo' | 'flat_handstand' | 'flat_onefoot' | 'flat_onefoot_nose' | 'flat_casper' | 'flat_anti_casper' | 'flat_rail'
-  | 'flat_truckstand' | 'flat_spacewalk' | 'flat_wrap' | 'flat_fingerflip' | 'flat_halfcab';
+  | 'flat_truckstand' | 'flat_spacewalk' | 'flat_wrap' | 'flat_fingerflip' | 'flat_halfcab'
+  | 'flat_handflip' | 'flat_casper_flip' | 'flat_anti_casper_flip' | 'flat_rail_flip' | 'flat_truckstand_flip' | 'flat_half_wrap';
 export type MacGuffinId = 'secret_laptop' | 'secret_drive';
 
 /** Flips and grabs, plain and enhanced: the tricks that take nollie / fakie variants. */
@@ -285,7 +286,7 @@ export type LetterId = 'S' | 'K' | 'A' | 'T' | 'E';
 export const LETTERS: readonly LetterId[] = ['S', 'K', 'A', 'T', 'E'];
 
 /** Karten zum Auswählen (src/data/maps.ts). */
-export type MapId = 'arroyo' | 'kohPhangan' | 'sriThanu' | 'ubud' | 'canggu' | 'uluwatu' | 'regenbogen' | 'northside' | 'galleria' | 'stahlwerk' | 'westside' | 'oper' | 'kronenturm';
+export type MapId = 'arroyo' | 'kohPhangan' | 'sriThanu' | 'ubud' | 'canggu' | 'uluwatu' | 'regenbogen' | 'northside' | 'galleria' | 'stahlwerk' | 'westside' | 'oper' | 'kronenturm' | 'laternenbucht';
 export type LevelId = MapId | 'testBox' | 'training';
 export type RunMode = 'career' | 'free' | 'turnier';
 export type NpcId = 'sam' | 'dario';
@@ -469,6 +470,12 @@ export interface SkaterSnapshot {
   readonly posePhase: number;
   /** Gehaltenes Luft-Special: Fortschritt der Haltung 0..1. Sie bleibt stehen, solange gehalten wird, posePhase dreht den Körper weiter zu Ende. */
   readonly griffPhase?: number;
+  /** Zu Fuß: Fortschritt des Schlags mit dem Brett 0..1. Läuft über der Haltung, die Beine gehen weiter. */
+  readonly schlag?: number;
+  /** Zu Fuß: Fortschritt des Brettwurfs 0..1. Das alte Brett fliegt weg, ein neues kommt angeflogen. */
+  readonly wurf?: number;
+  /** Wie oft er in diesem Lauf schon ein neues Brett bekommen hat (data/bretter.ts). Fehlt = noch das eigene. */
+  readonly brettNr?: number;
   /** Laufende Körperdrehung in der Luft: Fortschritt 0..1, ganze Umdrehungen über die Nose (+ = nach hinten) und seitlich (+ = nach links). */
   readonly salto?: { readonly id: SaltoId; readonly phase: number; readonly ueber: number; readonly rolle: number } | null;
   /** Signed yaw accumulated in the current air, degrees (spin readout). */
@@ -555,8 +562,8 @@ export interface CameraHints {
   readonly lookAhead: Vec3;
   /** Unit horizontal direction the camera should sit behind. */
   readonly heading: Vec3;
-  /** Verrückter Flug (levels/reisen.ts): ort = feste Zuschauerkamera, null = hinter ihm her entlang heading. */
-  readonly reise?: { readonly ort: Vec3 | null; readonly mitte?: Vec3; fest?: true };
+  /** Verrückter Flug (levels/reisen.ts): ort = feste Zuschauerkamera, null = hinter ihm her entlang heading. rinne = mit in der Rutsche: Kamera um ab vom Fahrer versetzt, oben ist oben in der Rinne. */
+  readonly reise?: { readonly ort: Vec3 | null; readonly mitte?: Vec3; fest?: true; readonly rinne?: { readonly ab: Vec3; readonly up: Vec3; readonly vor: Vec3 } };
 }
 
 /**
@@ -637,7 +644,7 @@ export interface SimSnapshot {
   /** Dasselbe für die Wunderkisten. */
   readonly kisten?: Float64Array;
   /** Verrückter Flug mit Gong, Wal oder Krabben (levels/reisen.ts): Sekunden seit dem Start und bis zur Ankunft. */
-  readonly reise?: { readonly id: string; readonly art: 'gong' | 'wal' | 'padel'; readonly t: number; readonly dauer: number; readonly verdeckt: boolean };
+  readonly reise?: { readonly id: string; readonly art: 'gong' | 'wal' | 'padel' | 'rutsche'; readonly t: number; readonly dauer: number; readonly verdeckt: boolean };
   /** Auf einer Fernleine oder im Schleuderflug: die Kamera geht weiter weg. */
   readonly weit?: boolean;
 }
@@ -699,6 +706,8 @@ export interface GameOptions {
   readonly modus: Modus;
   /** Läufe anonym aufzeichnen und mitschicken (app/spur.ts). */
   readonly aufzeichnen: boolean;
+  /** Bilder je Sekunde am oberen Rand zeigen (app/fpsAnzeige.ts). */
+  readonly fps: boolean;
   /** null = noch nie gewählt: Es gilt Englisch, und das Startbild fragt einmal. */
   readonly sprache: Sprache | null;
 }
@@ -711,5 +720,6 @@ export const DEFAULT_OPTIONS: GameOptions = {
   rumble: true,
   modus: 'normal',
   aufzeichnen: true,
+  fps: false,
   sprache: null,
 };

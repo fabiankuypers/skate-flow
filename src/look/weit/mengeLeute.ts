@@ -6,14 +6,22 @@ import type { DingName } from './mengeDinge';
 import { WORTE } from './mengeDinge';
 import type { Kopf } from './mengeLeben';
 import { FEST_T, HALT, MERKMAL } from './mengeMensch';
+import { TYP } from './mengeKoerper';
+import { BUEHNE } from '../../levels/weit/regenbogen';
+import { buehnenLeute, hausLeute } from './buehnenbau';
+import { cafeGaeste } from './parkinseln';
+import { PERSONAL } from '../gastro';
 import { MENGE_ORTE } from './mengeOrte';
 import { NORTHSIDE_ORTE } from './northsideOrte';
+import { tribuenenPlaetze } from './tribuene';
 
 export interface Ding { readonly name: DingName; readonly c: string; readonly o?: { wort?: number; wurf?: boolean; seite?: number; c2?: string; glut?: number } }
 export interface Person extends Kopf {
   readonly gross: number; readonly breit: number; readonly merkmale: number;
   readonly hemd: string; readonly hose: string; readonly haut: string; readonly haar: string; readonly schuh: string;
   readonly halt: number; readonly tanz: number; readonly muster: number;
+  /** Wessen Körper (mengeKoerper.ts, TYPEN). */
+  readonly typ: number;
   readonly dinge: readonly Ding[];
 }
 export interface Tierplatz { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly ph: number }
@@ -21,10 +29,18 @@ export interface Besetzung { readonly leute: readonly Person[]; readonly tiere: 
 
 const HAUT = ['#f0c8a8', '#e2b08c', '#d39a72', '#b87f58', '#9a6644', '#7a4c32', '#5c3826', '#eebd9a', '#c68d63'], TROPEN = ['#b87f58', '#a87048', '#c68d63', '#9a6644', '#8a5a3c', '#eebd9a', '#e2b08c'];
 const HAAR = ['#1a1412', '#2a1c14', '#46301f', '#6b4626', '#a8763c', '#d8b06a', '#8c3f1e', '#9b958c', '#1a1412', '#2a1c14'];
-const HELL = ['#e8503a', '#f2b632', '#2f8f94', '#f4efe2', '#3f6fc4', '#e06a8a', '#5fae5a', '#7a4a9a', '#ff8a3c', '#26364a', '#c9dfe6', '#f7d9b0', '#1f7a6c', '#b8324a'], HOSE = ['#2f4560', '#37414a', '#c9b48c', '#8a6a48', '#20242a', '#5b7a94', '#efe6d2', '#6a4a3a', '#a33c34', '#476a4c'];
+const HELL = ['#a8483a', '#c79a44', '#3c7276', '#e6dfd0', '#4a6590', '#b06a78', '#6a8a5c', '#6a5478', '#b9714a', '#26364a', '#b7c6cc', '#dcc7a6', '#2f5f56', '#8a3444', '#2c2d30', '#f1ece2', '#8b8f8c'], HOSE = ['#2f4560', '#37414a', '#c9b48c', '#8a6a48', '#20242a', '#5b7a94', '#efe6d2', '#6a4a3a', '#a33c34', '#476a4c'];
 
 type W = <T>(l: readonly T[]) => T;
 interface Entwurf { hemd: string; hose: string; schuh: string; m: number; halt: number; muster: number; dinge: Ding[]; haut?: string; haar?: string; sitzt?: boolean }
+
+/** Der passende Körper zu Kleidung und Alter. warm = Strandkarte, dort trägt niemand Jacke. */
+export function typVon(m: number, frau: boolean, z: number, warm: boolean): number {
+  const w = (l: readonly number[]): number => l[Math.min(l.length - 1, Math.floor(z * l.length))]!;
+  if (m & MERKMAL.obenohne && !frau) return TYP.frei;
+  if (frau) return m & MERKMAL.lang ? w([TYP.wCargo, TYP.wJeans]) : m & (MERKMAL.kurz | MERKMAL.rock) ? w([TYP.wShorts, TYP.wTop]) : w(warm ? [TYP.wWeit, TYP.wCargo, TYP.wWeit, TYP.wSport] : [TYP.wJeans, TYP.wCargo, TYP.wSport]);
+  return m & MERKMAL.lang ? w(warm ? [TYP.alt] : [TYP.alt, TYP.jacke, TYP.jacke]) : m & MERKMAL.kurz ? w([TYP.polo, TYP.shirt]) : w(warm ? [TYP.jeans, TYP.shirt, TYP.polo, TYP.alt] : [TYP.jeans, TYP.jeans, TYP.jacke, TYP.alt]);
+}
 
 /** Jede Karte hat ihre eigenen Leute. g = Nummer in der Gruppe, G = Gruppe. */
 const ROLLEN: Readonly<Record<string, (w: W, q: () => number, G: number, g: number, e: Entwurf, dekor: boolean) => void>> = {
@@ -49,7 +65,22 @@ const ROLLEN: Readonly<Record<string, (w: W, q: () => number, G: number, g: numb
       if (q() < 0.4) e.dinge.push({ name: 'brille', c: '#1a1a1d' });
     }
   },
-  westside: () => {},
+  westside: (w, q, G, _g, e) => {
+    // Nachts unter der Hochstraße: Jacken, Kapuzen, Taxifahrer in der Pause
+    e.hemd = w(['#23262b', '#2f4560', '#5a3f38', '#4d5a4a', '#8a3a34', '#6b6e73', '#c9bda4', '#3a3340']); e.hose = w(['#20242a', '#26364a', '#37414a', '#4a4438']); e.schuh = w(['#f4efe2', '#20242a', '#6a4a3a']); e.muster = w([0, 0, 0, 1, 2]);
+    if (q() < 0.85) e.m |= MERKMAL.lang;
+    const a = q();
+    if (G % 6 === 0) { e.hemd = w(['#d9a530', '#c9bda4']); e.dinge.push({ name: 'kappe', c: '#23262b', o: { wurf: true } }); }
+    if (a < 0.2) { e.halt = HALT.filmt; e.dinge.push({ name: 'handy', c: '#17181b' }); } else if (a < 0.5) { e.halt = HALT.haelt; e.dinge.push({ name: 'becher', c: w(['#f4efe2', '#e8503a']), o: { wurf: true } }); }
+    if (G % 6 && q() < 0.3) e.dinge.push({ name: 'kappe', c: w(['#23262b', '#a33c34', '#2f4560']), o: { wurf: true } });
+  },
+  oper: (w, q, _G, _g, e) => {
+    // Premierenabend: dunkle Anzüge, lange Ärmel, Kleider in Wein, Petrol und Creme, viele mit einem Glas
+    e.hemd = w(['#1c1e24', '#23262b', '#1f2a3c', '#2a2028', '#6a1f2c', '#1f4a45', '#d9cdb4', '#3a2f28']); e.hose = w(['#17181b', '#1c2536', '#20242a', '#2a2420']); e.schuh = w(['#14161a', '#2b1d16']); e.muster = 0; e.m |= MERKMAL.lang;
+    e.halt = w([HALT.redet, HALT.redet, HALT.haengt, HALT.verschraenkt, HALT.huefte]);
+    const a = q();
+    if (a < 0.34) { e.halt = HALT.haelt; e.dinge.push({ name: 'becher', c: w(['#e9d9a8', '#d8dfe2']), o: { wurf: true } }); } else if (a < 0.46) { e.halt = HALT.filmt; e.dinge.push({ name: 'handy', c: '#17181b' }); }
+  },
   stahlwerk: (w,q,_gruppe,_g,e)=>{
     e.hemd=w(['#324246','#e87928','#deb040','#476d6d','#ac4531']);e.hose=w(['#253846','#2f4560']);
     if(q()<.42)e.dinge.push({name:'kappe',c:w(['#f19a2c','#f0ead4','#35485a'])});
@@ -72,32 +103,32 @@ const ROLLEN: Readonly<Record<string, (w: W, q: () => number, G: number, g: numb
   },
   galleria: (w, q, G, _g, e) => {
     // Publikum an den Ladenfronten mit Handys und Kaffeebechern.
-    e.hemd = w(['#1f6f74', '#ec3980', '#e9dfc6', '#26364a', '#e8503a', '#f2b632', '#5b4a7a', '#23262b', '#c9502f']); e.hose = w(['#20242a', '#2f4560', '#37414a', '#8a6a48', '#efe6d2']);
+    e.hemd = w(['#2f5f64', '#5f7a86', '#e4dccb', '#26364a', '#a8483a', '#c79a44', '#5b5068', '#23262b', '#9c5038']); e.hose = w(['#20242a', '#2f4560', '#37414a', '#8a6a48', '#efe6d2']);
     if (q() < 0.5) e.m |= MERKMAL.lang;
     const a = q();
     if (a < 0.22) { e.halt = HALT.filmt; e.dinge.push({ name: 'handy', c: '#17181b' }); } else if (a < 0.45) { e.halt = HALT.haelt; e.dinge.push({ name: 'becher', c: w(['#e8503a', '#f4efe2', '#7fd0d8']), o: { wurf: true } }); }
-    if (G % 6 === 0 && q() < 0.6) e.hemd = e.hose = '#ec3980';
+    if (G % 6 === 0 && q() < 0.3) e.hemd = '#8f4a62';
     const k = q();
-    if (k < 0.28) e.dinge.push({ name: 'kappe', c: w(['#23262b', '#ec3980', '#e8503a']), o: { wurf: true } }); else if (k < 0.4) e.dinge.push({ name: 'stirnband', c: w(['#ec3980', '#ffd23f', '#e8503a']) });
+    if (k < 0.28) e.dinge.push({ name: 'kappe', c: w(['#23262b', '#c7b999', '#3a5a78']), o: { wurf: true } }); else if (k < 0.4) e.dinge.push({ name: 'stirnband', c: w(['#ec3980', '#ffd23f', '#e8503a']) });
   },
   northside: (w, q, G, _g, e) => {
     // Turniernacht im Freibad: Jacken und Kapuzen, Schwimmsachen, Handys und Becher
-    e.hemd = w(['#1f6f74', '#2fa7a6', '#e9dfc6', '#26364a', '#e8503a', '#f2b632', '#5b4a7a', '#23262b', '#c9502f']); e.hose = w(['#20242a', '#2f4560', '#37414a', '#8a6a48', '#efe6d2']);
+    e.hemd = w(['#2f5f64', '#6f9c9a', '#e4dccb', '#26364a', '#a8483a', '#c79a44', '#5b5068', '#23262b', '#9c5038']); e.hose = w(['#20242a', '#2f4560', '#37414a', '#8a6a48', '#efe6d2']);
     if (q() < 0.5) e.m |= MERKMAL.lang;
     const a = q();
     if (a < 0.22) { e.halt = HALT.filmt; e.dinge.push({ name: 'handy', c: '#17181b' }); } else if (a < 0.45) { e.halt = HALT.haelt; e.dinge.push({ name: 'becher', c: w(['#e8503a', '#f4efe2', '#7fd0d8']), o: { wurf: true } }); }
-    if (G % 6 === 0 && q() < 0.6) e.hemd = e.hose = '#2fa7a6';
+    if (G % 6 === 0 && q() < 0.6) e.hemd = '#3f8886';
     const k = q();
     if (k < 0.28) e.dinge.push({ name: 'kappe', c: w(['#23262b', '#2fa7a6', '#e8503a']), o: { wurf: true } }); else if (k < 0.4) e.dinge.push({ name: 'stirnband', c: w(['#2fa7a6', '#ffd23f', '#e8503a']) });
   },
   kohPhangan: (w, q, _G, _g, e) => {
     const NEON = ['#39ff9c', '#ff4fd0', '#49c8ff', '#ffe23a', '#ff7a2a', '#b06bff'];
-    e.hemd = w(['#1c2030', '#f4efe2', '#2a1f3c', '#e8503a', '#2f8f94', '#ff4fd0', '#ffe23a']); e.hose = w(['#1c2030', '#2f4560', '#efe6d2', '#3a2a4a', '#2f8f94']);
-    if (q() < 0.72) e.m |= MERKMAL.leucht;
+    e.hemd = w(['#1c2030', '#efe9dc', '#2a2433', '#a8483a', '#3c7276', '#b85a8c', '#c9a94a']); e.hose = w(['#1c2030', '#2f4560', '#c9bda4', '#33283f', '#3a5a5c']);
+    if (q() < 0.3) e.m |= MERKMAL.leucht;
     if (q() < 0.65) e.m |= MERKMAL.kurz;
     if (q() < 0.6) e.m |= MERKMAL.barfuss;
     if (q() < 0.28) e.m |= MERKMAL.obenohne;
-    if (q() < 0.6) { e.halt = HALT.staebe; const c = w(NEON); e.dinge.push({ name: 'stab', c, o: { wurf: q() < 0.4 } }); if (q() < 0.7) e.dinge.push({ name: 'stab', c: q() < 0.5 ? c : w(NEON), o: { seite: 1 } }); }
+    if (q() < 0.32) { e.halt = HALT.staebe; const c = w(NEON); e.dinge.push({ name: 'stab', c, o: { wurf: q() < 0.4 } }); if (q() < 0.7) e.dinge.push({ name: 'stab', c: q() < 0.5 ? c : w(NEON), o: { seite: 1 } }); }
     else if (q() < 0.3) { e.halt = HALT.haelt; e.dinge.push({ name: 'becher', c: w(NEON), o: { wurf: true, glut: 0 } }); }
     const k = q();
     if (k < 0.18) e.dinge.push({ name: 'kranz', c: w(['#ff8fc8', '#ffe9c0', '#ff7a5c']), o: { wurf: true, c2: '#ffffff' } }); else if (k < 0.34) e.dinge.push({ name: 'stirnband', c: w(NEON) });
@@ -111,6 +142,15 @@ const ROLLEN: Readonly<Record<string, (w: W, q: () => number, G: number, g: numb
     else if (art === 2) { e.sitzt = q() < 0.35; e.halt = HALT.haelt; e.dinge.push(q() < 0.55 ? { name: 'kokos', c: '#7fa648', o: { wurf: true, c2: '#ffd23f' } } : { name: 'becher', c: w(['#ff8a3c', '#ffd23f', '#9ec24a', '#e06a8a']), o: { wurf: true } }); }
     const k = q();
     if (k < 0.24) e.dinge.push({ name: 'kranz', c: w(['#ff8fc8', '#ffe9c0', '#ff9a5c']), o: { wurf: true, c2: '#ffffff' } }); else if (k < 0.42) e.dinge.push({ name: w(['strohhut', 'sonnenhut']), c: w(['#e6cf9a', '#f4efe2', '#d8b878']), o: { wurf: true, c2: w(['#d9743f', '#2f8f94', '#7a4a8a']) } });
+  },
+  laternenbucht: (w, q, G, _g, e) => {
+    // Laternenfest in der Altstadt: Familien und Reisende in Leinen und Seidenfarben, auf dem Land Bauern mit Hut und Korb
+    e.hemd = w(['#f4efe2', '#c8402c', '#e8b23a', '#2f7f8a', '#b85a80', '#5b7a94', '#e8a08a', '#7a4a8a']); e.hose = w(['#2a2c33', '#33404d', '#efe6d2', '#6a5a44', '#2f4560']); e.haar = w(['#1a1412', '#201814', '#17120f', '#3a2a20', '#6f6a64']); e.muster = w([0, 0, 0, 1, 3]);
+    if (q() < 0.55) e.m |= MERKMAL.lang; e.halt = w([HALT.haengt, HALT.redet, HALT.huefte, HALT.verschraenkt]);
+    const a = q();
+    if (G % 5 === 0) { e.hemd = w(['#5f7a86', '#8a6a48', '#4f6a4c', '#6b4a63']); e.hose = w(['#33404d', '#4a4438']); e.m |= MERKMAL.lang; e.dinge.push({ name: 'kegelhut', c: w(['#e0c48c', '#d8b878', '#e6cf9a']), o: { wurf: true } }); if (q() < 0.4) { e.dinge.push({ name: 'korb', c: '#b08a54' }); e.halt = HALT.brett; } }
+    else if (a < 0.2) { e.halt = HALT.filmt; e.dinge.push({ name: 'handy', c: '#17181b' }); } else if (a < 0.36) { e.halt = HALT.haelt; e.dinge.push({ name: 'becher', c: w(['#ff8a3c', '#ffd23f', '#9ec24a', '#f4efe2']), o: { wurf: true } }); } else if (a < 0.46) { e.halt = HALT.haelt; e.dinge.push({ name: 'faecher', c: w(['#e8402a', '#ffd23f', '#f7d9b0']), o: { wurf: true } }); }
+    else if (a < 0.56) { e.halt = HALT.schirm; e.dinge.push({ name: 'schirm', c: w(['#e8503a', '#ffd23f', '#e06a8a']), o: { c2: w(['#f4efe2', '#ffe9c0']) } }); } else if (a < 0.7) e.dinge.push({ name: 'sonnenhut', c: w(['#f4efe2', '#e6cf9a', '#d8b878']), o: { wurf: true, c2: w(HELL) } });
   },
   canggu: (w, q, G, _g, e) => {
     const a = q();
@@ -179,25 +219,32 @@ const HUETE: ReadonlySet<DingName> = new Set<DingName>(['strohhut', 'kegelhut', 
 /** Affen in Ubud und Hunde in Canggu belegen jeden n-ten Platz. */
 const TIER_JE: Readonly<Record<string, number>> = { ubud: 9, canggu: 11 };
 
+/** Wie echte Zuschauer am Geländer stehen: mal allein, mal zu zweit oder zu viert dicht beieinander, dazwischen ungleiche Lücken. q = wie weit hinten (0 bis 1). */
+function gruppen(r:()=>number,von:number,bis:number,luecke:number):[number,number,number][]{
+  const o:[number,number,number][]=[];
+  for(let a=von,G=0;a<bis;G++){
+    const n=1+Math.floor(r()*r()*5.2);
+    for(let i=0;i<n&&a<bis;i++){o.push([a,i%3===2?1:r()*.25,G]);a+=i%3===2?.3:.56+r()*.34;}
+    a+=luecke*(.35+1.5*r()*r()+.5*r());
+  }
+  return o;
+}
 function werk(){
   const o:number[][]=[],r=rng(411);
   for(const s of [-1,1]){
-    for(let i=3;i<149;i+=1.2)if(r()<.7)o.push([i,9.25,s<0?1.24:118.76,s<0?0:Math.PI,0,Math.floor(o.length/6)]);
-    for(let i=3;i<117;i+=1.2)if(r()<.65)o.push([s<0?1.24:150.76,9.25,i,-s*Math.PI/2,0,Math.floor(o.length/6)]);
+    for(const [i,q,G] of gruppen(r,4,148,3.4))o.push([i,9.25,s<0?1.16+q*.5:118.84-q*.5,s<0?0:Math.PI,0,(s+1)*200+G]);
+    for(const [i,q,G] of gruppen(r,4,116,3.4))o.push([s<0?1.16+q*.5:150.84-q*.5,9.25,i,-s*Math.PI/2,0,(s+1)*200+100+G]);
   }
   return o;
 }
 function galerien(){
   const o:number[][]=[],r=rng(307);
   for(const s of [-1,1]){
-    for(let i=3;i<126;i+=0.92){
-      if(r()<0.3 || (s<0 && Math.abs(64-i)<15))continue;
-      o.push([i,6.45,s<0?1.52:98.48,s<0?0:Math.PI,0,Math.floor(o.length/6)]);
+    for(const [i,q,G] of gruppen(r,4,125,2.5)){
+      if(s<0 && Math.abs(64-i)<15)continue;
+      o.push([i,6.45,s<0?1.5-q*.7:98.5+q*.7,s<0?0:Math.PI,0,(s+1)*200+G]);
     }
-    for(let i=3;i<97;i+=0.86){
-      if(r()<0.22)continue;
-      o.push([s<0?1.56:126.44,6.45,i,-s*Math.PI/2,0,Math.floor(o.length/6)]);
-    }
+    for(const [i,q,G] of gruppen(r,4,96,2.5))o.push([s<0?1.5-q*.7:126.5+q*.7,6.45,i,-s*Math.PI/2,0,(s+1)*200+100+G]);
   }
   return o;
 }
@@ -214,42 +261,74 @@ function turm(): number[][] {
   }
   return o;
 }
+/** Regenbogen: Auf dem Boden etwas lichter, dafür zwei volle Tribünen am Start. */
+const regenbogen = (): number[][] => [...MENGE_ORTE.regenbogen!.filter((o, i) => o[1] > 40 || i % 2).map((o) => [...o]), ...tribuenenPlaetze(), ...buehnenLeute(BUEHNE.x, BUEHNE.y, BUEHNE.z0), ...hausLeute(BUEHNE.x, BUEHNE.y, BUEHNE.z0 + 3.4, 17)];
+/** Schulter an Schulter ja, ineinander nein: Stehende rücken auf 0,7 m auseinander, höchstens 0,3 m von ihrem Platz. */
+function lockern(leute: readonly Person[]): Person[] {
+  const ort = leute.map((p) => [p.x, p.z] as [number, number]);
+  for (let lauf = 0; lauf < 8; lauf++) for (let i = 0; i < ort.length; i++) for (let j = i + 1; j < ort.length; j++) {
+    const p = leute[i]!, q = leute[j]!, a = ort[i]!, b = ort[j]!, dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz);
+    if (d >= 0.7 || d < 0.01 || p.sitzt || q.sitzt || Math.abs(p.y - q.y) > 0.1) continue;
+    const s = (0.7 - d) / 2 / d;
+    a[0] -= dx * s; a[1] -= dz * s; b[0] += dx * s; b[1] += dz * s;
+  }
+  return leute.map((p, i) => { const dx = ort[i]![0] - p.x, dz = ort[i]![1] - p.z, s = Math.min(1, 0.3 / Math.max(1e-6, Math.hypot(dx, dz))); return dx || dz ? { ...p, x: p.x + dx * s, z: p.z + dz * s } : p; });
+}
 export function besetzen(karte: string): Besetzung {
-  const orte = karte==='stahlwerk'?werk():karte === 'kronenturm' ? turm() : karte==='galleria'?galerien(): karte === 'northside' ? NORTHSIDE_ORTE : MENGE_ORTE[karte] ?? [], rolle = ROLLEN[karte], leute: Person[] = [], tiere: Tierplatz[] = [];
+  const orte = [...(PERSONAL[karte] ?? []), ...cafeGaeste(karte), ...(karte==='stahlwerk'?werk():karte === 'kronenturm' ? turm() : karte==='galleria'?[...galerien(),...(MENGE_ORTE.galleria??[]).map((o)=>{const p=[...o];p[5]!+=1000;return p;})]: karte === 'northside' ? NORTHSIDE_ORTE : karte === 'regenbogen' ? regenbogen() : (MENGE_ORTE[karte] ?? []).filter((q) => !(karte === 'sriThanu' && q[5] === 9)))], rolle = ROLLEN[karte], leute: Person[] = [], tiere: Tierplatz[] = [];
   if (!rolle) return { leute, tiere };
   const r = rng(karte.length * 131 + 17), w: W = (l) => l[Math.floor(r() * l.length)]!, mitte = new Map<number, [number, number, number]>(), nr = new Map<number, number>();
   for (const [x, , z, , , G] of orte as number[][]) { const m = mitte.get(G!) ?? mitte.set(G!, [0, 0, 0]).get(G!)!; m[0] += x!; m[1] += z!; m[2]++; }
   let schild = 0;
+  /** Platz des letzten Blumenkranzes und die letzten beiden Hemdmuster: Nachbarn tragen nicht dasselbe. */
+  let kranz = -9; const muster: number[] = [];
+  const STROH = ['#e6cf9a', '#cdb07a', '#f0e6cf', '#b8935c', '#d8c3a0', '#8f7450'], letzte: string[] = [];
   orte.forEach((o, i) => {
     const [x, y, z, blick, dekor, G] = o as [number, number, number, number, number, number], g = nr.get(G) ?? 0, ph = r();
     nr.set(G, g + 1);
     const je = TIER_JE[karte];
     if (je && i % je === je - 1) { tiere.push({ x, y, z, yaw: blick + (r() - 0.5) * 2, ph }); return; }
-    const tropen = karte !== 'arroyo' && karte !== 'northside' && karte !== 'galleria' && karte !== 'stahlwerk' && karte !== 'kronenturm', frau = r() < 0.5;
+    const tropen = karte !== 'arroyo' && karte !== 'northside' && karte !== 'galleria' && karte !== 'stahlwerk' && karte !== 'kronenturm' && karte !== 'oper' && karte !== 'westside', frau = r() < 0.5;
     const e: Entwurf = { hemd: w(HELL), hose: w(HOSE), schuh: w(['#f4efe2', '#20242a', '#e8503a', '#6a4a3a', '#c9dfe6']), m: 0, halt: w([HALT.haengt, HALT.verschraenkt, HALT.huefte, HALT.redet, HALT.redet]), muster: w([0, 0, 0, 1, 2, 3]), dinge: [] };
     if (r() < 0.25) e.m |= MERKMAL.lang;
     rolle(w, r, G, g, e, dekor === 1);
     if (e.sitzt && dekor === 0 && r() < 0.5) e.sitzt = false;
+    // Cafégäste sitzen am Tisch, trinken, reden oder tippen
+    if (dekor === 2) { e.sitzt = true; e.halt = w([HALT.haelt, HALT.tippt, HALT.redet, HALT.redet]); e.dinge = e.dinge.filter((d) => HUETE.has(d.name) || d.name === 'brille'); e.dinge.push(e.halt === HALT.haelt ? { name: 'becher', c: w(['#eae6df', '#c98a5a', '#3b6f6a']) } : { name: 'handy', c: '#17181b' }); }
     if (frau) { if (r() < 0.8) e.m |= MERKMAL.langhaar; if (!e.sitzt && r() < 0.35 && e.halt !== HALT.brett) e.m = (e.m | MERKMAL.rock | MERKMAL.kurz) & ~MERKMAL.obenohne; if (e.m & MERKMAL.obenohne) e.m &= ~MERKMAL.obenohne; } else if (r() < 0.08) e.m |= MERKMAL.langhaar;
-    if (r() < 0.11 && e.halt !== HALT.brett && e.halt !== HALT.schirm && !e.sitzt) {
+    if (karte === 'arroyo' && r() < 0.05 && e.halt !== HALT.brett && e.halt !== HALT.schirm && !e.sitzt) {
       e.dinge = e.dinge.filter((d) => HUETE.has(d.name) || d.name === 'brille' || d.name === 'rollschuh' || d.name === 'stirnband');
       e.halt = HALT.schild; e.dinge.push({ name: 'schild', c: '#ffffff', o: { wort: schild++ % WORTE.length } });
     }
     if (e.m & MERKMAL.obenohne) e.m &= ~MERKMAL.lang;
+    // Breite und schmale Streifen (1 und 2) zählen als dasselbe
+    const art = e.muster === 2 ? 1 : e.muster;
+    if (art && muster.includes(art)) e.muster = 0;
+    muster.push(e.muster ? art : 0); if (muster.length > 3) muster.shift();
+    if (e.dinge.some((d) => d.name === 'kranz')) { if (i - kranz < 5) e.dinge = e.dinge.filter((d) => d.name !== 'kranz'); else kranz = i; }
+    // Geflochtene Hüte haben Strohtöne, und nebeneinander trägt niemand denselben
+    e.dinge = e.dinge.map((d) => {
+      if (d.name !== 'strohhut' && d.name !== 'sonnenhut') return d;
+      const c = STROH.map((_, k) => STROH[(k + i) % STROH.length]!).find((f) => !letzte.includes(f)) ?? d.c;
+      letzte.push(c); if (letzte.length > 3) letzte.shift();
+      return { ...d, c };
+    });
     if (e.dinge.some((d) => HUETE.has(d.name))) e.m |= MERKMAL.hut;
     // Grüppchen: die Hälfte schaut in Ruhe zueinander, die anderen zum Park
-    const m = mitte.get(G)!, zuein = m[2] > 1 && (G * 7 + g) % 5 < 2 && !e.sitzt, yaw = zuein ? Math.atan2(m[0] / m[2] - x, m[1] / m[2] - z) + (r() - 0.5) * 0.7 : blick + (r() - 0.5) * 0.9;
+    const m = mitte.get(G)!, zuein = m[2] > 1 && karte !== 'northside' && (G * 7 + g) % 5 < 3 && !e.sitzt, yaw = dekor === 2 ? blick : zuein ? Math.atan2(m[0] / m[2] - x, m[1] / m[2] - z) + (r() - 0.5) * 0.7 : blick + (r() - 0.5) * 0.9;
+    // Ältere Männer sind ergraut, nicht blond
+    const typ = typVon(e.m, frau, (ph * 7.13) % 1, tropen), grau = (h: string): string => typ === TYP.alt && ['#d8b06a', '#a8763c', '#8c3f1e'].includes(h) ? '#6e6a65' : h;
     leute.push({
-      x, y, z, yaw, ph, sitzt: e.sitzt ?? false, rennt: r() < 0.4 && !e.sitzt, gross: (frau ? 0.945 : 1) + (r() - 0.5) * 0.1 - (r() < 0.07 ? 0.22 : 0), breit: 0.94 + r() * 0.2 + (r() < 0.12 ? 0.14 : 0), merkmale: e.m,
-      hemd: e.hemd, hose: e.hose, haut: e.haut ?? w(tropen ? TROPEN : HAUT), haar: e.haar ?? w(HAAR), schuh: e.schuh, halt: e.halt, tanz: Math.floor(r() * 4), muster: e.muster, dinge: e.dinge,
+      x, y, z, yaw, ph, sitzt: e.sitzt ?? false, ...(dekor === 2 ? { stuhl: true } : {}), rennt: r() < 0.4 && !e.sitzt, gross: (frau ? 0.945 : 1) + (r() - 0.5) * 0.1 - (r() < 0.07 ? 0.05 : 0), breit: (frau ? 0.94 : 1) * (0.94 + r() * 0.16) + (r() < 0.12 ? 0.14 : 0), merkmale: e.m,
+      hemd: e.hemd, hose: e.hose, haut: e.haut ?? w(tropen ? TROPEN : HAUT), haar: grau(e.haar ?? w(HAAR)), schuh: e.schuh, halt: e.halt, tanz: Math.floor(r() * 4), muster: e.muster, dinge: e.dinge, typ,
     });
   });
-  return { leute, tiere };
+  return { leute: lockern(leute), tiere };
 }
 
 const zahl = (hex: string): number => parseInt(hex.slice(1), 16);
 export function packen(leute: readonly Person[]): Float32Array {
   const d = new Float32Array(leute.length * FEST_T * 4);
-  leute.forEach((p, i) => d.set([p.x, p.y, p.z, p.yaw, p.ph, p.gross, p.breit, p.merkmale, zahl(p.hemd), zahl(p.hose), zahl(p.haut), zahl(p.haar), p.halt, p.tanz, p.muster, zahl(p.schuh)], i * FEST_T * 4));
+  leute.forEach((p, i) => d.set([p.x, p.y, p.z, p.yaw, p.ph, p.gross, p.breit, p.merkmale + p.typ * 256, zahl(p.hemd), zahl(p.hose), zahl(p.haut), zahl(p.haar), p.halt, p.tanz, p.muster, zahl(p.schuh)], i * FEST_T * 4));
   return d;
 }

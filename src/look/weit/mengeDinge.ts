@@ -57,14 +57,42 @@ export class Dinge {
         scheibe(K, 0, c, [[0.03, 0.235, 0], [0.036, 0.242, 0], [0.1, 0.155, 0], [0.165, 0.07, 0], [0.2, 0.012, 0]], 16);
         break;
       case 'kappe': {
-        this.teil(K, 0, c, wurf);
-        n.kugel(12, 6, ([x, y, z]) => ({ p: [x * 0.094, Math.max(0.034, y * 0.128 + 0.012), z * 0.113 - 0.004], f: { aLeer: [0] } }));
-        const v: V3[] = Array.from({ length: 7 }, (_, i): V3 => { const a = (i / 6 - 0.5) * 2.1, r = 1 + 0.62 * Math.cos(a * 0.75); return [Math.sin(a) * 0.092, 0.042 - 0.016 * Math.cos(a), 0.05 + Math.cos(a) * 0.063 * r]; });
-        n.flaeche(v, true, v.map(() => ({ aLeer: [0] })));
+        // Baseballkappe aus sechs Bahnen: gewölbte Krone, vorn steiler, Nähte und Knopf, Abzeichen, ein gebogener Schirm von 7 cm mit Dicke
+        const [f0, f1, f2] = lin(c), g = f0 * 0.3 + f1 * 0.55 + f2 * 0.15, matt = 0.72 / (1 + 1.1 * Math.max(0, Math.max(f0, f1, f2) - 0.2)), ton = (k: number, w2 = 0): readonly number[] => [f0, f1, f2].map((v) => ((v * 0.68 + g * 0.32) * matt * k) * (1 - w2) + 0.5 * w2);
+        const farbe = (k: number, w2 = 0): void => { this.teil(K, 0, c, wurf); this.netz.jetzt.aFarbe = [...ton(k, w2), 0]; }, leer = { aLeer: [0] }, U = 0.02;
+        const krone = (w: number, h: number, dick = 0): V3 => { const r = Math.cos(h) ** 0.72 + dick, vorn = Math.max(0, Math.cos(w)); return [Math.sin(w) * (0.0915 * r), U + (0.108 + 0.006 * vorn) * Math.sin(h) + dick * 0.09 * Math.sin(h), -0.002 + Math.cos(w) * (0.109 + 0.004 * Math.sin(h * 2) * vorn) * r]; };
+        farbe(1); n.anfang();
+        const S = 18, R = 5, netz = Array.from({ length: R + 1 }, (_, i) => Array.from({ length: i === R ? 1 : S }, (__, k) => n.ecke(...krone((k / S) * Math.PI * 2, (i / R) * Math.PI * 0.5), leer)));
+        for (let i = 0; i < R; i++) for (let k = 0; k < S; k++) { const o = netz[i]!, u = netz[i + 1]!, q = u.length, x = o[k]!, y = o[(k + 1) % S]!, v = u[k % q]!, z = u[(k + 1) % q]!; if (v !== z) n.idx.push(x, y, z); n.idx.push(x, z, v); }
+        n.ende();
+        farbe(0.62); for (let i = 0; i < 6; i++) n.schlauch(Array.from({ length: 5 }, (_, j) => krone((i / 6) * Math.PI * 2, (j / 4) * 1.5, 0.004)), 0.0013, 3, () => leer);
+        n.kugel(6, 3, ([x, y, z]) => ({ p: [x * 0.008, U + 0.109 + y * 0.005, z * 0.008 - 0.002], f: leer }));
+        farbe(1, 0.6); for (const e of [-1, 0]) { const v = [[e, 0.42], [e + 1, 0.42], [(e + 1) * 0.85, 0.8], [e * 0.85, 0.8]].map(([w, h]) => krone(w! * 0.2, h!, 0.022)); n.flaeche(v, false, v.map(() => leer)); }
+        const schirm = (q: number, t: number, d: number): V3 => { const w = q * 1.12, l = 0.074 * Math.cos(q * 1.35) ** 0.55, i = krone(w, 0.02, -0.02), x = i[0] + Math.sin(w) * l * 0.35 * t; return [x, U + 0.006 - 0.012 * t - 0.2 * Math.abs(x) ** 1.35 + 0.0125 - d, i[2] + l * t]; };
+        for (const [d, k, um] of [[0, 0.92, false], [0.0035, 0.45, true]] as const) {
+          farbe(k); n.anfang();
+          const B = 10, e = [0, 0.5, 1].map((t) => Array.from({ length: B + 1 }, (_, i) => n.ecke(...schirm((i / B) * 2 - 1, t, d), leer)));
+          for (let t = 0; t < 2; t++) for (let i = 0; i < B; i++) { const x = e[t]![i]!, y = e[t]![i + 1]!, v = e[t + 1]![i]!, z = e[t + 1]![i + 1]!; if (um) n.idx.push(x, z, v, x, y, z); else n.idx.push(x, v, z, x, z, y); }
+          n.ende();
+        }
+        farbe(0.7); n.schlauch(Array.from({ length: 9 }, (_, i) => schirm((i / 8) * 2 - 1, 1, 0.0018)), 0.0022, 4, () => leer);
         break;
       }
       case 'kranz':
-        for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; this.teil(K, 0, i % 3 === 0 ? c2 : c, wurf); n.kugel(5, 3, ([x, y, z]) => ({ p: [Math.sin(a) * 0.094 + x * 0.027, 0.062 + y * 0.02, Math.cos(a) * 0.108 + z * 0.027], f: { aLeer: [0] } })); }
+        // Grünes Band, darauf offene Blüten mit fünf Blättern und gelber Mitte, dazwischen Laub
+        this.teil(K, 0, '#3f5c2a', wurf);
+        n.rohr([[0.055, 0.0935, 0.1095, 0, 0], [0.062, 0.0975, 0.1135, 0, 0], [0.069, 0.0925, 0.1085, 0, 0]], 12, 0, false, false, 'aLeer');
+        for (let i = 0; i < 20; i++) {
+          const a = (i / 20) * Math.PI * 2, blume = i % 2 === 0, S = Math.sin(a), C = Math.cos(a), g = 0.9 + 0.2 * Math.sin(i * 2.4), kipp = 0.35 + 0.25 * Math.sin(i * 1.7), dr = i * 1.3;
+          const ort = (u: number, v: number, w: number): V3 => { const q = (blume ? 0.102 : 0.097) + w * Math.cos(kipp) - v * Math.sin(kipp), y = 0.062 + v * Math.cos(kipp) + w * Math.sin(kipp); return [S * q + C * u, y, C * (q + 0.016) - S * u]; };
+          const stern = (hex: string, ecken: number, r: (j: number) => number, w: (j: number) => number, mitte: number): void => {
+            this.teil(K, 0, hex, wurf);
+            const v: V3[] = [ort(0, 0, mitte), ...Array.from({ length: ecken + 1 }, (_, j): V3 => { const t = dr + ((j % ecken) / ecken) * Math.PI * 2; return ort(Math.cos(t) * r(j) * g, Math.sin(t) * r(j) * g, w(j)); })];
+            n.flaeche(v, false, v.map(() => ({ aLeer: [0] })));
+          };
+          if (blume) { stern(i % 6 === 0 ? c2 : c, 15, (j) => (j % 3 === 0 ? 0.012 : 0.028), (j) => (j % 3 === 0 ? 0.003 : 0.011), 0.002); stern('#e8b23a', 5, () => 0.0065, () => 0.004, 0.009); }
+          else stern('#4c7034', 4, (j) => (j % 2 === 0 ? 0.027 : 0.009), (j) => (j % 2 === 0 ? 0.006 : 0), 0.004);
+        }
         break;
       case 'stirnband': scheibe(K, 0, c, [[0.036, 0.096, 0], [0.04, 0.104, 0], [0.062, 0.1, 0], [0.064, 0.09, 0]], 12, false); break;
       case 'brille':
@@ -95,7 +123,7 @@ export class Dinge {
         this.teil(H, s, c, wurf, extra.glut ?? 2.6); n.schlauch([[0, -0.05, 0.03], [0, 0.0, 0.03], [0, 0.3, 0.03], [0, 0.32, 0.03]], [0.01, 0.014, 0.014, 0.006], 6, () => ({ aLeer: [0] }));
         break;
       }
-      case 'megafon': this.teil(H, s, c); n.schlauch([[0, 0.05, -0.06], [0, 0.05, 0.06], [0, 0.06, 0.2], [0, 0.065, 0.27]], [0.028, 0.034, 0.075, 0.12], 10, () => ({ aLeer: [0] })); this.quader(H, s, '#26272b', [0, -0.005, 0.01], [0.03, 0.09, 0.04], false, 0); break;
+      case 'megafon': this.teil(H, s, c); n.schlauch([[0, 0.05, -0.06], [0, 0.05, 0.06], [0, 0.06, 0.2], [0, 0.065, 0.27]], [0.028, 0.034, 0.075, 0.12], 16, () => ({ aLeer: [0] })); this.teil(H, s, '#1d1e21'); n.schlauch([[0, 0.065, 0.268], [0, 0.0652, 0.2712]], [0.108, 0.108], 16, () => ({ aLeer: [0] })); this.teil(H, s, c); n.schlauch([[0, 0.063, 0.24], [0, 0.0652, 0.276]], [0.02, 0.03], 8, () => ({ aLeer: [0] })); this.quader(H, s, '#26272b', [0, -0.005, 0.01], [0.03, 0.09, 0.04], false, 0); break;
       case 'klappe': this.quader(H, s, '#20242a', [0, 0.14, 0.02], [0.28, 0.2, 0.014], wurf, 0); for (let i = 0; i < 5; i++) this.quader(H, s, i % 2 ? '#1a1c20' : '#f2efe6', [-0.112 + i * 0.056, 0.262, 0.02], [0.056, 0.036, 0.018], wurf, 0); break;
       case 'angel': {
         const A = GLIED.dHandAufrecht;
@@ -115,11 +143,14 @@ export class Dinge {
         break;
       }
       case 'brett': {
-        const A = GLIED.dHandAufrecht, m = 9, l = 1.95;
+        const A = GLIED.dHandAufrecht, m = 24, l = 1.95;
         this.netz.anfang();
         // Aufrecht neben dem Körper: Umriss mit runder Nase, dünn, mit Mittelstreifen
         this.teil(A, s, c);
-        n.kugel(12, m, ([x, y, z]) => { const h = Math.asin(Math.max(-1, Math.min(1, y))) / (Math.PI / 2), w = 0.255 * Math.sqrt(Math.max(0, 1 - Math.abs(h) ** (h > 0 ? 2.1 : 3.4))), q = Math.hypot(x, z) || 1; const u = (x / q) * w, v = (z / q) * 0.026 * Math.min(1, w * 8); return { p: [s * (0.2 + u * 0.72 - v * 0.69), 0.2 + h * l * 0.5, 0.05 + u * 0.69 * 1 + v * 0.72], f: { aLeer: [0], aFarbe: [...lin(Math.abs(x / q) < 0.3 ? c2 : c), 0] } }; });
+        n.kugel(26, m, ([x, y, z]) => { const h = Math.asin(Math.max(-1, Math.min(1, y))) / (Math.PI / 2), w = 0.255 * Math.sqrt(Math.max(0, 1 - Math.abs(h) ** (h > 0 ? 2.1 : 3.4))), q = Math.hypot(x, z) || 1; const u = (x / q) * w, v = (z / q) * 0.026 * Math.min(1, w * 8); return { p: [s * (0.2 + u * 0.72 - v * 0.69), 0.135 + h * l * 0.5, 0.05 + u * 0.69 * 1 + v * 0.72], f: { aLeer: [0], aFarbe: [...lin(h > 0.72 || h < -0.86 ? c2 : c), 0] } }; });
+        // Holzleiste in der Mitte und drei Finnen
+        for (const e of [-1, 1]) n.schlauch(Array.from({ length: 13 }, (_, i) => { const h = -0.9 + i * 0.15, v = e * 0.0235; return [s * (0.2 - v * 0.69), 0.135 + h * l * 0.5, 0.05 + v * 0.72]; }), 0.0045, 4, () => ({ aLeer: [0], aFarbe: [...lin('#4a3524'), 0] }));
+        for (const [u, h] of [[0, -0.86], [-0.11, -0.72], [0.11, -0.72]] as const) n.schlauch([[s * (0.2 + u * 0.72 + 0.02 * 0.69), 0.135 + h * l * 0.5 + 0.05, 0.05 + u * 0.69 - 0.02 * 0.72], [s * (0.2 + u * 0.72 + 0.12 * 0.69), 0.135 + h * l * 0.5 - 0.03, 0.05 + u * 0.69 - 0.12 * 0.72]], [0.035, 0.008], 5, () => ({ aLeer: [0], aFarbe: [...lin('#23272a'), 0] }));
         break;
       }
       case 'schirm': {

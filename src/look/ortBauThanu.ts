@@ -37,7 +37,7 @@ export function tuch(k: Kit, mat: LookId, nx: number, ny: number, P: (i: number,
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
     const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const, p = c.map(([a, b]) => P(a, b)) as unknown as Vier, uv = c.map(([a, b]): UV => [a * s, b * s]) as unknown as readonly [UV, UV, UV, UV], n = c.map(([a, b]) => N(a, b)), t = T ? { tints: c.map(([a, b]) => T(a, b)) } : {};
     seite(k, mat, p, uv, vorn(i, j), T ? '#ffffff' : (tint as Tint), { normals: n, ...t, ...(o.shadow === undefined ? {} : { shadow: o.shadow }) });
-    if (o.beide) { const v = vorn(i, j), r: P3 = [-v[0], -v[1], -v[2]]; seite(k, mat, p, uv, r, o.beide === true ? (T ? '#ffffff' : (tint as Tint)) : o.beide, { normals: n.map((q): P3 => [-q[0], -q[1], -q[2]]), ...(o.beide === true ? t : {}), shadow: false }); }
+    if (o.beide) { const v = vorn(i, j), r: P3 = [-v[0], -v[1], -v[2]]; seite(k, mat, p.map((e, q): P3 => [e[0] - n[q]![0] * 0.012, e[1] - n[q]![1] * 0.012, e[2] - n[q]![2] * 0.012]) as unknown as Vier, uv, r, o.beide === true ? (T ? '#ffffff' : (tint as Tint)) : o.beide, { normals: n.map((q): P3 => [-q[0], -q[1], -q[2]]), ...(o.beide === true ? t : {}), shadow: false }); }
   }
 }
 
@@ -78,10 +78,32 @@ export function runddach(k: Kit, x: number, y: number, z: number, r: number, ris
   ball(k, [x, y + rise + 0.06, z], 0.24, scale(tint, 0.82), 'thatch', 9);
 }
 
+/** Runder Pavillon: Holzpodest, fünf Pfosten auf Steinfüßen mit Kopfbändern, Ringbalken, Sparren, geraffte Leinenvorhänge, Korblampe. */
+export function pavillon(k: Kit, x: number, y: number, z: number): void {
+  const V = (a: number, r: number, h: number): P3 => [x + Math.cos(a) * r, y + h, z + Math.sin(a) * r], H = 2.42, R = 1.9;
+  k.tube('teak', [[x, y, z], [x, y + 0.09, z], [x, y + 0.11, z]], [2.45, 2.45, 2.38], 20, '#8f6b49');
+  k.tube('teak', Array.from({ length: 11 }, (_, i) => V((i / 10) * TAU, R - 0.06, H)), 0.075, 5, '#7d5636', { cap: false });
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.4; k.tube('teak', [V(a, 2.72, H - 0.12), V(a, 1.35, H + 0.42), V(a, 0.12, H + 1.85)], [0.035, 0.045, 0.04], 4, '#946b45', { cap: false }); }
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + 0.4;
+    k.tube('limestone', [V(a, R, 0.08), V(a, R, 0.26), V(a, R, 0.3)], [0.19, 0.15, 0.1], 9, '#b9ad97');
+    k.tube('teak', [V(a, R, 0.28), V(a, R - 0.06, H)], [0.085, 0.07], 7, '#a87a4e');
+    k.tube('cloth', [V(a, R - 0.04, H - 0.3), V(a, R - 0.04, H - 0.14)], 0.1, 8, '#d8c39a');
+    for (const e of [-1, 1]) k.tube('teak', [V(a, R - 0.03, H - 0.72), V(a + e * 0.32, R - 0.12, H)], 0.045, 4, '#946b45', { cap: false });
+    // Leinen, an den Pfosten gerafft
+    if (i % 2 === 0) tuch(k, 'cloth', 6, 4, (u, j) => { const t = j / 4, eng = 0.06 + 0.32 * (1 - Math.sin(Math.min(1, t / 0.62) * 1.5708)) + 0.16 * Math.max(0, t - 0.62); return V(a + 0.07 + (u / 6) * eng, R - 0.1 + 0.05 * (u % 2 ? 1 : -1) * (0.6 + 0.4 * t), H - 0.05 - (H - 0.2) * t); }, () => [Math.cos(a), 0.05, Math.sin(a)], '#efe6d2', { beide: true });
+  }
+  k.wire([x, y + H + 1.5, z], [x, y + 2.5, z], 0, 0.012);
+  k.tube('weave', [[x, y + 2.52, z], [x, y + 2.36, z], [x, y + 2.12, z]], [0.07, 0.3, 0.36], 11, '#c79a5e', { cap: false });
+  k.tube('glow', [[x, y + 2.3, z], [x, y + 2.18, z]], [0.1, 0.13], 9, '#ffd9a0', { shadow: false });
+  k.halo([x, y + 2.18, z], 0.9, '#ffd9a0', 0.35); k.lamp([x, y + 2.0, z], '#ffd9a0', 1.1);
+  runddach(k, x, y + 2.35, z, 2.9, 2.3);
+}
+
 /** Flaches Bodenkissen mit Mittelnaht. */
 export function kissen(k: Kit, x: number, y: number, z: number, r: number, tint: Tint): void {
-  k.tube('cloth', [[x, y, z], [x, y + 0.04, z], [x, y + 0.11, z], [x, y + 0.18, z], [x, y + 0.2, z]], [r * 0.8, r, r * 1.06, r * 0.92, r * 0.5], 11, tint);
-  k.tube('cloth', [[x, y + 0.195, z], [x, y + 0.215, z]], 0.035, 4, scale(tint, 0.6));
+  k.tube('cloth', [[x, y, z], [x, y + 0.1, z], [x, y + 0.2, z]], [r * 0.86, r * 1.06, r * 0.7], 10, tint);
+  k.tube('cloth', [[x, y + 0.195, z], [x, y + 0.215, z]], 0.035, 3, scale(tint, 0.6), { cap: false });
 }
 
 /** Bodenkissen im Kreis um einen niedrigen runden Tisch mit Tee. */
@@ -227,7 +249,7 @@ export function mandala(k: Kit, x: number, y: number, z: number, R: number, c: r
 /** Laternen aus Reispapier: rund mit Reifen, hängt h unter dem Punkt. */
 export function papierlaterne(k: Kit, p: P3, h: number, r: number, tint: Tint = '#ffe2b0', power = 0.7): void {
   k.wire(p, [p[0], p[1] - h, p[2]], 0, 0.01);
-  const m: P3 = [p[0], p[1] - h - r, p[2]], n = 5;
+  const m: P3 = [p[0], p[1] - h - r, p[2]], n = 7;
   k.tube('glow', Array.from({ length: n + 1 }, (_, i): P3 => [m[0], m[1] - r * 0.92 * Math.cos((i / n) * Math.PI), m[2]]), Array.from({ length: n + 1 }, (_, i) => Math.max(r * 0.2, r * Math.sin((i / n) * Math.PI))), 10, scale(tint, 0.95), { cap: false, shadow: false });
   k.halo(m, r * 3.4, tint, 0.4);
   k.lamp(m, tint, power);
@@ -257,6 +279,23 @@ export function shala(k: Kit, f: Frame, w: number, d: number, o: { h?: number; r
   for (const b of [0, -d]) k.tube('teak', [g.p(-w / 2 - 0.4, h, b), g.p(w / 2 + 0.4, h, b)], 0.1, 8, '#93683f');
   for (let i = 0; i <= n; i++) k.tube('teak', [g.p(-w / 2 + (w * i) / n, h, 0), g.p(-w / 2 + (w * i) / n, h, -d)], 0.08, 7, '#93683f');
   palmdach(k, g, w, d, h, o.rise ?? d * 0.36, 1.1);
+  // Sockel aus Naturstein, Sparrenköpfe unter der Traufe, Bambuslatten über den Pfetten
+  k.box('limestone', f, -w / 2 - 0.62, w / 2 + 0.62, -0.02, D * 0.72, -d - 0.62, 0.62, '#8b867b', 'ut');
+  for (let a = -w / 2 - 0.5; a <= w / 2 + 0.55; a += 0.62) for (const [b, v] of [[0, 1], [-d, -1]] as const) k.tube('teak', [g.p(a, h + 0.3, b - v * 0.5), g.p(a, h - 0.02, b + v * 0.95)], [0.05, 0.042], 4, '#7a5532', { shadow: false });
+  for (const [b, v] of [[0.52, h + 0.05], [-d - 0.52, h + 0.05], [0.9, h - 0.05], [-d - 0.9, h - 0.05]] as const) k.tube('bambooPole', [g.p(-w / 2 - 0.9, v, b), g.p(w / 2 + 0.9, v, b)], 0.032, 5, '#c9a566', { shadow: false });
+  // Geschnitzter Giebelschmuck an den Pfostenköpfen und Lamellenläden an der Rückseite: jedes zweite Feld geschlossen, eines halb offen
+  for (let i = 0; i < n; i++) {
+    const a = -w / 2 + (w * i) / n + 0.16, b = a + w / n - 0.32, q = (i + s) % 3;
+    if (q === 2) continue;
+    const lo = q ? 1.1 : 0.08, hi = h - 0.22, m = (a + b) / 2, dd = -d;
+    for (const [c0, c1] of [[a, m - 0.02], [m + 0.02, b]] as const) {
+      for (const e of [c0, c1 - 0.07]) k.box('teak', g, e, e + 0.07, lo, hi, dd - 0.04, dd + 0.03, '#4a3020', 'ub');
+      for (const y of [lo, hi - 0.09]) k.box('teak', g, c0, c1, y, y + 0.09, dd - 0.04, dd + 0.03, '#4a3020', '');
+      const N = Math.floor((hi - lo - 0.18) / 0.115);
+      for (let j = 0; j < N; j++) { const y = lo + 0.1 + j * 0.115; for (const e of [1, -1]) seite(k, 'teak', [g.p(c0 + 0.07, y, dd + 0.04), g.p(c1 - 0.07, y, dd + 0.04), g.p(c1 - 0.07, y + 0.1, dd - 0.05), g.p(c0 + 0.07, y + 0.1, dd - 0.05)], [[c0, y], [c1, y], [c1, y + 0.1], [c0, y + 0.1]], e > 0 ? [g.n[0] * 0.7, 0.7, g.n[2] * 0.7] : [-g.n[0] * 0.7, -0.7, -g.n[2] * 0.7], j % 2 ? '#5b3c26' : '#694730', { shadow: e > 0 }); }
+    }
+  }
+  k.lamp(g.p(0, h * 0.62, -d + 0.8), '#ffb566', 34, 9);
   // Zusammengebundene Vorhänge an den Ecken
   for (const e of [-1, 1]) for (const b of [0.05, -d - 0.05]) {
     const a = e * (w / 2 - 0.34);

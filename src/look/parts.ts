@@ -72,6 +72,11 @@ export function awning(k: Kit, f: Frame, a0: number, a1: number, y: number, s: A
     k.tube('steel', [f.p(x, y - s.drop - 0.02, 0.04), f.p(x, y - s.drop - 0.02, s.out + 0.02)], 0.014, 5, '#6e6a62');
   }
   k.tube('steel', [f.p(a0, y - s.drop - 0.01, s.out + 0.02), f.p(a1, y - s.drop - 0.01, s.out + 0.02)], 0.014, 5, '#6e6a62');
+  // Nachts hängen Birnen unter dem Tuch
+  if (k.nacht && a1 - a0 > 2 && s.out > 0.9) for (let i = 0, m = Math.max(2, Math.round((a1 - a0) / 1.7)); i < m; i++) {
+    const p = f.p(a0 + ((i + 0.5) * (a1 - a0)) / m, y - s.drop - 0.16, s.out * 0.62);
+    k.tube('glow', [[p[0], p[1] + 0.05, p[2]], [p[0], p[1], p[2]], [p[0], p[1] - 0.05, p[2]]], [0.02, 0.05, 0.02], 7, [3, 2, 1]); k.halo(p, 0.7, '#ffbd74', 0.4); k.lamp([p[0], p[1] - 0.3, p[2]], '#ffc07e', 46, 7);
+  }
 }
 
 function fillBay(k: Kit, f: Frame, b: Bay, depth: number, seed: number): void {
@@ -82,10 +87,14 @@ function fillBay(k: Kit, f: Frame, b: Bay, depth: number, seed: number): void {
   const back = (mat: LookId, tint: Tint, d: number): void => k.quad(mat, [f.p(b.a0, b.y0, d), f.p(b.a1, b.y0, d), f.p(b.a1, hy, d), f.p(b.a0, hy, d)], tint, [b.a0, 0]);
   const glass = (y0: number, y1: number, tint: Tint): void => k.poly('glass', [f.p(b.a0, y0, D), f.p(b.a1, y0, D), f.p(b.a1, y1, D), f.p(b.a0, y1, D)],
     [[b.a0 + seed * 3.6, y0 - b.y0], [b.a1 + seed * 3.6, y0 - b.y0], [b.a1 + seed * 3.6, y1 - b.y0], [b.a0 + seed * 3.6, y1 - b.y0]], tint);
-  const bar = (a0: number, a1: number, y0: number, y1: number, t: Tint = trim, out = 0.07): void => k.box('steel', f, a0, a1, y0, y1, D, D + out, t, 'b');
+  // Die Stirnseiten der Sprossen stecken in der Laibung oder im Querstück: weglassen
+  const bar = (a0: number, a1: number, y0: number, y1: number, t: Tint = trim, out = 0.07): void => k.box('steel', f, a0, a1, y0, y1, D, D + out, t, y1 - y0 > a1 - a0 ? 'btu' : 'blr');
   switch (b.kind) {
     case 'shop': {
-      glass(b.y0, hy, '#ffffff');
+      // Nachts brennt im Laden Licht und fällt aus dem Schaufenster auf den Gehweg; jeder dritte hat schon zu
+      const auf = k.nacht && (Math.round(b.a0 * 3 + f.o[0] + f.o[2]) + seed) % 3 !== 0;
+      glass(b.y0, hy, auf ? [6.4, 4.9, 3.1] : '#ffffff');
+      if (k.nacht) for (const q of auf && w > 3 ? [0.27, 0.73] : [0.5]) k.lamps.push({ at: f.p(b.a0 + w * q, b.y0 + 1.9, 1.1), color: auf ? [w * 13, w * 9, w * 5] : [w * 5, w * 4, w * 3], weit: 10 });
       const sp = Math.min(h - arch - 0.35, 2.25);
       const n = b.mullions ?? Math.max(2, Math.round(w / 1.25));
       bar(b.a0, b.a1, b.y0, b.y0 + 0.42, trim, 0.09);
@@ -98,7 +107,10 @@ function fillBay(k: Kit, f: Frame, b: Bay, depth: number, seed: number): void {
       break;
     }
     case 'window': {
-      glass(b.y0, hy, '#8f8a80');
+      // Abends brennt hinter einem Teil der Fenster Licht, mal wärmer, mal schwächer
+      const los = (n: number): number => { const q = Math.sin(b.a0 * 12.9898 + b.y0 * 78.233 + f.o[0] * 3.17 + f.o[2] * 5.71 + seed * 1.37 + n) * 43758.5453; return q - Math.floor(q); };
+      const an = los(0) < k.fensterLicht, kraft = 5 + 5.5 * los(1);
+      glass(b.y0, hy, an ? [kraft, kraft * (0.6 + 0.14 * los(2)), kraft * (0.26 + 0.16 * los(2))] : '#8f8a80');
       for (const [a, c] of [[b.a0, b.a0 + 0.06], [b.a1 - 0.06, b.a1], [b.a0 + w / 2 - 0.03, b.a0 + w / 2 + 0.03]] as const) bar(a, c, b.y0, hy, trim, 0.05);
       bar(b.a0, b.a1, b.y0, b.y0 + 0.07, trim, 0.05);
       if (arch <= 0) bar(b.a0, b.a1, hy - 0.07, hy, trim, 0.05);
@@ -209,8 +221,8 @@ export function ventPipe(k: Kit, x: number, y: number, z: number, h: number, r =
 }
 
 function ventPipeBau(k: Kit, x: number, y: number, z: number, h: number, r = 0.1): void {
-  k.tube('galv', [[x, y, z], [x, y + h, z]], r, 10, '#b9b2a4');
-  k.tube('galv', [[x, y + h, z], [x, y + h + 0.05, z], [x, y + h + 0.2, z]], [r * 1.9, r * 1.9, r * 0.4], 10, '#a59d8e');
+  k.tube('galv', [[x, y, z], [x, y + h, z]], r, 7, '#b9b2a4', { cap: false });
+  k.tube('galv', [[x, y + h, z], [x, y + h + 0.05, z], [x, y + h + 0.2, z]], [r * 1.9, r * 1.9, r * 0.4], 7, '#a59d8e');
 }
 
 /** Holztank auf Stahlbeinen: Reifen, Kegeldach, Steigrohr. */
@@ -224,9 +236,9 @@ function waterTankBau(k: Kit, x: number, y: number, z: number, r: number, h: num
     k.tube('steel', [[x + a * r * 0.8, y + 0.1, z + b * r * 0.8], [x + c * r * 0.68, y + leg, z + d * r * 0.68]], 0.025, 4, '#5d5a52');
     k.tube('steel', [[x + c * r * 0.8, y + 0.1, z + d * r * 0.8], [x + a * r * 0.68, y + leg, z + b * r * 0.68]], 0.025, 4, '#5d5a52');
   }
-  k.tube('planks', [[x, y + leg, z], [x, y + leg + h, z]], [r, r * 0.95], 20, '#b08a66');
-  for (let i = 0; i < 6; i++) k.tube('steel', [[x, y + leg + h * (0.08 + i * 0.165), z], [x, y + leg + h * (0.08 + i * 0.165) + 0.05, z]], r * (1.012 - i * 0.008), 20, '#4d463c', { cap: false });
-  k.tube('corrRust', [[x, y + leg + h, z], [x, y + leg + h + 0.05, z], [x, y + leg + h + r * 0.62, z]], [r * 1.1, r * 1.1, 0.06], 20, '#c9b7a2');
+  k.tube('planks', [[x, y + leg, z], [x, y + leg + h, z]], [r, r * 0.95], 14, '#b08a66', { cap: false });
+  for (let i = 0; i < 6; i++) k.tube('steel', [[x, y + leg + h * (0.08 + i * 0.165), z], [x, y + leg + h * (0.08 + i * 0.165) + 0.05, z]], r * (1.012 - i * 0.008), 14, '#4d463c', { cap: false });
+  k.tube('corrRust', [[x, y + leg + h, z], [x, y + leg + h + 0.05, z], [x, y + leg + h + r * 0.62, z]], [r * 1.1, r * 1.1, 0.06], 14, '#c9b7a2');
   k.tube('galv', [[x, y, z], [x, y + leg, z]], 0.09, 8, '#a39c8d');
 }
 
@@ -234,8 +246,8 @@ function waterTankBau(k: Kit, x: number, y: number, z: number, r: number, h: num
 export function duct(k: Kit, x0: number, y: number, z: number, len: number, w: number, h: number, yawDeg: number, tint: Tint = '#c2bbab'): void {
   const a = (yawDeg * Math.PI) / 180;
   const f = new Frame([x0, y, z], [Math.sin(a), 0, Math.cos(a)]);
-  for (let s = 0; s < len; s += 1.5) {
-    const e = Math.min(len, s + 1.5);
+  for (let s = 0; s < len; s += 2.2) {
+    const e = Math.min(len, s + 2.2);
     k.box('galv', f, s, e - 0.03, 0.35, 0.35 + h, -w / 2, w / 2, scale(tint, 0.94 + ((s * 7) % 3) * 0.04), 'lr');
     k.box('galv', f, e - 0.05, e + 0.01, 0.32, 0.38 + h, -w / 2 - 0.03, w / 2 + 0.03, scale(tint, 0.86));
     k.box('steel', f, s + 0.7, s + 0.76, 0, 0.35, -w / 2, w / 2, '#55514a');
@@ -261,8 +273,8 @@ export function patch(k: Kit, x: number, y: number, z: number, w: number, d: num
 
 /** Fallrohr samt Schellen und Wasserfahne. */
 export function downspout(k: Kit, f: Frame, a: number, y0: number, y1: number, tint: Tint = '#8d8474'): void {
-  k.tube('steel', [f.p(a, y1, 0.09), f.p(a, y0 + 0.25, 0.09), f.p(a, y0 + 0.1, 0.22)], 0.055, 8, tint);
-  for (let y = y0 + 0.6; y < y1; y += 1.7) k.box('steel', f, a - 0.09, a + 0.09, y, y + 0.05, 0, 0.16, scale(tint, 0.7), 'b');
+  k.tube('steel', [f.p(a, y1, 0.09), f.p(a, y0 + 0.25, 0.09), f.p(a, y0 + 0.1, 0.22)], 0.055, 6, tint);
+  for (let y = y0 + 0.6; y < y1; y += 3.4) k.box('steel', f, a - 0.09, a + 0.09, y, y + 0.05, 0, 0.16, scale(tint, 0.7), 'b');
 }
 
 /** Leitungsrohre und Kästen an Wartungswänden. */
@@ -278,6 +290,9 @@ export function conduit(k: Kit, f: Frame, a: number, y0: number, y1: number): vo
 export function gooseneck(k: Kit, f: Frame, a: number, y: number, out = 0.7): void {
   k.tube('steel', [f.p(a, y, 0), f.p(a, y + 0.22, out * 0.35), f.p(a, y + 0.2, out * 0.8), f.p(a, y + 0.02, out)], 0.016, 6, '#35322d');
   k.tube('steel', [f.p(a, y + 0.05, out), f.p(a, y - 0.1, out + 0.02)], [0.05, 0.15], 10, '#2d4a4c');
+  if (!k.nacht) return;
+  k.tube('glow', [f.p(a, y - 0.095, out + 0.02), f.p(a, y - 0.12, out + 0.02)], [0.1, 0.06], 8, [3, 2.1, 1.15]);
+  k.halo(f.p(a, y - 0.12, out + 0.04), 1.2, '#ffc27c', 0.4); k.lamp(f.p(a, y - 0.75, out + 0.1), '#ffc68a', 80, 7);
 }
 
 /** Plakatwand auf Stahlfachwerk (Dach oder Boden). */
@@ -319,11 +334,24 @@ export function utilityPole(k: Kit, x: number, y: number, z: number, h: number, 
       pts.push(f.p(p, 0.25, 0.14));
     }
   }
+  // Straßenleuchte am Ausleger, wie sie an jedem Holzmast hängt; sie zeigt quer zur Leitung
+  const fl = new Frame([x + lean * 0.6 - sz * 1.9, y + h * 0.6 + 0.35, z + cx * 1.9], [-sz, 0, cx]);
+  k.tube('galv', [[x + lean * 0.6, y + h * 0.6 - 0.25, z], [x + lean * 0.6 - sz * 0.7, y + h * 0.6 + 0.3, z + cx * 0.7], [x + lean * 0.6 - sz * 1.7, y + h * 0.6 + 0.4, z + cx * 1.7]], 0.032, 6, '#8f9188');
+  k.box('galv', fl, -0.13, 0.13, 0, 0.12, -0.3, 0.32, '#8f9188');
+  leuchtkopf(k, fl, y, '#ffb668', 520);
   if (transformer) {
     k.tube('galv', [[x + 0.34 * cx, y + h - 3.1, z + 0.34 * sz], [x + 0.34 * cx, y + h - 2.15, z + 0.34 * sz]], 0.24, 12, '#a7a294');
     k.tube('wire', [[x + 0.34 * cx, y + h - 2.15, z + 0.34 * sz], [x + 0.2 * cx, y + h - 1.7, z], [x, y + h - 1.4, z]], 0.012, 4, '#2b2926');
   }
   return pts;
+}
+
+/** Brennende Straßenleuchte unter dem Lampenkopf, nur nachts: helles Glas, Lichthof und ein Lichtkegel auf dem Boden (gebacken, kostet im Spiel nichts). */
+export function leuchtkopf(k: Kit, f: Frame, boden: number, farbe: Tint = '#ffc07c', kraft = 460): void {
+  if (!k.nacht) return;
+  k.box('glow', f, -0.11, 0.11, -0.02, 0.002, -0.3, 0.3, [2.6, 1.85, 1.05], 'b');
+  const p = f.p(0, -0.08, 0);
+  k.halo(p, 1.7, farbe, 0.42); k.lamp([p[0], Math.max(boden + 3.2, p[1] - 2.4), p[2]], farbe, kraft, 16);
 }
 
 export function streetLight(k: Kit, x: number, y: number, z: number, h: number, yawDeg: number, tint: Tint = '#8f9188'): void {
@@ -333,6 +361,7 @@ export function streetLight(k: Kit, x: number, y: number, z: number, h: number, 
   k.tube('galv', [[x, y + h - 0.05, z], [x + dx * 0.9, y + h + 0.42, z + dz * 0.9], [x + dx * 2.1, y + h + 0.5, z + dz * 2.1]], 0.035, 7, tint);
   const f = new Frame([x + dx * 2.35, y + h + 0.42, z + dz * 2.35], [dx, 0, dz]);
   k.box('galv', f, -0.14, 0.14, 0, 0.13, -0.36, 0.36, tint);
+  leuchtkopf(k, f, y);
 }
 
 /** Stahlgittermast (Hochspannung) wie am Betonfluss: vier Stiele, Kreuzverbände, drei Traversen. */
@@ -459,7 +488,7 @@ export function tuft(k: Kit, x: number, y: number, z: number, s: number, seed: n
   const g = 0.8 + r() * 0.35;
   for (const a of [a0, a0 + 1.05, a0 + 2.1]) {
     const c = Math.cos(a) * s * 0.5, d = Math.sin(a) * s * 0.5, h = s * (0.8 + r() * 0.3), tx = (r() - 0.5) * s * 0.3, tz = (r() - 0.5) * s * 0.3;
-    k.art(leafMat(name), [[x - c, y - 0.01, z - d], [x + c, y - 0.01, z + d], [x + c + tx, y + h, z + d + tz], [x - c + tx, y + h, z - d + tz]], uv, [g, g, g * 0.95], [up, up, up, up]);
+    k.art(leafMat(name), [[x - c, y - 0.01, z - d], [x + c, y - 0.01, z + d], [x + c + tx, y + h, z + d + tz], [x - c + tx, y + h, z - d + tz]], uv, name === 'grass' ? [g * 1.02, g * 0.95, g * 0.68] : [g, g, g * 0.95], [up, up, up, up]);
   }
 }
 

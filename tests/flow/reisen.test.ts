@@ -45,7 +45,7 @@ describe('Rand-Portale', () => {
 
 describe('Verrückte Flüge', () => {
   it('jede Bahn kommt genau auf ihrer Leine an und springt nirgends', async () => {
-    for (const id of ['canggu', 'kohPhangan', 'uluwatu']) {
+    for (const id of ['canggu', 'kohPhangan', 'uluwatu', 'northside']) {
       const def = await karte(id), rails = gebaut(def).rails;
       for (const d of def.reisen ?? []) {
         const z = railPointAt(rails.find((e) => e.id === d.ziel.rail)!, d.ziel.s), [x, zz, y] = d.weg[0]!, b = reiseBahn(d, { x, y, z: zz }, z.point, z.tangent);
@@ -77,6 +77,34 @@ describe('Verrückte Flüge', () => {
   it('Koh Phangan: Sprung an den Gong', () => flieg('kohPhangan', 'K-GONG', 'K-MONDSEIL', [100.6, 0.1, 87], [0, -1], 'sprung'));
   it('Canggu: Wellenende, der Wal', () => flieg('canggu', 'C-WAL', 'C-BAMBUSSEIL', [190, 5.15, 141.45], [1, 0], 'grind'));
   it('Uluwatu: Wellenende, die Padel-Krabben', () => flieg('uluwatu', 'U-PADEL', 'U-WELLENSEIL', [125, 6.65, 204.4], [1, 0], 'grind'));
+  it('Northside: durchs Tor in die Entenrutsche, egal auf welcher Seite des Durchgangs', async () => {
+    for (const x of [36.4, 40, 43.8]) await flieg('northside', 'N-ENTENRUTSCHE', 'N-HAUS0', [x, 0, 58], [0, 1], 'grind');
+    await flieg('northside', 'N-ENTENRUTSCHE', 'N-HAUS0', [40, 0, 63], [0, 1], 'sprung');
+  });
+  it('Northside: vom Becken geradeaus und auf der Schiene vom Becken-Portal kommt er ins Tor', async () => {
+    const def = await karte('northside');
+    for (const x of [39.9, 40.5, 41.5, 42.5]) { const r = new Rider(def, 3).at({ x, y: 0, z: 46 }, { x: 0, y: 0, z: 1 }, 12); expect(r.until((q) => q.s.reise !== undefined, 3), `von x ${x}`).toBe(true); }
+    const r = new Rider(def, 3).press('grind').at({ x: 28.79, y: 1.1, z: 57.2 }, { x: 1, y: 0, z: -0.3 }, 12);
+    let drauf = false;
+    for (let i = 0; i < 480 && !r.s.reise; i++) { balanciere(r); r.tick(); drauf ||= r.dbg.railId === 'X-N-TTURMR'; if (drauf && r.dbg.railId === null) r.dir = 'N'; }
+    expect(drauf).toBe(true);
+    expect(r.s.reise?.id).toBe('N-ENTENRUTSCHE');
+  });
+  it('Northside: Wer aus dem Tor herausfährt oder oben übers Dach grindet, rutscht nicht', async () => {
+    const def = await karte('northside'), raus = new Rider(def, 3).at({ x: 40, y: 0, z: 70 }, { x: 0, y: 0, z: -1 }, 8);
+    raus.run(1.5);
+    expect(raus.log.some((q) => q.reise)).toBe(false);
+    const dach = new Rider(def, 3).at({ x: 40, y: 4.6, z: 65 }, { x: 0, y: 0, z: 1 }, 8);
+    dach.run(0.5);
+    expect(dach.log.some((q) => q.reise)).toBe(false);
+  });
+  it('Northside: In der Rinne kippt er nie schneller als eine Kopfdrehung im Looping', async () => {
+    const def = await karte('northside'), r = new Rider(def, 3).at({ x: 40, y: 0, z: 60 }, { x: 0, y: 0, z: 1 }, 10);
+    let kopf = 0, vor: { x: number; y: number; z: number } | null = null, unten = 0;
+    r.run(13, (q) => { const u = q.k.up; if (q.s.reise && q.s.reise.t < 10) { if (vor) kopf = Math.max(kopf, Math.acos(Math.min(1, u.x * vor.x + u.y * vor.y + u.z * vor.z)) * 120 * 57.3); if (u.y < -0.9) unten++; } vor = { ...u }; });
+    expect(kopf).toBeLessThan(700);
+    expect(unten, 'steht im Looping kopfüber').toBeGreaterThan(20);
+  });
 });
 
 describe('Canggu: über den Verkehr aufs Dach', () => {

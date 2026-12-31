@@ -8,6 +8,7 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color
 import { Kit, scale, type P3, type Tint } from '../kit';
 import { rng } from '../noise';
 import { ball, loft, scooter, surfboard } from '../ortBau';
+import { LOOK } from '../shared';
 import type { LookMaterialSet } from '../surfaces';
 import { strauch } from '../ortBauBali';
 import { at, longboat } from '../tropenBau';
@@ -29,7 +30,11 @@ export class Buehne {
   readonly schritte: Schritt[] = [];
   private readonly mats: LookMaterialSet;
   private readonly own: { geometries: BufferGeometry[] };
-  constructor(mats: LookMaterialSet, own: { geometries: BufferGeometry[] }) {
+  private readonly tausch: Kit['tausch'];
+  /** Nachtfassung: Bewegliche Stücke haben kein gebackenes Licht, ihr Anstrich gleicht das aus. */
+  nacht = false;
+  constructor(mats: LookMaterialSet, own: { geometries: BufferGeometry[] }, tausch: Kit['tausch'] = null) {
+    this.tausch = tausch;
     this.mats = mats;
     this.own = own;
     this.group.name = 'leben';
@@ -39,9 +44,9 @@ export class Buehne {
   stueck(bau: (k: Kit) => void, in_: Group = this.group): Group {
     const k = new Kit(), g = new Group();
     k.ungeteilt = true;
+    k.tausch = this.tausch;
     bau(k);
     k.build(g, this.mats, this.own);
-    for (const m of g.children) m.castShadow = false;
     in_.add(g);
     return g;
   }
@@ -66,12 +71,14 @@ export class Buehne {
     g.setAttribute('position', a);
     g.setIndex(idx);
     this.own.geometries.push(g);
-    const m = new Mesh(g, new MeshBasicMaterial({ color: farbe, side: DoubleSide }));
+    // Ohne Lichtberechnung: Nachts bekommt das Gefieder das kühle Restlicht des Himmels von Hand
+    const grund = new Color(farbe), stoff = new MeshBasicMaterial({ color: farbe, side: DoubleSide }), m = new Mesh(g, stoff);
     m.frustumCulled = false;
     this.group.add(m);
     const V = Array.from({ length: n }, (_, i) => ({ s: (i % 2 ? 1 : -1) * Math.ceil(i / 2) * weite * (0.7 + r() * 0.5), d: Math.ceil(i / 2) * weite * (0.8 + r() * 0.5), h: (r() - 0.5) * weite * 1.4, p: r() * TAU, v: schlag * (0.85 + r() * 0.3) }));
     const p = new Vector3(), q = new Vector3();
     this.jeBild((t) => {
+      if (LOOK.lookDeckel.value > 0) stoff.color.setRGB(grund.r * 0.17, grund.g * 0.2, grund.b * 0.28); else stoff.color.copy(grund);
       bahn(t, p);
       bahn(t + 0.15, q);
       const l = Math.hypot(q.x - p.x, q.z - p.z) || 1, dx = (q.x - p.x) / l, dz = (q.z - p.z) / l;

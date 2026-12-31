@@ -80,6 +80,10 @@ export type SimEvent =
   /** Trick mitten im Manual begonnen, und jedes Aufsetzen beim Hüpfen (clown = mit der großen Hupe). */
   | (At & { readonly type: 'flatStart'; readonly flatId: FlatId; readonly pos: Vec3 })
   | (At & { readonly type: 'flatHop'; readonly clown: boolean; readonly pos: Vec3 })
+  /** Zu Fuß das Brett weggeworfen, dann das neue gefangen. nr = das wievielte neue Brett dieses Laufs (data/bretter.ts). */
+  | (At & { readonly type: 'wurf'; readonly teil: 'weg' | 'fang'; readonly nr: number; readonly pos: Vec3 })
+  /** Zu Fuß mit dem Brett zugeschlagen: Ausholen, dann der Moment des Treffers. dir = Schlagrichtung, was = getroffen im Fahrkern (Leute kennt nur das Bild). */
+  | (At & { readonly type: 'schlag'; readonly teil: 'schwung' | 'treffer'; readonly was: 'luft' | 'wand' | 'krempel'; readonly dir: Vec3; readonly pos: Vec3 })
   /** Revert fired (CR-04): stance is the NEW stance after the toggle. */
   | (At & { readonly type: 'revert'; readonly stance: Stance; readonly pos: Vec3 })
   /** Spine transfer (REQ-VRT-08). */

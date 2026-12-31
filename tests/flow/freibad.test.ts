@@ -63,7 +63,8 @@ describe('Northside Pool', () => {
         if (
           !r.log.every((s) => {
             const p = s.skater.pos;
-            return p.y >= -3.1 && p.x >= -0.1 && p.z >= -0.1 && p.x <= 80.1 && p.z <= 72.1;
+            // Die Entenrutsche fliegt absichtlich weit hinaus.
+            return s.reise || p.y >= -3.1 && p.x >= -0.1 && p.z >= -0.1 && p.x <= 80.1 && p.z <= 72.1;
           }) ||
           !r.log.slice(90).some((s) => Math.hypot(s.skater.pos.x - x, s.skater.pos.z - z) > 2)
         )

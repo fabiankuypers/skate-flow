@@ -1,5 +1,6 @@
 /** Die drei Ebenen der Galleria. Maßangaben in der Draufsicht in x,z, dann Höhe. */
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { SCHLEUDERN } from './schleudern';
 import { GALLERIA_HIMMEL } from './himmelOrte';
 import { xzy } from '../core/math';
@@ -297,7 +298,7 @@ for (const [i, name] of [
   'Grinde neun Meter auf dem mittleren Handlauf der Osttreppe.',
 ].entries())
   goal(name, { kind: 'gapsInCombo', gapIds: [gaps[i]!.id] });
-export const GALLERIA: LevelDef = mitAnschluss({
+export const GALLERIA: LevelDef = mitParkinseln(mitAnschluss({
   id: 'galleria',
   name: 'Galleria',
   size: { x: 128, z: 100 },
@@ -326,4 +327,4 @@ export const GALLERIA: LevelDef = mitAnschluss({
   goals,
   decals: [],
   feeds: [],
-});
+}));

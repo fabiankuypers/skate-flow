@@ -22,6 +22,7 @@
  * The stage list and the fallback logic live in src/render/lib/postPlan.ts (unit-tested).
  */
 
+import type { Ecken } from '../look/ecken';
 import { HalfFloatType, Vector2, type PerspectiveCamera, type Scene, type WebGLRenderTarget } from 'three';
 import {
   ChromaticAberrationEffect, EffectComposer, EffectPass, HueSaturationEffect, NormalPass, Pass, RenderPass, SMAAEffect,
@@ -39,6 +40,8 @@ import type { GameRenderer, PostChain, QualitySettings } from './types';
 
 /** PostChain plus the pass names in order (harness status, tests). */
 export interface GamePostChain extends PostChain {
+  /** Nur Bildwelten: Schatten in Ecken, zum Vergleichen abschaltbar. */
+  readonly ecken?: Ecken | null;
   readonly passNames: readonly string[];
   /** "n8ao" or "ssao" while AO is on, null on Low. */
   readonly aoMode: 'n8ao' | 'ssao' | null;
@@ -94,15 +97,16 @@ export function createPostChain(renderer: GameRenderer, scene: Scene, camera: Pe
         return chain.passNames;
       },
       get aoMode() {
-        return chain.n8aoPass ? ('n8ao' as const) : null;
+        return null;
       },
-      get n8aoPass() {
-        return chain.n8aoPass;
+      n8aoPass: null,
+      get ecken() {
+        return chain.ecken;
       },
       get ziel() {
         return chain.ziel;
       },
-      setAoDisplay: (mode) => chain.n8aoPass?.setDisplayMode(mode),
+      setAoDisplay: () => undefined,
       render: (dtS) => chain.render(dtS),
       setQuality: (q) => chain.setQuality(q),
       setGlowing: (on) => chain.setGlowing(on),

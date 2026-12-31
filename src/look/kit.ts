@@ -4,8 +4,12 @@
  * Dekor hat keine Kollision: Aufrufer sind dafür verantwortlich, Fahrspuren frei zu lassen (assertFree prüft es).
  */
 
-import { BufferAttribute, BufferGeometry, Color, Mesh, MeshDepthMaterial, Path, Shape, ShapeGeometry, type Group } from 'three';
+import { Kachelnetz, vereine } from './kacheln';
+import { BufferGeometry, Color, type MeshDepthMaterial, Path, Shape, ShapeGeometry, type Group } from 'three';
 import { artAspect, artUv, createFoliageAtlas, createTropicAtlas, leafMat, type DecalName, type LeafName, type SignName, type UvRect } from './art';
+import { baueFundus, fundusInfo, istPflanze, laubSchatten, stueckPunkte, type Stueck } from './fundus';
+import type { FundusId } from './fundus';
+import { Boden, fuesse, kontaktNetz, schienenSchatten, type Fuss } from './kontakt';
 import type { LookId, LookMaterialSet } from './surfaces';
 
 export type P3 = readonly [number, number, number];
@@ -15,7 +19,12 @@ const CELL = 32;
 /** Materialien, die keinen Schatten werfen. */
 /** Hängt über den Rand oder ist nur Licht: kein Hindernis. */
 const WEICH: ReadonlySet<string> = new Set(['leaf', 'leafT', 'dunst', 'halo']);
-const NO_SHADOW: ReadonlySet<LookId> = new Set<LookId>(['glass', 'decal', 'wear', 'edge', 'coat', 'nosing', 'lip', 'hill', 'facA', 'facB', 'facC', 'facD', 'dark', 'sea', 'paddy', 'hillGreen', 'glow', 'halo', 'maleC', 'maleP', 'maleB', 'fall', 'dunst', 'welle', 'woge']);
+/** Darauf liegt kein Kontaktschatten: Wasser, Laub, Licht. */
+const OHNE_BODEN: ReadonlySet<string> = new Set(['leaf', 'leafT', 'dunst', 'halo', 'glow', 'mondball', 'sea', 'wasser', 'welle', 'fall', 'glass', 'wire']);
+const NO_SHADOW: ReadonlySet<LookId> = new Set<LookId>(['glass', 'decal', 'sandsaum', 'wear', 'edge', 'coat', 'nosing', 'lip', 'hill', 'facA', 'facB', 'facC', 'facD', 'facE', 'loge', 'dark', 'sea', 'paddy', 'hillGreen', 'glow', 'halo', 'maleC', 'maleP', 'maleB', 'fall', 'dunst', 'welle', 'woge']);
+
+/** Ort, Farbe mal Stärke, Reichweite in m. */
+export interface Lampe { readonly at: P3; readonly color: readonly [number, number, number]; readonly weit?: number; /** Reichweite des Bodens unter der Lampe, der ihr Licht nach unten abhält. */ readonly dach?: number }
 
 interface Batch {
   readonly mat: LookId;
@@ -28,7 +37,7 @@ interface Batch {
 }
 
 const tintCache = new Map<string, readonly [number, number, number]>();
-function rgb(t: Tint): readonly [number, number, number] {
+export function rgb(t: Tint): readonly [number, number, number] {
   if (typeof t !== 'string') return t;
   let c = tintCache.get(t);
   if (!c) {
@@ -121,6 +130,8 @@ export class Kit {
   /** Räume der weiten Welt, in denen die alte Umgebung nichts mehr zeichnet, und Leinen, über die kein Baum ragt (weit/bau.ts). */
   sperren: readonly { readonly x0: number; readonly z0: number; readonly x1: number; readonly z1: number; readonly y0: number }[] = [];
   leinen: readonly P3[] = [];
+  /** Tauscht Stoffe je Karte (theme.stoffe): derselbe Bau, andere Oberfläche. oben = Fläche liegt flach. */
+  tausch: ((mat: LookId, tint: Tint, oben: boolean) => LookId) | null = null;
   /** Bewegliche Stücke: nicht in Kacheln teilen, ein Netz je Material. */
   ungeteilt = false;
 
@@ -137,6 +148,20 @@ export class Kit {
 
   // --- Grindlinien freihalten: 0,7 m um jede Schiene und Kante, bis 1,9 m darüber ---------------------------------
   private readonly gleise = new Map<string, P3[]>();
+
+  /** Alle Schienen und Rampenkanten als Punktfolge: Wer Kleines hinstellt, hält Abstand (nahLinie). */
+  linien: readonly (readonly { readonly x: number; readonly y: number; readonly z: number }[])[] = [];
+  /** Plätze der Einrichtung und der Zuschauer: x, y, z, Halbmesser. */
+  belegt: readonly (readonly [number, number, number, number])[] = [];
+  /** Liegt eine Schiene oder Rampenkante näher als d Meter? Höhe zählt nur bis 3 m Unterschied. */
+  nahLinie(x: number, y: number, z: number, d: number): boolean {
+    return this.linien.some((l) => l.some((b, i) => {
+      const a = l[i - 1];
+      if (!a) return false;
+      const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < d && Math.abs(a.y + (b.y - a.y) * t - y) < 3;
+    }));
+  }
 
   merkeGleise(linien: readonly (readonly { readonly x: number; readonly y: number; readonly z: number }[])[]): void {
     this.gleise.clear();
@@ -198,6 +223,40 @@ export class Kit {
     }
   }
 
+  /** Grundflächen von allem, was vielleicht auf einem Boden steht (kontakt.ts prüft es beim Bauen). */
+  readonly fuss: Fuss[] = [];
+  /** Punktfolgen aller Rohrschienen, für den weichen Schatten darunter. */
+  readonly schienen: (readonly P3[])[] = [];
+  /** Anteil der Fenster, hinter denen abends Licht brennt (0 bis 1). */
+  fensterLicht = 0;
+  /** Nachtfassung: Schaufenster werfen Licht auf den Gehweg. */
+  nacht = false;
+  readonly boden = new Boden();
+  /** Kontaktschatten nur für die Karte selbst (scene.ts), nicht für kleine und bewegte Teile mit eigenem Baukasten. */
+  kontakt = false;
+
+  // --- Gescannte Gegenstände (fundus.ts) -----------------------------------------------------------------------------
+  readonly stuecke: Stueck[] = [];
+
+  /** Gegenstand mit Fußpunkt at, dreh in Grad um die Hochachse (0 = Vorderseite nach Süden). Steht er einer Grindlinie im Weg, entfällt er. */
+  fundus(id: FundusId, at: P3, o: { dreh?: number; mass?: number | P3; farbe?: Tint; kipp?: readonly [number, number]; immer?: boolean; /** Darf dicht an einem Dachrand stehen, Schienen bleiben trotzdem frei. */ amRand?: boolean } = {}): boolean {
+    const m = o.mass ?? 1, h = Math.sin(at[0] * 12.9 + at[2] * 78.2 + at[1] * 3.1) * 43758.5, ton = 0.93 + 0.12 * (h - Math.floor(h));
+    const s: Stueck = { id, at, dreh: o.dreh ?? 0, kipp: o.kipp ?? [0, 0], mass: typeof m === 'number' ? [m, m, m] : m, farbe: scale(o.farbe ?? '#ffffff', ton) };
+    if (!o.immer) {
+      const p = stueckPunkte(s);
+      if (this.gleise.size > 0 && p.some((q) => this.imGleis(...q))) return false;
+      if (!o.amRand && this.sperren.length > 0 && this.weg(p)) return false;
+    }
+    this.stuecke.push(s);
+    const { min, max } = fundusInfo(id), laub = istPflanze(id) ? 0.55 : 0.92, a = ((max[0] - min[0]) / 2) * s.mass[0], b = ((max[2] - min[2]) / 2) * s.mass[2], w = (s.dreh * Math.PI) / 180, mx = ((min[0] + max[0]) / 2) * s.mass[0], mz = ((min[2] + max[2]) / 2) * s.mass[2];
+    if (min[1] > -0.4) this.fuss.push([at[0] + mx * Math.cos(w) + mz * Math.sin(w), at[1], at[2] + mz * Math.cos(w) - mx * Math.sin(w), a * laub, b * laub, w, laub < 0.9 ? 0.5 : 0.62, Math.min(0.42, 0.1 + 0.35 * (max[1] - min[1]) * s.mass[1])]);
+    return true;
+  }
+
+  get fundusDreiecke(): number {
+    return this.stuecke.reduce((n, s) => n + fundusInfo(s.id).teile.reduce((k, t) => k + t[1] / 3, 0), 0);
+  }
+
   private batch(mat: LookId, x: number, z: number, shadow = true): Batch {
     const s = shadow && !NO_SHADOW.has(mat);
     const far = x < -40 || x > 190 || z < -40 || z > 140;
@@ -211,11 +270,36 @@ export class Kit {
   }
 
   /** Lampen, deren Schein ins gebackene Licht eingeht (volume.ts): Ort, Farbe mal Stärke. Kosten im Spiel nichts. */
-  readonly lamps: { readonly at: P3; readonly color: readonly [number, number, number] }[] = [];
+  readonly lamps: Lampe[] = [];
 
   /** Lampenschein ohne Körper. power 1 = eine helle Glühbirne in 1 m Abstand. */
-  lamp(at: P3, tint: Tint, power: number): void {
-    this.lamps.push({ at, color: scale(tint, power) });
+  lamp(at: P3, tint: Tint, power: number, weit = 9): void {
+    this.lamps.push({ at, color: scale(tint, power), weit });
+  }
+
+  /**
+   * Alles, was selbst leuchtet (Birnen, Röhren, Leuchtschriften, Lampions), als Lampen: Dreiecke in Würfeln von 2,6 m zusammengefasst,
+   * Ort = Schwerpunkt, ein Stück nach außen gerückt. Die Kraft wächst nur mit der Wurzel, damit Birnen sichtbar bleiben und Leuchtwände nicht alles fluten.
+   */
+  leuchten(kraft: number, min: P3, max: P3, hoechstens = 700): Lampe[] {
+    const Z = 2.6, w = new Map<string, number[]>();
+    for (const b of this.batches.values()) {
+      if (b.mat !== 'glow') continue;
+      const p = b.pos, c = b.col;
+      for (let i = 0; i < b.idx.length; i += 3) {
+        const [q, r, s] = [b.idx[i]! * 3, b.idx[i + 1]! * 3, b.idx[i + 2]! * 3] as const, x = (p[q]! + p[r]! + p[s]!) / 3, y = (p[q + 1]! + p[r + 1]! + p[s + 1]!) / 3, z = (p[q + 2]! + p[r + 2]! + p[s + 2]!) / 3;
+        if (x < min[0] || x > max[0] || y < min[1] || y > max[1] || z < min[2] || z > max[2]) continue;
+        const n = cross([p[r]! - p[q]!, p[r + 1]! - p[q + 1]!, p[r + 2]! - p[q + 2]!], [p[s]! - p[q]!, p[s + 1]! - p[q + 1]!, p[s + 2]! - p[q + 2]!]), f = 0.5 * Math.hypot(...n);
+        const k = `${Math.floor(x / Z)},${Math.floor(y / Z)},${Math.floor(z / Z)}`, e = w.get(k) ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        w.set(k, e);
+        e[0]! += f; e[1]! += x * f; e[2]! += y * f; e[3]! += z * f; e[4]! += c[q]! * f; e[5]! += c[q + 1]! * f; e[6]! += c[q + 2]! * f; e[7]! += n[0] / 2; e[8]! += n[1] / 2; e[9]! += n[2] / 2;
+      }
+    }
+    const alle = [...w.values()].map((e): Lampe => {
+      const f = Math.max(e[0]!, 1e-6), hell = (e[4]! + e[5]! + e[6]!) / 3, k = hell > 1e-6 ? (kraft * 1.7 * Math.sqrt(hell)) / hell : 0, P = kraft * 1.7 * Math.sqrt(hell);
+      return { at: [e[1]! / f + (e[7]! / f) * 0.5, e[2]! / f + (e[8]! / f) * 0.5, e[3]! / f + (e[9]! / f) * 0.5], color: [e[4]! * k, e[5]! * k, e[6]! * k], weit: Math.min(24, 6 + 3.2 * Math.sqrt(P)) };
+    });
+    return alle.sort((a, b) => b.color[0] + b.color[1] + b.color[2] - a.color[0] - a.color[1] - a.color[2]).slice(0, hoechstens);
   }
 
   /** Lichthof um eine Lampe, immer zur Kamera gedreht. */
@@ -227,8 +311,8 @@ export class Kit {
   poly(mat: LookId, pts: readonly P3[], uvs: readonly (readonly [number, number])[], tint: Tint, opts: { normal?: P3; normals?: readonly P3[]; tints?: readonly Tint[]; shadow?: boolean } = {}): void {
     if (this.sperren.length && this.weg(pts)) return;
     const a = pts[0] as P3;
-    const b = this.batch(mat, a[0], a[2], opts.shadow ?? true);
     const n = opts.normal ?? unit(cross(sub(pts[1] as P3, a), sub(pts[2] as P3, a)));
+    const b = this.batch(this.tausch ? this.tausch(mat, tint, n[1] > 0.9) : mat, a[0], a[2], opts.shadow ?? true);
     const i0 = b.pos.length / 3;
     pts.forEach((p, i) => {
       const nn = opts.normals?.[i] ?? n;
@@ -257,6 +341,7 @@ export class Kit {
   /** Quader im Rahmen f. Flächen lassen sich abschalten (z. B. 'b' = Rückseite). */
   box(mat: LookId, f: Frame, a0: number, a1: number, y0: number, y1: number, d0: number, d1: number, tint: Tint, skip = ''): void {
     const P = (a: number, y: number, d: number): P3 => f.p(a, y, d);
+    if (y1 - y0 > 0.1 && a1 - a0 < 60 && d1 - d0 < 14) { const m = f.p((a0 + a1) / 2, y0, (d0 + d1) / 2); this.fuss.push([...m, Math.max(0.02, (a1 - a0) / 2), Math.max(0.02, (d1 - d0) / 2), Math.atan2(f.n[0], f.n[2]), 0.55, Math.min(0.34, 0.06 + 0.3 * (y1 - y0))]); }
     const off: readonly [number, number] = [(f.o[0] + f.o[2]) % 7 + a0, f.o[1] + y0];
     if (!skip.includes('f')) this.quad(mat, [P(a0, y0, d1), P(a1, y0, d1), P(a1, y1, d1), P(a0, y1, d1)], tint, off);
     if (!skip.includes('b')) this.quad(mat, [P(a1, y0, d0), P(a0, y0, d0), P(a0, y1, d0), P(a1, y1, d0)], tint, off);
@@ -278,9 +363,16 @@ export class Kit {
     if (this.sperren.length && this.weg(pts)) return;
     const n = pts.length;
     if (n < 2) return;
+    // Gestrichene Rohre, Rutschen und Schalen sind Blech oder Kunststoff: glatter Lack statt der Putzkörnung von Wand- und Bodenfarbe
+    if (mat === 'paint') mat = 'lack';
     const R = (i: number): number => (typeof r === 'number' ? r : (r[Math.min(i, r.length - 1)] as number));
+    // Drähte unter 3 cm Dicke: Im Bild ist kein Unterschied zu sehen, aber jede Karte spart Tausende Dreiecke
+    if ((typeof r === 'number' ? r : Math.max(...r)) <= 0.0145) { segs = Math.min(segs, 3); opts = { ...opts, cap: false }; }
     const p0 = pts[0] as P3;
-    const b = this.batch(mat, p0[0], p0[2], opts.shadow ?? true);
+    // Nur was darüber aufragt, hat hier einen Fuß: Das obere Ende einer Schale oder eines Rands ist keiner
+    const oben = pts.reduce((h, p) => Math.max(h, p[1]), -Infinity);
+    for (const [e, nb] of [[0, 1], [n - 1, n - 2]] as const) { const u = pts[e]!, v = pts[nb]!, l = Math.hypot(v[0] - u[0], v[1] - u[1], v[2] - u[2]), q = Math.max(0.03, R(e)); if (v[1] - u[1] > 0.75 * l && (l > 0.16 || n > 2) && oben - u[1] > 0.06) this.fuss.push([u[0], u[1], u[2], q * 0.8, q * 0.8, 0, 0.6, Math.min(0.3, 0.07 + q * 0.9)]); }
+    const b = this.batch(this.tausch ? this.tausch(mat, tint, false) : mat, p0[0], p0[2], opts.shadow ?? true);
     const c = rgb(tint);
     const t = (i: number): P3 => unit(sub(pts[Math.min(n - 1, i + 1)] as P3, pts[Math.max(0, i - 1)] as P3));
     let ref: P3 = Math.abs(t(0)[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
@@ -293,11 +385,14 @@ export class Kit {
       ref = unit(cross(s, ti));
       if (i > 0) along += Math.hypot(...sub(p, pts[i - 1] as P3));
       const ri = R(i);
+      // Wo sich der Radius ändert, steht die Fläche schräg: Der Kegel einer Schale schaut nach unten und bekommt das Licht vom Boden
+      const v0 = Math.max(0, i - 1), v1 = Math.min(n - 1, i + 1), dl = Math.hypot(...sub(pts[v1] as P3, pts[v0] as P3)), dr = R(v1) - R(v0), nl = Math.hypot(dl, dr) || 1, na = dl / nl, nt = dl > 1e-5 ? -dr / nl : 0;
       for (let k = 0; k <= segs; k++) {
         const a = (k / segs) * Math.PI * 2, cs = Math.cos(a), sn = Math.sin(a);
         const nn: P3 = [ref[0] * cs + s[0] * sn, ref[1] * cs + s[1] * sn, ref[2] * cs + s[2] * sn];
         b.pos.push(p[0] + nn[0] * ri, p[1] + nn[1] * ri, p[2] + nn[2] * ri);
-        b.nrm.push(nn[0], nn[1], nn[2]);
+        if (nt) b.nrm.push(nn[0] * na + ti[0] * nt, nn[1] * na + ti[1] * nt, nn[2] * na + ti[2] * nt);
+        else b.nrm.push(nn[0], nn[1], nn[2]);
         const around = (k / segs) * 2 * Math.PI * R(0);
         if (opts.swapUv) b.uv.push(along, around);
         else b.uv.push(along, around);
@@ -362,7 +457,7 @@ export class Kit {
     const g = new ShapeGeometry(shape, 1);
     const pos = g.getAttribute('position');
     const o = f.p(a0, y0, 0);
-    const b = this.batch(mat, o[0], o[2]);
+    const b = this.batch(this.tausch ? this.tausch(mat, tint, false) : mat, o[0], o[2]);
     const base = b.pos.length / 3;
     const c = rgb(tint);
     const du = (f.o[0] + f.o[2]) % 7;
@@ -408,7 +503,7 @@ export class Kit {
   }
 
   /** Blattkarte: Fuß p, Richtung dir (Länge = Höhe), Breite entlang side; Normale weich nach out gezogen. */
-  leaf(p: P3, dir: P3, side: P3, name: LeafName, tint: Tint, out: P3, bend = 0, segs = 2, fold = 0): void {
+  leaf(p: P3, dir: P3, side: P3, name: LeafName, tint: Tint, out: P3, bend = 0, segs = 2, fold = 0, zaus = 0): void {
     const uv = artUv('leaf', name), mat = leafMat(name);
     const n0 = unit(cross(side, dir));
     const nn = unit([n0[0] * 0.5 + out[0], n0[1] * 0.5 + out[1], n0[2] * 0.5 + out[2]]);
@@ -417,7 +512,11 @@ export class Kit {
       const drop = bend * t * t * len;
       const c: P3 = [p[0] + dir[0] * t, p[1] + dir[1] * t - drop, p[2] + dir[2] * t];
       const k = 1 - bend * t * 0.25;
-      const e = (s: number): P3 => [c[0] + side[0] * 0.5 * s * k - n0[0] * fold * len, c[1] + side[1] * 0.5 * s * k - n0[1] * fold * len, c[2] + side[2] * 0.5 * s * k - n0[2] * fold * len];
+      // zaus: Die beiden Ränder hängen von Abschnitt zu Abschnitt verschieden tief, wie bei einem vom Wind zerrissenen Blatt
+      const e = (s: number): P3 => {
+        const h = zaus ? Math.abs(Math.sin(t * 41 + s * 7.3 + p[0] * 5.1 + dir[2] * 9.7) * 43.7) % 1 : 0, f = fold * len * (1 + zaus * (h * 2.4 - 0.6)) + (zaus && t > 0 ? 0.03 * zaus * h * len : 0), b = 0.5 * s * k * (1 - 0.16 * zaus * h);
+        return [c[0] + side[0] * b - n0[0] * f, c[1] + side[1] * b - n0[1] * f, c[2] + side[2] * b - n0[2] * f];
+      };
       return [e(-1), c, e(1)];
     };
     let prev = row(0);
@@ -435,6 +534,10 @@ export class Kit {
   /** Jeder Eckpunkt mit seinem Material (Prüfung der freien Spuren). */
   eachVertex(cb: (mat: LookId, x: number, y: number, z: number) => void): void {
     for (const b of this.batches.values()) for (let i = 0; i < b.pos.length; i += 3) cb(b.mat, b.pos[i] as number, b.pos[i + 1] as number, b.pos[i + 2] as number);
+    for (const s of this.stuecke) {
+      const weich = istPflanze(s.id), hoch = fundusInfo(s.id).max[1] * s.mass[1];
+      for (const [x, y, z] of stueckPunkte(s)) cb(weich && y - s.at[1] > hoch * 0.4 ? 'leaf' : 'steel', x, y, z);
+    }
   }
 
   get triangles(): number {
@@ -446,25 +549,23 @@ export class Kit {
   /** Alles als Meshes in die Gruppe legen. */
   build(group: Group, mats: LookMaterialSet, own: { geometries: BufferGeometry[] }): number {
     const leafDepth = new Map<LookId, MeshDepthMaterial>();
-    for (const [key, b] of this.batches) {
-      const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(new Float32Array(b.pos), 3));
-      g.setAttribute('normal', new BufferAttribute(new Float32Array(b.nrm), 3));
-      g.setAttribute('uv', new BufferAttribute(new Float32Array(b.uv), 2));
-      g.setAttribute('color', new BufferAttribute(new Float32Array(b.col), 3));
-      g.setIndex(new BufferAttribute(b.pos.length / 3 > 65535 ? new Uint32Array(b.idx) : new Uint16Array(b.idx), 1));
-      g.computeBoundingSphere();
+    // Alle Kacheln eines Stoffs in ein Netz: ein Zeichenaufruf statt dutzender (kacheln.ts)
+    const stoffe = new Map<string, Batch[]>();
+    for (const [key, b] of this.batches) { const n = key.split('|').slice(0, 2).join('|'), l = stoffe.get(n); if (l) l.push(b); else stoffe.set(n, [b]); }
+    for (const [key, teile] of stoffe) {
+      const b = teile[0]!, g = new BufferGeometry(), kacheln = vereine(g, teile);
       own.geometries.push(g);
-      const m = new Mesh(g, mats.get(b.mat));
+      const m = new Kachelnetz(g, mats.get(b.mat), kacheln);
       m.name = `look:${key}`;
       m.castShadow = b.shadow;
       m.receiveShadow = true;
       if (b.mat === 'leaf' || b.mat === 'leafT') {
         let d = leafDepth.get(b.mat);
-        if (!d) leafDepth.set(b.mat, (d = new MeshDepthMaterial({ map: b.mat === 'leaf' ? createFoliageAtlas() : createTropicAtlas(), alphaTest: 0.4, side: 2 })));
+        if (!d) leafDepth.set(b.mat, (d = laubSchatten({ value: b.mat === 'leaf' ? createFoliageAtlas() : createTropicAtlas() })));
         m.customDepthMaterial = d;
         m.userData.noVolume = true;
       }
+      if (b.mat === 'sandsaum') m.renderOrder = 0.4;
       if (b.mat === 'decal' || b.mat === 'wear' || b.mat === 'edge' || b.mat === 'coat' || b.mat === 'maleC' || b.mat === 'maleP' || b.mat === 'maleB') m.renderOrder = b.mat === 'coat' ? 0.5 : b.mat === 'edge' ? 1 : 2;
       if (b.mat === 'halo') m.renderOrder = 3;
       if (b.mat === 'fall') m.renderOrder = 4;
@@ -472,6 +573,10 @@ export class Kit {
       if (b.mat === 'dunst') m.renderOrder = 5;
       group.add(m);
     }
+    baueFundus(this.stuecke, group, mats, own);
+    for (const b of this.batches.values()) if (!OHNE_BODEN.has(b.mat)) this.boden.dazu(b.pos, b.idx);
+    const netz = this.kontakt ? kontaktNetz([...fuesse(this.fuss, this.boden), ...schienenSchatten(this.schienen, this.boden)], own, this.nacht) : null;
+    if (netz) group.add(netz);
     return this.batches.size;
   }
 }

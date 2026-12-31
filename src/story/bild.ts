@@ -8,15 +8,19 @@ import { UntenBild } from './spielarten/unten/bild';
 import { Haeppchen } from './haeppchen';
 import { mast, schwamm } from '../film/schwamm';
 import {
-  AdditiveBlending,
   BoxGeometry,
+  CustomBlending,
+  DstColorFactor,
   Group,
   LineCurve3,
   CurvePath,
   Mesh,
   MeshBasicMaterial,
   type Object3D,
+  OneFactor,
+  PlaneGeometry,
   RingGeometry,
+  ShaderMaterial,
   TubeGeometry,
   Vector3,
 } from 'three';
@@ -67,12 +71,17 @@ export class AuftragBild {
   private stark = 0;
   private gaeste: Gast[] = [];
   private readonly spot = new Mesh(
-    new RingGeometry(0.974, 1, 80).rotateX(-Math.PI / 2),
-    new MeshBasicMaterial({ color: '#fff79d', toneMapped: false }),
+    new RingGeometry(0.985, 1, 96).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.8, depthWrite: false }),
   );
+  /** Verfolgerlicht am Boden: hellt den Belag auf, statt ihn zu überdecken. Innen zart, zum Rand hin ein weicher Saum. */
   private readonly licht = new Mesh(
-    new RingGeometry(0, 1, 80).rotateX(-Math.PI / 2),
-    new MeshBasicMaterial({ color: '#ffe397', transparent: true, opacity: 0.31, depthWrite: false, blending: AdditiveBlending }),
+    new PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2),
+    new ShaderMaterial({
+      transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: DstColorFactor, blendDst: OneFactor,
+      vertexShader: 'varying vec2 v;void main(){v=(uv-.5)*2.3;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'varying vec2 v;void main(){float r=length(v),k=(1.-smoothstep(.93,1.02,r))*(.85+.5*smoothstep(.5,.96,r));gl_FragColor=vec4(vec3(1.5,1.2,.74)*k,1.);}',
+    }),
   );
   private readonly mast = mast();
   private readonly fahne = schwamm();

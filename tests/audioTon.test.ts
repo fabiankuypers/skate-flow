@@ -63,7 +63,7 @@ describe('Tondateien', () => {
 
 describe('Ortsrufe', () => {
   const liste = JSON.parse(readFileSync(join(TON, 'rufe.json'), 'utf8')) as RufListe;
-  const KARTEN = ['arroyo', 'kohPhangan', 'sriThanu', 'canggu', 'ubud', 'uluwatu', 'regenbogen'] as const;
+  const KARTEN = ['arroyo', 'kohPhangan', 'sriThanu', 'laternenbucht', 'canggu', 'ubud', 'uluwatu', 'regenbogen'] as const;
   const bau = (ctx: FakeContext): OrtsRufe => {
     const r = new OrtsRufe('', lcg(5));
     r.setze(liste, new Map(Object.keys(liste).map((k) => [k, ctx.createBuffer(1, 8000 * 45, 8000) as unknown as AudioBuffer])));

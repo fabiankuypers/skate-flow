@@ -39,7 +39,7 @@ export function wasserFlaeche(built: BuiltLevel): Mesh<PlaneGeometry,ShaderMater
         vec3 grund = vec3( 0.004, 0.075, 0.1 ) + vec3( 0.03, 0.17, 0.18 ) * pow( smoothstep( 0.48, 0.74, a.g * 0.5 + b.r * 0.5 ), 1.6 ) * ( 0.35 + 0.65 * fern );
         vec3 col = mix( grund, lookSky( normalize( r ) ), fres );
         col += vec3( 0.75, 0.85, 1.0 ) * pow( max( dot( normalize( r ), lookSunDir ), 0.0 ), 240.0 ) * 1.4;
-        col = mix( lookHaze( dir ), col, exp( - lookFogDensity * lookFogDensity * dist * dist ) );
+        col = mix( lookHaze( dir ), col, exp( - ( lookFogDensity * lookFogDensity * dist * dist + 0.00045 * max( dist - 120.0, 0.0 ) ) ) );
         gl_FragColor = vec4( col, mix( 0.8, 0.97, fres ) );
       }`,
   });

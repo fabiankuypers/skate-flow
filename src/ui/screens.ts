@@ -11,8 +11,10 @@ import { specialRow } from './hud';
 import type { FocusItem, FocusManager, RunResults, ScreenId, UiActions, UiState } from './types';
 import { hatTrophaee, TROPHAEEN, trophaeenZahl } from '../levels/weit/aufgaben';
 import { weltOf } from '../levels/weit/runde';
-import { geschichte } from './story';
+import { durchgespielt } from '../story/folge';
+import { geschichte, missionen } from './story';
 import { turnierWahl, wand } from './turnier';
+import { adresse } from '../render/holen';
 
 export interface ScreenContext {
   readonly actions: UiActions;
@@ -23,6 +25,8 @@ export interface ScreenContext {
   sound(kind: UiSound): void;
   mode: RunMode;
   map: MapId;
+  /** Die Kartenwahl gilt einer Fahrt zu mehreren. */
+  zuZweit?: 'online' | 'lokal' | null;
   results(): RunResults | null;
   snapshot(): SimSnapshot | null;
   hints(list: readonly (readonly [NavVerb, string])[]): HTMLElement;
@@ -95,6 +99,7 @@ function mainMenu(ctx: ScreenContext): Screen {
   return page(ctx, 'mainMenu', (box) => {
     const start = (mode: RunMode) => (): void => {
       ctx.mode = mode;
+      ctx.zuZweit = null;
       ctx.go('maps');
     };
     const text = el('span', 'modus__text', t(MODUS_TEXT[ctx.state().save.options.modus]));
@@ -102,7 +107,9 @@ function mainMenu(ctx: ScreenContext): Screen {
     modus.el.classList.add('wahl--gross');
     const items = [
       button('Geschichte', () => ctx.go('story'), 'Aus einem Sandwichkurier wird ein Name.'),
+      ...(durchgespielt(ctx.state().save.story) ? [button('Missionen', () => ctx.go('missionen'), 'Jede Mission und jeder Film, einzeln.')] : []),
       button('Frei fahren', start('free'), 'Ohne Uhr. Zum Üben und Entdecken.'),
+      button('Mehrspieler', () => ctx.go('mehr'), 'Online zu zweit oder bis zu vier an einem Bildschirm.'),
       button('Punktelauf', start('career'), 'Zwei Minuten. Fünfzehn Ziele je Karte.'),
       button('Freies Turnier', () => ctx.go('turnier'), 'Eine einzelne Nacht ohne Storyfortschritt.'),
       modus,
@@ -116,6 +123,18 @@ function mainMenu(ctx: ScreenContext): Screen {
   });
 }
 
+function mehrspieler(ctx: ScreenContext): Screen {
+  return page(ctx, 'mehr', (box) => {
+    const auf = (art: 'online' | 'lokal') => (): void => { ctx.mode = 'free'; ctx.zuZweit = art; ctx.go('maps'); };
+    const items = [
+      button('Online mit einem Freund', auf('online'), 'Schick einen Link und skatet in derselben Welt.'),
+      button('An einem Bildschirm', auf('lokal'), 'Zwei bis vier Spieler mit Tastatur und Controllern.'),
+    ];
+    box.append(kopf('Mehrspieler'), list(items));
+    return { items, back: ctx.back, hints: [['move', 'Auswählen'], ['confirm', 'Weiter'], ['back', 'Zurück']] };
+  });
+}
+
 function maps(ctx: ScreenContext): Screen {
   return page(ctx, 'maps', (box) => {
     const c = ctx.state().save.career;
@@ -126,15 +145,16 @@ function maps(ctx: ScreenContext): Screen {
       const node = el('button', `karte karte--${m.id}`, el('span', 'karte__ort', t(m.place)), el('span', 'karte__name', t(m.name)), el('span', 'karte__stand', line),
         crazy ? el('span', 'karte__trophaeen', el('span', '', t('Trophäen')), ...TROPHAEEN.filter((id) => id.startsWith(`${m.id}:`)).map((id) => el('span', `karte__trophaee${hatTrophaee(c, id) ? ' is-geholt' : ''}`))) : null);
       node.type = 'button';
-      node.style.setProperty('--bild', `url("${new URL(`bild/karte-${m.id}.jpg?v=${['oper','westside'].includes(m.id)?4:m.id==='northside'?3:2}`, document.baseURI).href}")`);
+      node.style.setProperty('--bild', `url("${adresse(new URL(`bild/karte-${m.id}.jpg`, document.baseURI).href)}")`);
       setClass(node, 'is-zu', !m.ready);
       return {
         el: node,
         disabled: !m.ready,
-        onFocus: () => setText(text, t(m.text)),
+        onFocus: () => { setText(text, t(m.text)); if (m.ready) ctx.actions.vorladen?.(m.id); },
         onConfirm: () => {
           ctx.map = m.id;
-          if (ctx.mode === 'career') ctx.go('goals');
+          if (ctx.zuZweit) ctx.actions.zuZweit?.(m.id, ctx.zuZweit === 'lokal');
+          else if (ctx.mode === 'career') ctx.go('goals');
           else ctx.actions.startRun(m.id, 'free');
         },
       };
@@ -142,7 +162,7 @@ function maps(ctx: ScreenContext): Screen {
     const karten = el('div', 'karten', ...items.map((i) => i.el));
     const spalten = Math.ceil(items.length / 2);
     karten.style.setProperty('--spalten', String(spalten));
-    box.append(kopf(ctx.mode === 'career' ? 'Punktelauf' : 'Frei fahren'), karten, text);
+    box.append(kopf(ctx.zuZweit === 'online' ? 'Online mit einem Freund' : ctx.zuZweit ? 'An einem Bildschirm' : ctx.mode === 'career' ? 'Punktelauf' : 'Frei fahren'), karten, text);
     if (crazy) box.append(el('p', 'karten__text', zahl === TROPHAEEN.length ? t('Du hast alle Trophäen und fährst das goldene Brett.') : t('{a} von {b} Trophäen. Hast du alle, fährst du das goldene Brett.', { a: zahl, b: TROPHAEEN.length })));
     return { items, columns: window.matchMedia('(max-aspect-ratio: 13 / 10)').matches ? 2 : spalten, back: ctx.back, hints: [['move', 'Karte wählen'], ['confirm', 'Weiter'], ['back', 'Zurück']] };
   });
@@ -170,19 +190,22 @@ function goals(ctx: ScreenContext): Screen {
 
 function pause(ctx: ScreenContext): Screen {
   return page(ctx, 'pause', (box) => {
-    const s = ctx.snapshot();
+    const s = ctx.snapshot(), mehr = ctx.state().mehr;
     const items = [
       button('Weiterfahren', () => ctx.actions.resume()),
+      ...(mehr?.punkte(() => { ctx.mode = 'free'; ctx.zuZweit = mehr.online ? 'online' : 'lokal'; ctx.go('maps'); }) ?? []).map((p) => button(p.text, () => { p.los(); if (p.weiter) ctx.actions.resume(); }, p.note)),
       // Im Turnier gibt es keine zweite Chance.
-      ...(s?.run.mode === 'turnier' || ctx.state().gegenCass ? [] : [button('Neu starten', () => ctx.actions.restartRun())]),
+      ...(s?.run.mode === 'turnier' || ctx.state().gegenCass || mehr ? [] : [button('Neu starten', () => ctx.actions.restartRun())]),
+      // Zu mehreren steht der Kartenwechsel schon in den eigenen Einträgen, in Geschichte und Turnier gehört die Karte zum Lauf.
+      ...(!s || s.run.mode === 'turnier' || ctx.state().geschichte || mehr ? [] : [button('Karte wechseln', () => { ctx.mode = s.run.mode; ctx.zuZweit = null; ctx.go('maps'); })]),
       button('Specials', () => ctx.go('specials')),
       button('So fährst du', () => ctx.go('help')),
       button('Einstellungen', () => ctx.go('options')),
-      button(s?.run.mode === 'turnier' ? 'Turnier aufgeben' : 'Zum Hauptmenü', () => ctx.actions.quitToMenu()),
+      button(s?.run.mode === 'turnier' ? 'Turnier aufgeben' : mehr?.online ? 'Raum verlassen' : 'Zum Hauptmenü', () => ctx.actions.quitToMenu()),
     ];
     const welt = s && s.run.mode !== 'turnier' ? weltOf(s.run.levelId) : undefined;
     box.append(kopf('Pause'), list(items));
-    if (welt && s?.run.mode !== 'career') box.append(el('p', 'absatz', `${t(welt.satz)} ${t(welt.beute)}`));
+    if (welt && !mehr && s?.run.mode !== 'career') box.append(el('p', 'absatz', `${t(welt.satz)} ${t(welt.beute)}`));
     if (s?.run.mode === 'career') box.append(goalRows(ctx, s.run.levelId, s.run.goalsCompleted));
     return { items, back: () => ctx.actions.resume(), hints: [['confirm', 'Auswählen'], ['back', 'Weiterfahren']] };
   });
@@ -210,12 +233,14 @@ const LESSONS: readonly { readonly title: string; readonly keys: readonly Button
   { title: 'Wallride', keys: ['grind'], text: 'Fahr dicht an einer Wand entlang und drück die Taste. Mehr brauchst du nicht: kein Sprung, keine Richtung. Mit der Sprungtaste stößt du dich wieder ab.' },
   { title: 'Liptrick', keys: ['grind'], dirs: '↓', text: 'Fahr gerade eine Rampe hinauf und halte die Grind-Taste mit einer Richtung. Jede Richtung ist ein anderer Liptrick. Oben wechselst du, wenn du Grab, Flip oder Grind zweimal schnell drückst.' },
   { title: 'Manual', keys: [], dirs: '↑ ↓', text: 'Tipp kurz vor der Landung hoch und dann runter. So rollst du auf zwei Rollen weiter, und die Kombo läuft weiter.' },
-  { title: 'Tricks im Manual', keys: ['grab', 'flip', 'grind'], dirs: '2 ×', text: 'Drück im Manual zwei Tricktasten schnell nacheinander. Zweimal Grab gibt den Handstand, zweimal Grind den Pogo, zweimal Flip den Fingerflip. Gemischte Paare geben weitere Tricks. Flip allein bringt dich zurück auf die Rollen.' },
+  { title: 'Tricks im Manual', keys: ['grab', 'flip', 'grind'], dirs: '2 ×', text: 'Drück im Manual zwei Tricktasten schnell nacheinander. Zweimal Grab gibt den Handstand, zweimal Grind den Pogo. Gemischte Paare geben weitere Tricks. Zweimal Flip dreht das Brett einmal herum, und du bleibst dabei in deiner Haltung, auch im Handstand. Flip allein bringt dich zurück auf die Rollen.' },
   { title: 'Revert', keys: ['revert'], text: 'Drück die Taste, wenn du in einer Rampe landest. Mach danach sofort einen Manual, damit die Kombo weiterläuft.' },
   { title: 'Ausrichten', keys: ['revert', 'nollie'], text: 'Drück die Taste in der Luft. Liegt eine Rampe hinter der Kante, fliegst du hinüber. Sonst richtest du dich an der nächsten Rampe aus und landest sauber darin. Umschalt und Steuerung können beide dasselbe.' },
   { title: 'Rampenwechsel', keys: ['revert'], dirs: '← →', text: 'Spring schräg aus der Rampe, dann fliegst du über das Ende hinaus in die nächste Rampe daneben. Von weiter weg hilft Ausrichten zusammen mit links oder rechts.' },
   { title: 'Special', keys: ['grab'], dirs: '↑ ↓', text: 'Tricks füllen die Leiste oben links. Ist sie voll, tipp zwei Richtungen und dann eine Tricktaste. Welche Specials gerade gehen, steht unter der Leiste, alle zusammen findest du in der Pause.' },
   { title: 'Absteigen', keys: ['walk'], text: 'Nimm das Board in die Hand und lauf. An Kanten kletterst du im Sprung hoch. Drück die Taste oder einen Trick im Sprung, dann stehst du wieder drauf. Ausrichten dreht die Kamera hinter dich. Deine Kombo hält zu Fuß fünf Sekunden.' },
+  { title: 'Mit dem Brett zuschlagen', keys: ['grab'], text: 'Drück zu Fuß die Taste, wenn du das Brett in der Hand hältst. Du schlägst nach vorn zu und läufst dabei weiter. Was herumliegt, fliegt davon, und wer im Weg steht, auch.' },
+  { title: 'Neues Brett', keys: ['flip'], text: 'Drück zu Fuß die Taste. Du wirfst dein Brett weg und fängst sofort ein neues. Jedes ist verrückter als das davor, und du kannst mit jedem fahren.' },
   { title: 'Festhalten', keys: ['nollie'], text: 'Halte zu Fuß Ausrichten, wenn ein Rail in Reichweite ist. Du hängst dich daran, links und rechts hangeln dich weiter. Mit der Sprungtaste ziehst du dich hoch und grindest sofort los.' },
   { title: 'Wand hochlaufen', keys: ['nollie'], dirs: '↑', text: 'Lauf zu Fuß auf eine Wand zu und halte Ausrichten. Du läufst die Wand hinauf und hängst dich oben an die Kante. Links und rechts hangeln dich weiter, hoch zieht dich hinauf, runter lässt los.' },
   { title: 'Wallflip', keys: ['nollie', 'ollie'], text: 'Drück beim Lauf die Wand hinauf die Sprungtaste. Du stößt dich ab und machst einen Rückwärtssalto von der Wand weg.' },
@@ -280,6 +305,7 @@ function options(ctx: ScreenContext): Screen {
       row('Language / Sprache', () => SPRACH_NAMEN[sprache()], (d) => set({ sprache: SPRACHEN[(SPRACHEN.indexOf(sprache()) + d + SPRACHEN.length) % SPRACHEN.length] ?? null })),
       modusZeile(ctx, ctx.snapshot() !== null),
       row('Grafik', () => t(QUALITY_NAMES[o().quality]), (d) => set({ quality: QUALITIES[(QUALITIES.indexOf(o().quality) + d + QUALITIES.length) % QUALITIES.length] as QualityOption })),
+      row('FPS-Anzeige', () => t(o().fps ? 'An' : 'Aus'), () => set({ fps: !o().fps })),
       row('Musik', () => pct(o().musicVolume), (d) => set({ musicVolume: vol(o().musicVolume, d) })),
       row('Geräusche', () => pct(o().sfxVolume), (d) => set({ sfxVolume: vol(o().sfxVolume, d) })),
       row('Spieldaten senden', () => t(o().aufzeichnen ? 'An' : 'Aus'), () => set({ aufzeichnen: !o().aufzeichnen })),
@@ -333,4 +359,4 @@ function results(ctx: ScreenContext): Screen {
   });
 }
 
-export const createScreens = (ctx: ScreenContext): readonly Screen[] => [mainMenu, maps, goals, pause, help, specials, options, credits, results, turnierWahl, wand, geschichte].map((f) => f(ctx));
+export const createScreens = (ctx: ScreenContext): readonly Screen[] => [mainMenu, mehrspieler, maps, goals, pause, help, specials, options, credits, results, turnierWahl, wand, geschichte, missionen].map((f) => f(ctx));

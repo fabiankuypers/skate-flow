@@ -53,6 +53,20 @@ export function rendererConfig(quality: QualitySettings, devicePixelRatio: numbe
   };
 }
 
+/**
+ * Der Grafiktreiber ist abgestürzt: Schattenbild und gebackenes Licht sind weg, das Bild bliebe für immer schwarz. Neu laden hilft,
+ * höchstens einmal je Minute, damit ein kaputter Treiber keine Schleife auslöst. Im Hintergrund erst, wenn jemand wieder hinsieht.
+ */
+function nachAbsturz(): void {
+  if (document.hidden) { document.addEventListener('visibilitychange', nachAbsturz, { once: true }); return; }
+  try {
+    const da = Number(sessionStorage.getItem('grafikNeu') ?? 0);
+    if (Date.now() - da < 60_000) return;
+    sessionStorage.setItem('grafikNeu', String(Date.now()));
+  } catch { return; }
+  location.reload();
+}
+
 export function createGameRenderer(canvas: HTMLCanvasElement, quality: QualitySettings): GameRenderer {
   const renderer = new WebGLRenderer({
     canvas,
@@ -68,7 +82,7 @@ export function createGameRenderer(canvas: HTMLCanvasElement, quality: QualitySe
   let current = quality;
   const publishSize = (): void => {
     const size = renderer.getDrawingBufferSize(new Vector2());
-    setViewportSize(size.x, size.y);
+    setViewportSize(size.x * (current.innen ?? 1), size.y * (current.innen ?? 1));
   };
   const apply = (q: QualitySettings): void => {
     const cfg = rendererConfig(q, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
@@ -80,6 +94,7 @@ export function createGameRenderer(canvas: HTMLCanvasElement, quality: QualitySe
     renderer.setPixelRatio(cfg.pixelRatio);
   };
   apply(current);
+  canvas.addEventListener('webglcontextlost', () => nachAbsturz());
   const handle: GameRenderer = {
     renderer,
     canvas,

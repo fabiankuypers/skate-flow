@@ -7,6 +7,8 @@
  * - Ziel ist der Takt des Bildschirms (über 150 Hz die Hälfte). Er ist der schnellste Takt, der je eine halbe Sekunde lang gehalten hat.
  * - Zwei schlechte Sekunden hintereinander: eine Stufe runter, reicht das absehbar nicht, zwei.
  * - Unter die Grenzschärfe geht es nur, wenn sonst nicht einmal 55 Bilder bleiben: 80 scharfe Bilder sind besser als 120 matschige.
+ * - Unter der Grenzschärfe zählt der Takt nicht: Sobald der nächste Schritt hinauf 60 Bilder verspricht, geht es hinauf. Sonst bleibt nach einer
+ *   kurzen Last von außen (30.12.2026: Prüfläufe auf demselben Rechner) das Bild bei 0,6 stehen, obwohl das Spiel längst wieder 100 Bilder schafft.
  * - Bringt weniger Schärfe nichts, bremst etwas anderes (Prozessor, Sparmodus): zurück, und das Erreichte ist erst einmal das neue Ziel.
  * - Hinauf geht es am Anfang schnell, danach nur selten, und nach jedem Fehlversuch dreimal so spät: jeder Wechsel ist kurz zu sehen.
  * Reine Rechnung ohne Browser, siehe tests/regler.test.ts.
@@ -15,22 +17,25 @@ import type { QualityPresetId } from '../core/types';
 
 export interface Stufe {
   readonly preset: QualityPresetId;
-  /** Bildpunkte je CSS-Punkt. */
+  /** Gerechnete Bildpunkte je CSS-Punkt. Auf den Bildschirm kommt immer das volle Bild (look/hochrechnen.ts). */
   readonly schaerfe: number;
 }
 
-const HOECHSTENS = 2, AUSSETZER_MS = 100, FENSTER_MS = 1000, TAKT_BILDER = 60;
+/** Mehr als 1,5 rechnet nichts mehr sichtbar schärfer: Kantengeführt auf Retina hochgerechnet ist kein Unterschied zu 2 zu sehen (29.12.2026, 1:1 verglichen). */
+const HOECHSTENS = 1.5, AUSSETZER_MS = 100, FENSTER_MS = 1000, TAKT_BILDER = 60;
 const GUT = 0.94, SCHLECHT = 0.9, ERTRAEGLICH = 55, HILFT = 1.05;
+/** Grenzschärfe als Anteil der vollen: auf Retina 1,2. Und so viele Bilder muss ein Schritt hinauf von unterhalb versprechen. */
+const GRENZE = 0.8, VERSPRICHT = 60;
 const SUCHE_MS = 1500, ERSTER_VERSUCH_MS = 20000, PROBEZEIT_MS = 5000, NEUES_ZIEL_MS = 60000;
 
 /** Alle Stufen für diesen Bildschirm, von der schönsten zur schnellsten. */
 export function stufenFuer(dpr: number): readonly Stufe[] {
   const voll = Math.min(HOECHSTENS, Number.isFinite(dpr) && dpr > 0 ? dpr : 1);
-  const s = [voll, ...[1.75, 1.5, 1.25, 1, 0.85, 0.72].filter((r) => r < voll - 0.05)];
+  const s = [voll, ...[1.35, 1.2, 1.1, 1, 0.85, 0.72].filter((r) => r < voll - 0.05)];
   return [...s.map((schaerfe) => ({ preset: 'ultra' as const, schaerfe })), ...[0.85, 0.72, 0.6].filter((r) => r <= voll).map((schaerfe) => ({ preset: 'low' as const, schaerfe }))];
 }
 
-/** Womit ein unbekannter Rechner anfängt: Retina erst einmal mit 1,5. Von dort sucht der Regler. */
+/** Womit ein unbekannter Rechner anfängt: mit der schönsten Stufe bis 1,5. Von dort sucht der Regler. */
 export function ersteStufe(stufen: readonly Stufe[]): number {
   return Math.max(0, stufen.findIndex((s) => s.schaerfe <= 1.5));
 }
@@ -50,6 +55,9 @@ export class Regler {
   private suche: boolean;
   private warte = ERSTER_VERSUCH_MS;
   private versuch = false;
+  /** Unter der Grenzschärfe: so lange warten bis zum nächsten Schritt hinauf, und wie lange es schon reichen würde. */
+  private tiefWarte = SUCHE_MS;
+  private tiefSeit = 0;
   /** Bildrate vor dem ersten Schritt nach unten und die Stufe dort. */
   private vorher: { nr: number; fps: number; schritte: number } | null = null;
   private vergebens = 0;
@@ -60,7 +68,7 @@ export class Regler {
     this.stufen = stufen;
     this.nr = Math.min(stufen.length - 1, Math.max(0, start));
     this.suche = !bekannt;
-    this.grenze = (stufen[0]?.schaerfe ?? 1) * 0.62;
+    this.grenze = (stufen[0]?.schaerfe ?? 1) * GRENZE - 1e-6;
   }
 
   get stufe(): Stufe {
@@ -90,7 +98,7 @@ export class Regler {
 
   /** Neue Szene: Angefangenes vergessen, die ersten Bilder zählen nicht. */
   neueSzene(): void {
-    this.bilder = this.schlecht = this.gutSeit = 0;
+    this.bilder = this.schlecht = this.gutSeit = this.tiefSeit = 0;
     this.zeit = -FENSTER_MS;
     this.takt = [];
   }
@@ -112,6 +120,15 @@ export class Regler {
 
   private sekunde(fps: number, dauer: number): Stufe | null {
     const ziel = this.ziel;
+    if (this.stufe.schaerfe < this.grenze) {
+      const n = this.hinaufAusDerTiefe(fps);
+      this.tiefSeit = n < this.nr ? this.tiefSeit + dauer : 0;
+      if (this.tiefSeit >= this.tiefWarte) {
+        this.versuch = true;
+        this.vorher = null;
+        return this.auf(n);
+      }
+    } else if (this.seitWechsel > PROBEZEIT_MS) this.tiefWarte = SUCHE_MS;
     if (fps < ziel * SCHLECHT) {
       this.gutSeit = 0;
       this.schlecht += 1;
@@ -134,12 +151,27 @@ export class Regler {
     return this.auf(this.nr - 1);
   }
 
+  /** Schönste Stufe, die bei der jetzigen Grafikzeit noch flüssig bliebe. Die schönen Stufen rechnen je Punkt rund ein Drittel mehr. */
+  private hinaufAusDerTiefe(fps: number): number {
+    let n = this.nr;
+    while (n > 0) {
+      const s = this.stufen[n - 1]!, mehr = (s.schaerfe / this.stufe.schaerfe) ** 2 * (s.preset === this.stufe.preset ? 1 : 1.35);
+      if (fps / Math.max(1, mehr) < VERSPRICHT || this.stufen[n]!.schaerfe >= this.grenze) break;
+      n -= 1;
+    }
+    return n;
+  }
+
   private runter(fps: number): Stufe | null {
     this.suche = false;
+    const tiefer = this.stufen[this.nr + 1];
     if (this.versuch) {
       this.versuch = false;
-      this.warte = Math.min(this.warte * 3, 1800000);
-      if (this.nr < this.stufen.length - 1) return this.auf(this.nr + 1);
+      if (tiefer && (fps < ERTRAEGLICH || tiefer.schaerfe >= this.grenze)) {
+        if (tiefer.schaerfe < this.grenze) this.tiefWarte = Math.min(this.tiefWarte * 3, 1800000);
+        else this.warte = Math.min(this.warte * 3, 1800000);
+        return this.auf(this.nr + 1);
+      }
     }
     const v = this.vorher;
     if (v && v.schritte >= 2 && fps < v.fps * HILFT) {
@@ -158,7 +190,7 @@ export class Regler {
 
   private auf(n: number): Stufe {
     this.nr = n;
-    this.schlecht = this.gutSeit = this.seitWechsel = 0;
+    this.schlecht = this.gutSeit = this.tiefSeit = this.seitWechsel = 0;
     // Das Umstellen selbst kostet ein paar Bilder.
     this.zeit = -300;
     this.bilder = 0;

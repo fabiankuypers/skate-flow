@@ -315,6 +315,13 @@ export const TRICKS: Readonly<Record<BaseTrickId, Trick>> = {
   flat_wrap: flat('flat_wrap', 'Wrap Around', 750, 640),
   flat_fingerflip: flat('flat_fingerflip', '360 Fingerflip', 750, 620),
   flat_halfcab: flat('flat_halfcab', 'Half Cab Impossible', 750, 680),
+  // Zweimal Flip in einer Haltung (FLAT_FLIP): Das Brett dreht sich einmal, die Haltung bleibt.
+  flat_handflip: flat('flat_handflip', 'Handflip', 800, 500),
+  flat_casper_flip: flat('flat_casper_flip', 'Casper Flip', 700, 460),
+  flat_anti_casper_flip: flat('flat_anti_casper_flip', 'Anti Casper Flip', 700, 460),
+  flat_rail_flip: flat('flat_rail_flip', 'Rail Flip', 700, 460),
+  flat_truckstand_flip: flat('flat_truckstand_flip', 'Truckstand Flip', 700, 480),
+  flat_half_wrap: flat('flat_half_wrap', 'Half Wrap Truck Transfer', 750, 520),
   // Revert (R2 on a vert landing, CR-04).
   revert: {
     id: 'revert', name: 'Revert', category: 'revert', input: { button: 'none' }, reqId: 'REQ-REV-01',
@@ -331,6 +338,7 @@ export const TRICKS: Readonly<Record<BaseTrickId, Trick>> = {
   luftballon: move('luftballon', 'Luftballonflug', 3000),
   walflug: move('walflug', 'Vom Wal verschluckt', 3000),
   padelball: move('padelball', 'Padelball', 3000),
+  entenrutsche: move('entenrutsche', 'Entenrutsche', 3000),
   boned_ollie: move('boned_ollie', 'Boned Ollie', 100),
   pivot: move('pivot', 'Pivot', 100),
   wallride: move('wallride', 'Wallride', 200),
@@ -348,20 +356,20 @@ export const TRICKS: Readonly<Record<BaseTrickId, Trick>> = {
   double_jump: move('double_jump', 'Front Tuck', 250),
   back_tuck: move('back_tuck', 'Back Tuck', 250),
   wallflip: move('wallflip', 'Wallflip', 500),
-  // Specials: nur bei voller Leiste, zwei Richtungen und eine Taste.
+  // Specials: nur bei voller Leiste, zwei Richtungen und eine Taste. Jeder bringt mindestens doppelt so viel wie der beste normale Trick (1500).
   kernel_panic: special('kernel_panic', 'McTwist', 'Air', 'grab', ['U', 'D'], 5000, 640),
   inference_900ms: special('inference_900ms', 'The 900', 'Air', 'grab', ['D', 'U'], 9000, 760),
   superman: special('superman', 'Superman', 'Air', 'grab', ['L', 'R'], 4500, 640),
   token_overflow: special('token_overflow', 'Kickflip Underflip', 'Air', 'flip', ['L', 'R'], 4000, 560),
   backflip: special('backflip', 'Kickflip Backflip', 'Air', 'flip', ['D', 'U'], 5000, 640),
-  gpu_slide: special('gpu_slide', 'Tailblock Slide', 'Grind', 'grind', ['U', 'D'], 1500),
+  gpu_slide: special('gpu_slide', 'Tailblock Slide', 'Grind', 'grind', ['U', 'D'], 3000),
   handstand_grind: special('handstand_grind', 'Handstand Grind', 'Grind', 'grind', ['D', 'U'], 3000),
   coffin_grind: special('coffin_grind', 'Coffin Grind', 'Grind', 'grind', ['L', 'R'], 3000),
   clown_pogo: special('clown_pogo', 'Clown Pogo', 'Manual', 'grab', ['L', 'R'], 5000),
   disco_headspin: special('disco_headspin', 'Disco Headspin', 'Manual', 'grind', ['R', 'L'], 4500),
   armchair: special('armchair', 'Armchair Cruise', 'Manual', 'flip', ['R', 'L'], 4000),
   coffin: special('coffin', 'Coffin', 'Manual', 'grab', ['R', 'L'], 3000),
-  context_window: special('context_window', 'Airplane', 'Manual', 'grind', ['L', 'R'], 1500),
+  context_window: special('context_window', 'Airplane', 'Manual', 'grind', ['L', 'R'], 3000),
   // MacGuffins (never degrade, once per career).
   secret_laptop: macguffin('secret_laptop', 'Laptop'),
   secret_drive: macguffin('secret_drive', 'Drive'),
@@ -430,6 +438,22 @@ export function flatFolge(erste: GrindTaste, zweite: GrindTaste, zuletzt: FlatId
   const [a, b] = FLAT_FOLGE[erste][zweite].map((id) => (nose ? AUF_DER_NOSE[id] ?? id : id)) as [FlatId, FlatId];
   return a === zuletzt ? b : a;
 }
+/**
+ * Zweimal Flip mitten in einer gehaltenen Haltung, wie im Vorbild: Er bleibt, wie er steht, und das Brett dreht sich einmal herum.
+ * brett = so dreht es sich dabei. Ohne Eintrag (Fingerflip, Specials) gilt FLAT_FOLGE.
+ */
+export const FLAT_FLIP: Readonly<Partial<Record<BaseTrickId, { readonly id: FlatId; readonly brett: FlipId }>>> = {
+  flat_handstand: { id: 'flat_handflip', brett: 'kickflip' },
+  flat_casper: { id: 'flat_casper_flip', brett: 'heelflip' },
+  flat_anti_casper: { id: 'flat_anti_casper_flip', brett: 'kickflip' },
+  flat_rail: { id: 'flat_rail_flip', brett: 'kickflip' },
+  flat_truckstand: { id: 'flat_truckstand_flip', brett: 'kickflip' },
+  flat_pogo: { id: 'flat_wrap', brett: 'kickflip' },
+  flat_switch_pogo: { id: 'flat_half_wrap', brett: 'heelflip' },
+  flat_onefoot: { id: 'flat_halfcab', brett: 'impossible' },
+  flat_onefoot_nose: { id: 'flat_fingerflip', brett: 'fingerflip' },
+  flat_spacewalk: { id: 'flat_fingerflip', brett: 'fingerflip' },
+};
 /** Dabei stehen die Rollen nicht auf dem Boden: Das Brett bremst bis zum Stand, und er balanciert auf der Stelle weiter. */
 export const STEHT_IM_FLAT: ReadonlySet<BaseTrickId> = new Set<BaseTrickId>(['flat_pogo', 'flat_switch_pogo', 'flat_casper', 'flat_anti_casper', 'flat_rail', 'flat_truckstand', 'clown_pogo']);
 /** Diese hüpfen im Takt F_FLAT_TAKT_MS. */

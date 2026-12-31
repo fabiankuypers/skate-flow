@@ -16,6 +16,7 @@ const LOADERS: Partial<Record<LevelId, () => Promise<LevelDef>>> = {
   stahlwerk: async () => (await import('./stahlwerk')).STAHLWERK,
   galleria: async () => (await import('./galleria')).GALLERIA,
   northside: async () => (await import('./northside')).NORTHSIDE_POOL,
+  laternenbucht: async () => (await import('./laternenbucht')).LATERNENBUCHT,
   training: async () => (await import('./training')).TRAINING,
   testBox: async () => (await import('./testBox')).TEST_BOX,
 };
@@ -25,5 +26,8 @@ export const LEVEL_IDS = Object.keys(LOADERS) as readonly LevelId[];
 export async function loadLevelDef(id: LevelId): Promise<LevelDef> {
   const load = LOADERS[id];
   if (!load) throw new Error(`Karte ${id} gibt es noch nicht`);
-  return load();
+  const def = await load();
+  // Himmelsfoto vorab: Himmel und Licht entstehen gleich danach in einem Zug.
+  if (typeof document !== 'undefined') await (await import('../look/himmel')).ladeHimmelFuer(def.environment);
+  return def;
 }

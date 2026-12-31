@@ -43,6 +43,10 @@ export function cassOrt(t: number) {
     f = (t - u) / (v - u);
   return { x: x + f * (a - x), y: y + f * (b - y) + (i === 7 || i === 9 ? 5 * f * (1 - f) : 0), z: z + f * (c - z) };
 }
+/** Womit er gerade fährt: Von der Rampe und in die Ränge springt er, dazwischen liegt das Brett auf dem Geländer. */
+export function cassBahn(t: number): 'luft' | 'schiene' | undefined {
+  return (t > 14.5 && t < 15.4) || (t > 16 && t < 17) ? 'luft' : t > 10.6 && t <= 14.5 ? 'schiene' : undefined;
+}
 export function rennen(l: Stand, t: Takt): Ergebnis {
   const p = l.pos,
     z = tore[l.n];

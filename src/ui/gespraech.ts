@@ -44,6 +44,11 @@ export class Gespraech {
     return new Gespraech(station, sprich, fertig);
   }
 
+  /** Ein Film hat das Gespräch dieser Station schon erzählt. */
+  /** Aus der Missionsauswahl läuft jedes Gespräch wieder. */
+  static vonNeuem(): void { gehoert.clear(); }
+  static erzaehlt(station: string): void { gehoert.add(station); }
+
   private constructor(station: string, sprich: Sprich, fertig: () => void) {
     this.saetze = GESPRAECHE[station]!;
     this.sprich = sprich;

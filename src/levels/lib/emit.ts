@@ -273,6 +273,8 @@ export function tube(
   radius: number,
   segs: number,
   closed: boolean,
+  /** Versatz von uv.y: Pfosten liegen bei 4, daran erkennt der Lack sie. */
+  v0 = 0,
 ): void {
   const n = pts.length;
   if (n < 2) return;
@@ -321,7 +323,7 @@ export function tube(
   }
   grid(sink, s, rings, {
     normals,
-    uv: (i, j) => [alongAt[i] as number, (j / segs) * 2 * Math.PI * radius],
+    uv: (i, j) => [alongAt[i] as number, v0 + (j / segs) * 2 * Math.PI * radius],
   });
   if (!closed) {
     const cap = (i: number, dir: Vec3): void => face(sink, s, (rings[i] as Vec3[]).slice(0, segs), dir);

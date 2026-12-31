@@ -12,7 +12,7 @@ import { stationsOrt, weltOf, type Station } from '../../levels/weit/runde';
 import { RUMMEL } from '../../look/weit/rummel';
 
 const FARBE: Readonly<Record<string, string>> = {
-  arroyo: '#ffb347', kohPhangan: '#7fe9ff', canggu: '#ffd84a', sriThanu: '#ffcf8a', ubud: '#9dff6a', uluwatu: '#ffe6b8', regenbogen: '#ffffff',
+  arroyo: '#ffb347', kohPhangan: '#7fe9ff', canggu: '#ffd84a', sriThanu: '#ffcf8a', laternenbucht: '#ffb84a', ubud: '#9dff6a', uluwatu: '#ffe6b8', regenbogen: '#ffffff',
   kronenturm: '#ffd86a', oper: '#ffc24d', westside: '#2ff9fb', stahlwerk: '#ff8a3a', galleria: '#ff6fc8', northside: '#35d6d0',
 };
 const PERLE_M = 1.5, PUNKTE_MAX = 6;

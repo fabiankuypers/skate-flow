@@ -8,6 +8,8 @@
  * Pure data, so render.test can drive it without a WebGL context.
  */
 
+import type { Vector2 } from 'three';
+
 export interface ViewportSize {
   widthPx: number;
   heightPx: number;
@@ -18,6 +20,14 @@ export const VIEWPORT: ViewportSize = { widthPx: 1920, heightPx: 1080 };
 
 /** Uniform shared by every material that needs the viewport height (one object, updated in place). */
 export const VIEWPORT_HEIGHT_UNIFORM: { value: number } = { value: VIEWPORT.heightPx };
+
+/** Anteil des Bildschirms, den ein Durchgang der Nachbearbeitung füllt: 1 = ganz, beim geteilten Bildschirm ein Fenster (src/mehr/). */
+export const TEIL = { x: 1, y: 1 };
+/** Größe eines Fensters in echten Bildpunkten. */
+export function flaeche(gl: { getDrawingBufferSize(v: Vector2): Vector2 }, v: Vector2): Vector2 {
+  gl.getDrawingBufferSize(v);
+  return TEIL.x === 1 && TEIL.y === 1 ? v : v.set(Math.floor(v.x * TEIL.x), Math.floor(v.y * TEIL.y));
+}
 
 export function setViewportSize(widthPx: number, heightPx: number): void {
   VIEWPORT.widthPx = Math.max(1, Math.round(widthPx));

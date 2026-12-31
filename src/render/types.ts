@@ -21,6 +21,8 @@ import type { BuiltLevel, MaterialId, NpcDef } from '../levels/types';
 export interface QualitySettings {
   readonly id: QualityPresetId;
   readonly pixelRatioCap: number;
+  /** Anteil der Bildpunkte je Achse, mit dem die Welt gerechnet wird (kette.ts rechnet auf den Bildschirm hoch). Ohne Angabe alle. */
+  readonly innen?: number;
   readonly shadowMapSize: number;
   readonly ao: boolean;
   readonly bloom: boolean;

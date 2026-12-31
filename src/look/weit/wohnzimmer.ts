@@ -4,14 +4,15 @@
  * danach wird geschimpft. Nur einer merkt nichts: der mit den Kopfhörern. Alles läuft auf einer eigenen Uhr, die in der Zeitlupe des
  * Fahrkerns (LevelDef.zeitlupen) mit langsamer geht. Das Zimmer selbst baut look/themes/cangguWohnung.ts. Nur Bild und Ton.
  */
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Euler, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Group } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Euler, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Group } from 'three';
 import { MOEBEL, WOHNUNG as H } from '../../levels/weit/canggu';
 import { klang, Vielfach, wuerfel } from './eigenheit/basis';
 import type { Buehne } from './leben';
 import { blasen } from './mengeBlase';
 import { Dinge, schriftBild } from './mengeDinge';
-import { packen, type Ding, type Person } from './mengeLeute';
-import { FEST_T, HALT, koerper, menschMaterial, MERKMAL, textur, WANDEL_T, type MenschUniforms } from './mengeMensch';
+import { Koerper } from './mengeKoerper';
+import { packen, typVon, type Ding, type Person } from './mengeLeute';
+import { FEST_T, HALT, menschMaterial, MERKMAL, textur, WANDEL_T, type MenschUniforms } from './mengeMensch';
 import { dreh, weich } from './mengeNetz';
 import { BLASE } from './mengeSchubs';
 import { RUMMEL } from './rummel';
@@ -24,7 +25,7 @@ const SICHT = 75;
 type Art = 'kopf' | 'rudert' | 'jubelt' | 'nichts';
 interface Bewohner extends Person { readonly art: Art; /** Sitzhöhe über dem Boden, 0 = steht. */ readonly sitzH: number; /** So hoch springt er auf. */ readonly satz: number; readonly danach: number }
 const wer = (x: number, z: number, yaw: number, art: Art, o: Partial<Bewohner> & { dinge?: readonly Ding[] }): Bewohner => ({
-  x, y: B, z, yaw, art, ph: wuerfel(x * 3.1, z), sitzt: (o.sitzH ?? 0) > 0, rennt: false, gross: 1, breit: 1, merkmale: 0, hemd: '#f4efe2', hose: '#2f4560', haut: '#b87f58', haar: '#1a1412', schuh: '#6a4a3a', halt: HALT.haengt, tanz: 1, muster: 0, dinge: [], sitzH: 0, satz: 0.45, danach: BLASE.hey, ...o,
+  typ: typVon(o.merkmale ?? 0, ((o.merkmale ?? 0) & MERKMAL.langhaar) > 0, wuerfel(x, z), true), x, y: B, z, yaw, art, ph: wuerfel(x * 3.1, z), sitzt: (o.sitzH ?? 0) > 0, rennt: false, gross: 1, breit: 1, merkmale: 0, hemd: '#f4efe2', hose: '#2f4560', haut: '#b87f58', haar: '#1a1412', schuh: '#6a4a3a', halt: HALT.haengt, tanz: 1, muster: 0, dinge: [], sitzH: 0, satz: 0.45, danach: BLASE.hey, ...o,
 });
 const S = Math.PI, M = MERKMAL;
 const LEUTE: readonly Bewohner[] = [
@@ -126,15 +127,12 @@ export function wohnzimmer(b: Buehne): void {
     // Bewohner: derselbe Körper wie das Publikum, eigene Texturen
     const wandel = new Float32Array(n * W), tW = textur(wandel, WANDEL_T, n), u: MenschUniforms = { tFest: { value: textur(packen(LEUTE), FEST_T, n) }, tWandel: { value: tW }, uT: { value: 0 }, uTakt: { value: 0 }, uSchlag: { value: 0 }, tSchrift: { value: schriftBild() } };
     if (u.tSchrift.value) own.geometries.push(u.tSchrift.value);
-    const q = koerper(false), kg = new InstancedBufferGeometry();
-    for (const [k, v] of Object.entries(q.attributes)) kg.setAttribute(k, v);
-    kg.setIndex(q.index); kg.setAttribute('aWer', new InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => i), 1)); kg.instanceCount = n;
     const d = new Dinge();
     LEUTE.forEach((p, i) => { for (const e of p.dinge) d.dazu(i, e.name, e.c, e.o); });
     const dg = d.netz.fertig();
     dg.deleteAttribute('aLeer');
-    const leute = [new Mesh(kg, menschMaterial(u, false)), new Mesh(dg, menschMaterial(u, true))];
-    for (const m of leute) { m.name = 'wohnzimmer:leute'; m.frustumCulled = false; m.receiveShadow = true; g.add(m); }
+    const koerper = new Koerper(LEUTE.map((p) => p.typ), u, own, g, 'wohnzimmer:leute', false), kram = new Mesh(dg, menschMaterial(u, true));
+    kram.name = 'wohnzimmer:dinge'; kram.frustumCulled = false; kram.receiveShadow = true; g.add(kram);
     const sprech = blasen(own);
     g.add(sprech.mesh);
 
@@ -188,7 +186,10 @@ export function wohnzimmer(b: Buehne): void {
       vorher = t;
       const dx = RUMMEL.x < H.x0 ? H.x0 - RUMMEL.x : RUMMEL.x > H.x1 ? RUMMEL.x - H.x1 : 0, dz = Math.max(0, Math.abs(RUMMEL.z - H.rail) - 4), weg = Math.hypot(dx, dz, Math.max(0, B - 0.5 - RUMMEL.y, RUMMEL.y - H.first));
       const da = RUMMEL.probe || weg < SICHT;
-      for (const m of leute) m.visible = da;
+      kram.visible = da;
+      koerper.anfang();
+      if (da) LEUTE.forEach((_, i) => koerper.dazu(i, 0));
+      koerper.fertig();
       for (const o of [pop, eimer, teller, blatt, kissen]) o.netz.visible = da;
       fan.visible = mieze.visible = knaeuel.visible = stoff.visible = tv.visible = da;
       if (!da) { if (alter >= 0) aufraeumen(); sprech.leer(); sprech.fertig(); return; }

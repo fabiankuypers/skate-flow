@@ -1,5 +1,6 @@
 import { Group, TorusGeometry, Vector3 } from 'three';
 import { Form, gelb, leder, weiss, mint, rot } from '../modelle';
+import { takt } from '../gaenger';
 import { messing, wein, gastBild } from './figuren';
 import { rutsche, tore } from './cass';
 import { stern } from './requisiten';
@@ -61,8 +62,13 @@ export function buch(g: Group): Zeichnen {
     return s;
   });
   g.add(o);
+  const uhr = takt(),
+    d = { x: 0, z: 0 };
   return (l, p, t, ende, alarm) => {
-    const d = l.blick;
+    if (!d.x && !d.z) Object.assign(d, { x: l.blick.x, z: l.blick.z });
+    const u = 1 - Math.exp(-uhr(t) * 2.6);
+    d.x += (l.blick.x - d.x) * u;
+    d.z += (l.blick.z - d.z) * u;
     o.position.set(p.x + d.x * 6 - d.z * 3.8, p.y + 3.45 + 0.35 * Math.sin(3 * t), p.z + d.z * 6 + d.x * 3.8);
     o.rotation.set(0, Math.atan2(-d.x, -d.z), alarm * 7 + 0.09 * Math.sin(t * 2), 'YXZ');
     striche.forEach((v, i) => (v.visible = i < l.heft.length));

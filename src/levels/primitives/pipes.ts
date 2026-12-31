@@ -17,6 +17,7 @@ import type { BuiltRail, MaterialId, RailPipePrim } from '../types';
 import type { LevelRaycaster } from '../lib/bvh';
 import { type EmitStyle, tube } from '../lib/emit';
 import type { LevelSink, PartRole } from '../lib/mesh';
+import { runden } from '../lib/runden';
 
 function pipeRadius(style: RailPipePrim['style'] | null, override: number | undefined, kind: BuiltRail['kind']): number {
   if (override !== undefined) return override;
@@ -88,7 +89,7 @@ export function buildRailPipes(
     // Coping pipes centre on the line; round rails hang their top on it.
     const drop = coping ? 0 : r;
     const pts = rail.points.map((p) => ({ x: p.x, y: p.y - drop, z: p.z }));
-    tube(sink, s, pts, r, segs, rail.closed);
+    tube(sink, s, coping ? pts : runden(pts, rail.closed), r, segs, rail.closed);
     const wantPosts = prim ? (prim.posts ?? (prim.style !== 'wallMounted' && prim.style !== 'parapet')) : !coping;
     if (!wantPosts) continue;
     const postR = r * TUNING.LEVELS_POST_R_RATIO;
@@ -97,7 +98,7 @@ export function buildRailPipes(
       const top = q.y - r;
       const hit = ray.raycast({ x: q.x, y: top, z: q.z }, { x: 0, y: -1, z: 0 }, TUNING.LEVELS_POST_MAX_DROP_M);
       if (!hit || hit.distance < 0.02) continue;
-      tube(sink, postStyle, [{ x: q.x, y: hit.point.y, z: q.z }, { x: q.x, y: top + r * 0.5, z: q.z }], postR, Math.max(6, segs - 2), false);
+      tube(sink, postStyle, [{ x: q.x, y: hit.point.y, z: q.z }, { x: q.x, y: top + r * 0.5, z: q.z }], postR, Math.max(6, segs - 2), false, 4);
     }
   }
 }

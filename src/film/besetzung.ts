@@ -3,13 +3,13 @@
  * Die Spielfigur „Sub“ kommt aus public/figur und bekommt hier Mienen, Zähne und bewegliche Augen dazu (06_submund.py).
  */
 import { BufferAttribute, BufferGeometry, Box3, type Material, Matrix4, type MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { anfang, type Lage } from '../render/skater/loeser';
 import { SOHLE_Y } from '../render/skater/masse';
-import { createModell, type Modell } from '../render/skater/modell';
+import { createModell, holeGltf, type Modell } from '../render/skater/modell';
 import { Puppe, type Bau } from './puppe';
+import { holePuffer } from '../render/holen';
 
-export type Rolle = 'sub' | 'mika' | 'breaker' | 'pitt' | 'wanda' | 'kaiser' | 'val' | 'cass' | 'cass2' | 'anmeldung' | 'fliese1' | 'fliese2' | 'prime' | 'kunde1' | 'kunde2' | 'kunde3';
+export type Rolle = 'sub' | 'mika' | 'breaker' | 'pitt' | 'wanda' | 'kaiser' | 'val' | 'cass' | 'cass2' | 'anmeldung' | 'fliese1' | 'fliese2' | 'prime' | 'kunde1' | 'kunde2' | 'kunde3' | 'lio' | 'nino' | 'maestro';
 const pfad = (n: string): string => `${import.meta.env?.BASE_URL ?? './'}besetzung/${n}`;
 /** Zähne liegen im Schatten der Lippen, den die Lampen nicht rechnen: deshalb gedämpft. */
 const ZAHN_WEISS = 0.62;
@@ -30,7 +30,7 @@ function augenGewichte(g: BufferGeometry, n: number, punkte: { l: ArrayLike<numb
 }
 
 async function lade(rolle: string): Promise<Datei> {
-  const gltf = await new GLTFLoader().loadAsync(pfad(`${rolle}.glb`)), netze: SkinnedMesh[] = [];
+  const gltf = await holeGltf(pfad(`${rolle}.glb`)), netze: SkinnedMesh[] = [];
   gltf.scene.traverse((o) => { if (o instanceof SkinnedMesh) netze.push(o); });
   const sk = netze[0]!.skeleton, orte = new Map(sk.bones.map((b, i) => [b.name, new Vector3().setFromMatrixPosition(new Matrix4().copy(sk.boneInverses[i]!).invert())]));
   const lage: Lage = (k) => orte.get(k)?.clone() ?? anfang(k);
@@ -93,7 +93,7 @@ let subDaten: Promise<SubDaten> | null = null;
 /** Schrittweite der Formziele in sub-miene.bin (MASS in 06_submund.py). */
 const MASS = 2e-6;
 async function ladeSub(haut: BufferGeometry, knochenZahl: number): Promise<SubDaten> {
-  const [roh, gltf] = await Promise.all([fetch(pfad('sub-miene.bin')).then((r) => r.arrayBuffer()), new GLTFLoader().loadAsync(pfad('sub-mund.glb'))]);
+  const [roh, gltf] = await Promise.all([holePuffer(pfad('sub-miene.bin')), holeGltf(pfad('sub-mund.glb'))]);
   const kopf = new Uint32Array(roh, 0, 2), n = kopf[0]!, formen = kopf[1]!, idx = new Uint32Array(roh, 8, n), dl = new Int16Array(roh, 8 + n * 4, n * formen * 3);
   let o = 8 + n * 4 + n * formen * 6; o += (4 - (o % 4)) % 4;
   const [zl, zr] = new Uint32Array(roh, o, 2) as unknown as [number, number], m = new Float32Array(roh, o + 8, 6), al = new Uint32Array(roh, o + 32, zl), ar = new Uint32Array(roh, o + 32 + zl * 4, zr);
@@ -125,6 +125,9 @@ async function baueSub(name: string): Promise<Darsteller> {
   await mo.bereit;
   const haut = puppe.gruppe.getObjectByName('figur:haut');
   if (haut instanceof SkinnedMesh) {
+    // Im Film hat die Figur einen eigenen Kopf mit eigenem Haar
+    puppe.gruppe.getObjectByName('figur:haar')?.removeFromParent();
+    delete (haut.material as MeshStandardMaterial).defines?.HAARKAPPE;
     const sk = haut.skeleton, d = await (subDaten ??= ladeSub(haut.geometry, sk.bones.length)), eigen = sk.clone();
     for (const e of ['l', 'r'] as const) { eigen.bones.push(puppe.augeKnochen[e]); const a = SUB_AUGEN[e]; eigen.boneInverses.push(new Matrix4().makeTranslation(-a.x, -a.y, -a.z)); }
     eigen.boneMatrices = new Float32Array(eigen.bones.length * 16);

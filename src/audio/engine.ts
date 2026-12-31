@@ -177,7 +177,11 @@ export class TonMaschine implements AudioEngine {
   private beuteT = 0;
   private rundeT = -9;
 
-  constructor(bank: TonBank, rummel: RummelBank = new RummelBank(tonBasis() ?? '')) {
+  /** Nur die Geräusche eines Fahrers, ohne Musik, Umgebung und Publikum: für weitere Spieler an einem Bildschirm. */
+  private readonly beiwagen: boolean;
+
+  constructor(bank: TonBank, rummel: RummelBank = new RummelBank(tonBasis() ?? ''), beiwagen = false) {
+    this.beiwagen = beiwagen;
     this.bank = bank;
     this.rummel = rummel;
     this.publikum = new Publikum(rummel);
@@ -198,6 +202,10 @@ export class TonMaschine implements AudioEngine {
   /** Takt für das Bild. */
   get puls(): Puls {
     return this.taktgeber;
+  }
+
+  get kontext(): AudioContext | null {
+    return this.ctx;
   }
 
   get ready(): boolean {
@@ -226,7 +234,7 @@ export class TonMaschine implements AudioEngine {
     this.graph = this.buildGraph(ctx);
     this.applyMix();
     this.ohr = Musikohr.an(ctx, this.graph.musicBus);
-    const basis = tonBasis();
+    const basis = this.beiwagen ? null : tonBasis();
     if (basis !== null) {
       this.rufe = new OrtsRufe(basis);
       void this.rufe.lade();
@@ -428,7 +436,7 @@ export class TonMaschine implements AudioEngine {
     const g = this.graph;
     if (!ctx || !g) return;
     if (e.type === 'comboBanked' || e.type === 'comboLost' || e.type === 'runStart') this.gaps = 0;
-    this.publikum.onEvent(ctx, g.publikumBus, e);
+    if (!this.beiwagen) this.publikum.onEvent(ctx, g.publikumBus, e);
     if (e.type === 'wahnStart') this.ducke();
     else if (e.type === 'runde') this.rundeT = ctx.currentTime;
     for (const call of voicesForEvent(e)) {
@@ -729,6 +737,7 @@ export class TonMaschine implements AudioEngine {
 
     // Umgebung der Karte; fehlt sie, die Stadt. Darüber die Rufe des Ortes.
     this.karte = snapshot.levelId;
+    if (this.beiwagen) return;
     this.rufe?.update(ctx, g.gameBus, snapshot.levelId, dt, TUNING.AUDIO_RUF_GAIN);
     let name = atmoVon(snapshot.levelId);
     let atmo = this.bank.fordere(name);

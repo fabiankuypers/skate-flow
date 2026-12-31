@@ -6,7 +6,9 @@ import { entenBild, lichtBild, saalKamera, schauer, type Zeichnen } from './saal
 import { klangBild, nachtBild } from './treppe';
 import { szeneBild, torteBild } from './theater';
 import { boegen, buch, orchester } from './loge';
-import { cassOrt } from './cass';
+import { cassBahn, cassOrt } from './cass';
+import { Begleiter, bodenKarte } from '../mitfahrer';
+import { bodenOper, OPER } from '../../../levels/oper';
 import { klavierNah } from './klavier';
 import { maestro } from './konditorei';
 import type { Rolle } from './partitur';
@@ -24,6 +26,9 @@ const bilder: Record<Rolle, (g: Group) => Zeichnen> = {
   szene: szeneBild,
   torte: torteBild,
 };
+const flur = bodenKarte(bodenOper, OPER.primitives, 12);
+/** Der Brunnen steht im Weg: Er ist für den Maestro eine Wand. */
+const boden = (x: number, z: number) => (Math.hypot(x - 112, z - 240) < 6.4 ? 4 : flur(x, z));
 export class OperBild {
   readonly group = new Group();
   private rolle?: Rolle;
@@ -32,10 +37,12 @@ export class OperBild {
   private figur?: ReturnType<typeof akteur>;
   private ende = 0;
   private alarm = 0;
+  private weg = new Begleiter(boden, 0, 224, 264);
   constructor(_sub: Object3D) {}
   private bau(r: Rolle) {
     this.dispose();
     this.rolle = r;
+    this.weg = new Begleiter(boden, 0, 224, 264);
     this.zeichnen = bilder[r](this.group);
     if (r !== 'enten' && r !== 'licht') this.jubel = schauer(this.group, [gelb, mint, weiss]);
     if (['cass', 'piano', 'torte', 'takt', 'probe', 'finale'].includes(r)) {
@@ -54,23 +61,32 @@ export class OperBild {
     this.jubel?.(l, p, t, this.ende, this.alarm);
     const a = this.figur;
     if (!a) return;
-    const pos =
-      r === 'cass'
-        ? cassOrt(l.cass + this.ende)
-        : r === 'piano'
-          ? { x: 112, y: 5, z: 156 }
-          : r === 'torte'
-            ? maestro
-            : r === 'takt'
-              ? { x: 112, y: 5, z: 68 + 12 * l.dirigent.seite }
-              : { x: p.x + l.blick.x * 8 + l.blick.z * 4, y: p.y, z: p.z + l.blick.z * 8 - l.blick.x * 4 };
-    const ziel = r === 'cass' && (!l.warte || l.cass > 26.1) ? cassOrt(l.cass + this.ende + 0.18) : p;
-    const d = new Vector3(ziel.x - pos.x, 0, ziel.z - pos.z);
+    const schlag = this.alarm ? 3 : Math.sin(7 * t);
+    if (r === 'probe' || r === 'finale') {
+      // Der Maestro fährt seine eigene Linie vor Sub her und dirigiert dabei.
+      const w = this.weg;
+      w.schritt(p, l.blick, dt);
+      a.fahre({ ort: { ...w.pos, y: w.pos.y + 0.03 }, dir: w.dir, absprung: w.absprung, ruhig: !!this.ende || !!this.alarm }, dt, Math.sin(7 * t));
+      a.group.visible &&= Math.abs(p.y - w.pos.y) < 9;
+      a.rahmen.scale.multiplyScalar(1.3);
+      return;
+    }
+    if (r === 'cass') {
+      const pos = cassOrt(l.cass + this.ende),
+        x = p.x - pos.x,
+        z = p.z - pos.z,
+        weit = Math.hypot(x, z) || 1;
+      a.fahre({ ort: pos, dir: { x: x / weit, y: 0, z: z / weit }, bahn: cassBahn(l.cass + this.ende), ruhig: l.cass > 25 }, dt);
+      a.rahmen.scale.multiplyScalar(1.25);
+      return;
+    }
+    const pos = r === 'piano' ? { x: 112, y: 5, z: 156 } : r === 'torte' ? maestro : { x: 112, y: 5, z: 68 + 12 * l.dirigent.seite };
+    const d = new Vector3(p.x - pos.x, 0, p.z - pos.z);
     if (d.lengthSq() < 0.001) d.z = 1;
+    // Nach jedem gelungenen Einsatz macht er den Flip auf seinem Podest nach.
     const echo = r === 'takt' && l.n >= 3 ? Math.min(1, (t - l.treffer) * 1.5) : 0;
-    a.update({ ...pos, y: pos.y + 2 * Math.sin(Math.PI * echo) }, d.normalize(), t, dt, this.alarm ? 3 : Math.sin(7 * t));
-    a.rahmen.scale.multiplyScalar(r === 'piano' ? 3.4 : r === 'cass' ? 1.25 : 1.55);
-    if (echo) a.rahmen.rotation.z += echo * Math.PI * 2 * (l.dirigent.echo === 'heelflip' ? 1 : -1);
+    a.update({ ...pos, y: pos.y + 2 * Math.sin(Math.PI * echo) }, d.normalize(), t, dt, schlag, echo, l.dirigent.echo === 'heelflip' ? 'heelflip' : 'kickflip');
+    a.rahmen.scale.multiplyScalar(r === 'piano' ? 3.4 : 1.55);
   }
   dispose() {
     this.figur?.dispose();

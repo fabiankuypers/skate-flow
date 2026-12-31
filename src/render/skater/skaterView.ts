@@ -11,6 +11,7 @@ import { Group, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import type { BoardConfig, SimSnapshot, SkaterSnapshot } from '../../core/types';
 import type { SkaterView } from '../types';
 import { createBewegung } from './bewegung';
+import { createBrettWurf } from './brettWurf';
 import { createBoardModel, type BoardModelExtras } from './board';
 import { DECK_STACK_HEIGHT } from './deckGeometry';
 import { specialDrehung } from './haltung';
@@ -19,6 +20,7 @@ import { createKontakt } from './kontakt';
 import { createKostueme } from './kostuem';
 import { createReiseKostuem } from './reiseKostuem';
 import { createKrone } from './krone';
+import { LOOK } from '../../look/shared';
 import { createLoeser, type Loeser, type Zusatz } from './loeser';
 import { createModell, ladeFigur } from './modell';
 import { boardFlipRotation } from './poses';
@@ -67,6 +69,7 @@ export function createSkaterView(board: BoardConfig, gold = false, kleid: string
   brett.name = 'brett';
   brett.add(boardModel.group);
   rahmen.add(brett);
+  const wurf = createBrettWurf(group, brett, boardModel.group, boardModel.fahrwerk);
   const krone = createKrone();
   krone.group.position.set(0, KRONE_HOCH, KRONE_VOR);
   krone.group.rotation.set(-0.1, 0, 0.13);
@@ -210,7 +213,7 @@ export function createSkaterView(board: BoardConfig, gold = false, kleid: string
 
     // Aus dem Kopfkreisel dreht er auf dem kürzesten Weg zurück nach vorn.
     if (k.pose !== 'bail' && k.poseVariant === 'disco_headspin') kreisel = (kreisel + s * KREISEL_RAD_S * dt) % (Math.PI * 2);
-    else if (k.poseVariant === 'flat_halfcab') kreisel = s * Math.PI * 2 * stufe(0.05, 0.95, k.flipPhase);
+    else if (k.poseVariant === 'flat_halfcab' || (k.poseVariant === 'flat_onefoot' && k.flipId === 'impossible')) kreisel = s * Math.PI * 2 * stufe(0.05, 0.95, k.flipPhase);
     else kreisel = Math.abs(kreisel) < 1e-3 ? 0 : (kreisel - Math.round(kreisel / (Math.PI * 2)) * Math.PI * 2) * Math.exp(-dt * 7);
     l.wurzel.rotation.y = kreisel;
     kostueme.update(istSturz ? null : k.poseVariant, s, dt);
@@ -219,12 +222,16 @@ export function createSkaterView(board: BoardConfig, gold = false, kleid: string
     modell.muster(kostueme.stoff);
     modell.hocke(l.hocke[0], l.hocke[1]);
     rahmen.updateMatrixWorld(true);
+    wurf.update(k, zuFuss(k), istSturz ? 0 : s * z.lenk * (Math.PI / 180), dt);
+    brett.updateMatrixWorld(true);
     brett.matrixWorld.decompose(a, q, b);
     if (zuFuss(k)) {
       a.set(k.pos.x, k.pos.y + DECK_STACK_HEIGHT, k.pos.z);
       q.copy(wurzelQ);
     }
     kontakt.update(k, a, q);
+    LOOK.lookFigur.value.set(a.x, a.y, a.z, rahmen.visible && group.visible ? 1 : 0);
+    l.knochen.head.getWorldPosition(LOOK.lookFigurK.value);
     poseAlt = k.pose;
     erst = false;
   };
@@ -251,7 +258,7 @@ export function createSkaterView(board: BoardConfig, gold = false, kleid: string
     rahmen,
     brett,
     get triangles() {
-      return modell.triangles + boardModel.triangles;
+      return modell.triangles + boardModel.triangles + wurf.triangles;
     },
     get fertig() {
       return modell.fertig;
@@ -263,8 +270,10 @@ export function createSkaterView(board: BoardConfig, gold = false, kleid: string
     },
     dispose() {
       modell.dispose();
+      wurf.dispose();
       boardModel.dispose();
       kontakt.dispose();
+      LOOK.lookFigur.value.w = 0;
       krone.dispose();
       kostueme.dispose();
       reise.dispose();

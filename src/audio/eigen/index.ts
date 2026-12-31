@@ -22,7 +22,10 @@ import { clamp01, filter, gain, type Dest } from '../synth';
 /** Plant seine Töne ab d.t und liefert die Dauer in Sekunden. kraft 0..1, ton = Halbtöne oder Nummer. */
 export type Klangbau = (d: Dest, kraft: number, ton: number) => number;
 
-const KLAENGE: Readonly<Record<string, Klangbau>> = { ...KRONENTURM_KLAENGE, ...NORTHSIDE_KLAENGE, ...KOHPHANGAN_KLAENGE, ...STAHLWERK_KLAENGE, ...ARROYO_KLAENGE, ...ULUWATU_KLAENGE, ...GALLERIA_KLAENGE, ...CANGGU_KLAENGE, ...REGENBOGEN_KLAENGE, ...SRITHANU_KLAENGE, ...UBUD_KLAENGE, ...WESTSIDE_KLAENGE, ...REISEN_KLAENGE };
+const KLAENGE: Record<string, Klangbau> = { ...KRONENTURM_KLAENGE, ...NORTHSIDE_KLAENGE, ...KOHPHANGAN_KLAENGE, ...STAHLWERK_KLAENGE, ...ARROYO_KLAENGE, ...ULUWATU_KLAENGE, ...GALLERIA_KLAENGE, ...CANGGU_KLAENGE, ...REGENBOGEN_KLAENGE, ...SRITHANU_KLAENGE, ...UBUD_KLAENGE, ...WESTSIDE_KLAENGE, ...REISEN_KLAENGE };
+
+/** Klänge, die erst mit einem nachgeladenen Teil kommen (src/mehr/). */
+export const mehrKlaenge = (k: Readonly<Record<string, Klangbau>>): void => void Object.assign(KLAENGE, k);
 
 export class Eigenklang {
   private belegt: number[] = [];

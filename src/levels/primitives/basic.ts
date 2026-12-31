@@ -51,8 +51,8 @@ export function buildGround(p: GroundPrim, ctx: PrimCtx): void {
 // ---------------------------------------------------------------------------------------------
 
 export function buildBox(p: BoxPrim, ctx: PrimCtx): void {
-  const side = styleOf(p, ctx, 'wall', 'solid');
-  const top = styleOf(p, ctx, 'surface', 'solid');
+  const bild = p.bild === false ? { render: false } : {}, side = styleOf(p, ctx, 'wall', 'solid', bild);
+  const top = styleOf(p, ctx, 'surface', 'solid', bild);
   solidBox(ctx, side, p.rect, p.y0, p.y0 + p.height, { top, bottom: p.y0 > 0.05 });
 }
 

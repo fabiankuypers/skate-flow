@@ -51,6 +51,13 @@ export const WELTEN: Readonly<Partial<Record<MapId, Welt>>> = {
       { id: 'S-W01', name: 'Wimpelleine', rail: 'S-WIMPEL' }, { id: 'S-W02', name: 'Bambusseil', rail: 'S-BAMBUS' }, { id: 'S-GONG', name: 'Großer Gong' }, { id: 'S-W04', name: 'Lianenseil', rail: 'S-LIANE' }, { id: 'S-KUPPEL', name: 'Dampfkuppel' },
     ],
   },
+  laternenbucht: {
+    satz: 'Der Drache trägt dich vom Tempel ans Meer, und eine Riesenlaterne hebt dich wieder hinauf.',
+    beute: 'Die kleinen Laternen bringen beim Lichterfest Glück.',
+    stationen: [
+      { id: 'V-W01', name: 'Drachenseil', rail: 'V-DRACHENLEINE' }, { id: 'V-W03', name: 'Laternenseil', rail: 'V-LATERNENSEIL' }, { id: 'V-W04', name: 'Höhlentau', rail: 'V-HOEHLENTAU' }, { id: 'V-LATERNE2', name: 'Riesenlaterne am Karst' }, { id: 'V-W02', name: 'Bambusleitung', rail: 'V-BAMBUS' },
+    ],
+  },
   canggu: {
     satz: 'Das ganze Dorf baut an einem Drachen, und der Wind trägt dich im Kreis.',
     beute: 'Die Kokosnüsse schüttelt der Wind herunter.',

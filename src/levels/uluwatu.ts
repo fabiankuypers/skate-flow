@@ -12,6 +12,7 @@ import { mitWelt } from './weit/basis';
 import { ULUWATU_WEIT } from './weit/uluwatu';
 import { xzy } from '../core/math';
 import type { GoalCondition, GoalDef } from '../data/goals';
+import { mitParkinseln } from './parkinseln';
 import type { BoxPrim, GapDef, LevelDef, Primitive, RailDef } from './types';
 
 const solid = (id: string, x0: number, z0: number, x1: number, z1: number, top: number, extra: Partial<BoxPrim> = {}): BoxPrim =>
@@ -138,4 +139,4 @@ const PARK: LevelDef = {
   feeds: [],
 };
 
-export const ULUWATU = mitAnschluss(mitWelt(PARK, ULUWATU_WEIT));
+export const ULUWATU = mitParkinseln(mitAnschluss(mitWelt(PARK, ULUWATU_WEIT)));

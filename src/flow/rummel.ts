@@ -20,6 +20,8 @@ const EFFEKTE: readonly EffektId[] = ['mond', 'magnet', 'riese', 'turbo', 'gold'
 export class Rummelplatz {
   private readonly zug;
   private readonly weg: Float64Array;
+  /** x und z aller Stücke hintereinander: Fast alle liegen weit weg, und das steht hier ohne Umweg über die Objekte. */
+  private readonly orte: Float64Array;
   private readonly kistenWeg: Float64Array;
   private kette = 0;
   private ketteBis = -1;
@@ -71,6 +73,7 @@ export class Rummelplatz {
     this.zug = beutezug(level, leer ? 'leer' : crazy);
     this.jagd = level.def.id === 'ubud' && this.zug.stuecke.length > 0;
     this.weg = new Float64Array(this.zug.stuecke.length);
+    this.orte = Float64Array.from(this.zug.stuecke.flatMap((b) => [b.pos.x, b.pos.z]));
     this.kistenWeg = new Float64Array(this.zug.kisten.length);
     this.stationen = this.zug.stuecke.length > 0 ? weltOf(level.def.id)?.stationen ?? [] : [];
     this.pegel = crazy ? T.F_WAHN_START : 0;
@@ -228,19 +231,14 @@ export class Rummelplatz {
     const magnet = this.effekt === 'magnet', riese = this.effekt === 'riese';
     const rs = magnet ? T.F_MAGNET_R : riese ? T.F_BEUTE_R * 2 : T.F_BEUTE_R, rk = riese ? T.F_KREMPEL_R * 2.6 : T.F_KREMPEL_R;
     if (tick > this.ketteBis) this.kette = 0;
+    const orte = this.orte, weit = Math.max(rs * rs, rk * rk);
     this.zug.stuecke.forEach((b, i) => {
-      if (this.weg[i]! > tick) return;
+      const wx = orte[2 * i]! - pos.x, wz = orte[2 * i + 1]! - pos.z;
+      if (wx * wx + wz * wz > weit || this.weg[i]! > tick) return;
       const s = b.art === 'stueck', r = s ? rs : rk, dx = b.pos.x - pos.x, dz = b.pos.z - pos.z, dy = b.pos.y - pos.y - (s ? 0.9 : 0);
       if (dx * dx + dz * dz > r * r || Math.abs(dy) > (s ? Math.max(1.5, r * 0.8) : riese ? 2.5 : 1.1) || !alive) return;
       if (!s && speed < 2) return;
-      this.weg[i] = tick + T.F_BEUTE_WIEDER_S * hz;
-      this.kette += 1;
-      this.ketteBis = tick + T.F_KETTE_S * hz;
-      const punkte = s ? T.F_BEUTE_PUNKTE * Math.min(10, this.kette) : T.F_KREMPEL_PUNKTE;
-      this.score.extra(punkte);
-      this.fuelle(s ? T.F_WAHN_BEUTE : T.F_WAHN_KREMPEL);
-      if (s && this.jagd) { if (this.koenig) this.staune(T.F_KOENIG_BANANE, tick, pos, hz); else this.bananen = Math.min(this.ziel, this.bananen + 1); }
-      this.emit({ type: 'beute', tick, art: b.art, index: i, kette: this.kette, punkte, speed, pos: { ...b.pos } });
+      this.nimm(i, tick, hz, speed, pos);
     });
     this.zug.kisten.forEach((k, i) => {
       if (this.kistenWeg[i]! > tick || !alive || Math.hypot(k.x - pos.x, k.z - pos.z) > T.F_KISTE_R || Math.abs(k.y + T.F_KISTE_HOCH - pos.y - 1) > 0.95) return;
@@ -281,6 +279,33 @@ export class Rummelplatz {
       this.sofort = false;
       this.beginne(this.waehle(this.nr), T.F_WAHN_S, tick, hz, pos);
     }
+  }
+
+  /** Zu Fuß mit dem Brett zugeschlagen: Aller Krempel vor ihm in Reichweite fliegt davon. true = etwas getroffen. */
+  schlage(tick: number, hz: number, pos: Vec3, dir: Vec3): boolean {
+    let traf = false;
+    const cos = Math.cos((T.F_SCHLAG_GRAD * Math.PI) / 180), l = Math.hypot(dir.x, dir.z) || 1;
+    this.zug.stuecke.forEach((b, i) => {
+      const dx = b.pos.x - pos.x, dz = b.pos.z - pos.z, d = Math.hypot(dx, dz);
+      if (b.art !== 'krempel' || this.weg[i]! > tick || d > T.F_SCHLAG_M || Math.abs(b.pos.y - pos.y) > 1.1) return;
+      if (d > 0.4 && (dx * dir.x + dz * dir.z) / (d * l) < cos) return;
+      this.nimm(i, tick, hz, T.F_SCHLAG_TEMPO, pos);
+      traf = true;
+    });
+    return traf;
+  }
+
+  /** Stück i ist eingesammelt oder weggeräumt: Kette, Punkte, Leiste und Meldung. */
+  private nimm(i: number, tick: number, hz: number, speed: number, pos: Vec3): void {
+    const b = this.zug.stuecke[i]!, s = b.art === 'stueck';
+    this.weg[i] = tick + T.F_BEUTE_WIEDER_S * hz;
+    this.kette += 1;
+    this.ketteBis = tick + T.F_KETTE_S * hz;
+    const punkte = s ? T.F_BEUTE_PUNKTE * Math.min(10, this.kette) : T.F_KREMPEL_PUNKTE;
+    this.score.extra(punkte);
+    this.fuelle(s ? T.F_WAHN_BEUTE : T.F_WAHN_KREMPEL);
+    if (s && this.jagd) { if (this.koenig) this.staune(T.F_KOENIG_BANANE, tick, pos, hz); else this.bananen = Math.min(this.ziel, this.bananen + 1); }
+    this.emit({ type: 'beute', tick, art: b.art, index: i, kette: this.kette, punkte, speed, pos: { ...b.pos } });
   }
 
   view(tick: number, hz: number): Pick<SimSnapshot, 'wahn' | 'koenig' | 'runde' | 'effekt' | 'beute' | 'kisten'> {

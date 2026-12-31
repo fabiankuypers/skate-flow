@@ -38,8 +38,12 @@ export class Form {
     o.b = this.puls;
   }
 
+  /** Bunte Quader mit einem Drittel der Dreiecke: für Dinge, die zu Dutzenden im Bild stehen. */
+  sparsam = false;
   /** Kugel oder Ei. e < 1 macht daraus einen Quader mit runden Kanten. */
-  kugel(x: number, y: number, z: number, rx: number, ry: number, rz: number, f: Wert<string>, l: Wert<number> = 0, n = 16, m = 24, e = 1): this {
+  kugel(x: number, y: number, z: number, rx: number, ry: number, rz: number, f: Wert<string>, l: Wert<number> = 0, n0?: number, m0?: number, e = 1): this {
+    // Ohne Angabe so fein, wie die Größe es braucht; bemalte Körper bleiben fein, weil die Farbe an den Ecken hängt
+    const g = typeof f === 'string' && typeof l === 'number' ? Math.max(rx, ry, rz) : 9, n = n0 ?? (g < 0.09 ? 6 : g < 0.25 ? 9 : g < 0.7 ? 12 : 16), m = m0 ?? (g < 0.09 ? 9 : g < 0.25 ? 14 : g < 0.7 ? 18 : 24);
     this.netz.gitter(n, m, (u, v, o) => {
       const a = u * Math.PI, b = v * TAU, s = hoch(Math.sin(a), e);
       o.x = x + rx * s * hoch(Math.sin(b), e); o.y = y + ry * hoch(Math.cos(a), e); o.z = z + rz * s * hoch(Math.cos(b), e);
@@ -49,7 +53,10 @@ export class Form {
   }
 
   quader(x: number, y: number, z: number, hx: number, hy: number, hz: number, f: Wert<string>, l: Wert<number> = 0, e = 0.22): this {
-    return this.kugel(x, y, z, hx, hy, hz, f, l, 14, 28, e);
+    if (typeof f !== 'string' || typeof l !== 'number' || e > 0.5) return this.kugel(x, y, z, hx, hy, hz, f, l, this.sparsam ? 8 : 14, this.sparsam ? 16 : 28, e);
+    const rund = (1 - 0.5 ** (e / 2)) / 0.293, kante = 1.5 * rund * Math.min(hx, hy, hz), r = (h: number): number => Math.min(rund * h, kante);
+    this.netz.kasten([x, y, z], [hx, hy, hz], [r(hx), r(hy), r(hz)], farbe(f), l, this.puls);
+    return this;
   }
 
   /** Schlauch durch die Glieder, Enden rund geschlossen. u läuft längs, v rundherum. bezug = Richtung des Halbmessers r. */
@@ -95,16 +102,38 @@ export class Form {
   }
 }
 
+/** Alterung des Lacks: Regenfahnen, matte Stellen, feine Kratzer, dunkle Unterseite. Ohne das wirken die Riesen wie Spielzeug. */
+const RIESEN_LACK = /* glsl */ `{
+  vec3 rn = normalize( vLookN );
+  vec2 rp = abs( rn.y ) > 0.6 ? vRuhe.xz : vec2( vRuhe.x + vRuhe.z, vRuhe.y );
+  float grob = texture2D( lookNoise, rp / 11.0 ).g, fein = texture2D( lookNoise, rp / 1.9 ).r, lauf = texture2D( lookNoise, vec2( rp.x / 2.6, rp.y / 13.0 ) ).g;
+  float regen = smoothstep( 0.52, 0.8, lauf ) * ( 1.0 - abs( rn.y ) ), matt = smoothstep( 0.45, 0.75, grob );
+  diffuseColor.rgb *= ( 0.86 + 0.26 * grob ) * ( 1.0 - 0.13 * regen ) * ( 0.94 + 0.12 * fein ) * mix( 0.72, 1.0, smoothstep( -0.9, 0.1, rn.y ) );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.5, 0.2 ) ) ) * vec3( 1.0, 0.95, 0.86 ), 0.12 + 0.12 * regen );
+  lkRough = clamp( lkRough + 0.24 * ( matt - 0.4 ) + 0.18 * regen, 0.16, 0.9 );
+  // Naht und Falten: Die Körper sind aus verschweißten Bahnen genäht. An der Naht zieht sich die Haut zusammen, darin sitzt Schmutz.
+  float laengs = ( abs( rn.x ) > abs( rn.z ) ? vRuhe.z : vRuhe.x ) / 2.35, ab = ( fract( laengs ) - 0.5 ) * 2.35, aaN = fwidth( laengs ) * 2.35;
+  float nah = smoothstep( 0.4, 0.05, aaN ), naht = ( 1.0 - smoothstep( 0.02, 0.045 + aaN, abs( ab ) ) ) * nah, zug = exp( - abs( ab ) * 4.2 ) * nah;
+  float falte = texture2D( lookNoise, vec2( ab * 0.22, vRuhe.y / 0.62 + floor( laengs ) * 0.37 ) ).r - 0.5;
+  diffuseColor.rgb *= ( 1.0 - 0.42 * naht ) * ( 1.0 - 0.16 * zug * ( 0.5 + falte ) );
+  // Oben ausgeblichen und staubig, unten satt
+  float sonne = smoothstep( 0.1, 1.0, rn.y ) * ( 0.5 + 0.7 * grob );
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.82 + vec3( 0.13, 0.125, 0.11 ), 0.26 * sonne );
+  lkRough = clamp( lkRough - 0.1 + 0.3 * sonne + 0.2 * naht, 0.14, 0.9 );
+  // Kein Relief über lkNxy: Diese Körper haben keine Texturkoordinaten, es bliebe ohne Wirkung
+}`;
+
 export interface Riesenhaut { readonly m: MeshStandardMaterial; readonly puls: IUniform<number> }
 
-/** Anstrich aller Riesen einer Karte: glatter Lack, Eigenlicht aus der Form, heller Rand gegen den Nachthimmel. */
-export function riesenhaut(b: Buehne, rauh = 0.42): Riesenhaut {
-  const puls = { value: 0 };
+/** Anstrich aller Riesen einer Karte: lackierter Glasfaserkörper mit Schmutz und Nähten. Eigenlicht nur nachts oder im Takt der Freude. */
+export function riesenhaut(b: Buehne, rauh = 0.42, eigen = 0.22, metall = 0): Riesenhaut {
+  const puls = { value: 0 }, uEigen = { value: eigen };
   const m = haut(b, 'riese', {
-    uniforms: { uPuls: puls }, pars: 'uniform float uPuls;', rauh, korn: 6, dunst: 0.3,
+    uniforms: { uPuls: puls, uEigen }, pars: 'uniform float uPuls; uniform float uEigen;', rauh, metall, korn: 6, dunst: 0.7,
+    farbe: RIESEN_LACK,
     leuchten: /* glsl */ `{
       float rand = pow( max( 0.0, 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) ) ), 2.5 );
-      totalEmissiveRadiance += diffuseColor.rgb * ( vAkt.x * ( 1.0 + vAkt.y * uPuls ) + 0.1 + 0.5 * rand );
+      totalEmissiveRadiance += diffuseColor.rgb * ( vAkt.x * smoothstep( 0.3, 0.8, vAkt.x ) * ( uEigen + vAkt.y * uPuls * 0.6 ) + 0.08 * uEigen + 0.35 * uEigen * rand );
     }`,
   });
   return { m, puls };
@@ -117,6 +146,7 @@ export function glied(b: Buehne, h: Riesenhaut, in_: Group, bau: (f: Form) => vo
   const e = stelle(b, f.netz.geo(new BufferGeometry()), h.m, g);
   e.name = 'wahrzeichen';
   e.frustumCulled = true;
+  e.castShadow = true;
   g.position.set(x, y, z);
   in_.add(g);
   return g;
@@ -209,15 +239,18 @@ export function umzug(g: Group, b: Buehne, l: Laune, stuecke: readonly Group[], 
   });
 }
 
+/** Anteil der Lichtshow im Alltag: kaum zu sehen, erst die Freude über eine Kombo dreht sie auf. */
+const LICHTSHOW_RUHE = 0.1;
+
 /**
  * Lichtshow: alle Fahrflächen bekommen bewegtes Licht. farbe ist GLSL und schreibt vec3 c (nur addiert) aus vP (Ort), vN, uT, uTakt, uFreude.
  * Das Licht bleibt so schwach, dass Zielobjekte und Schatten lesbar sind.
  */
 export function lichtshow(b: Buehne, built: BuiltLevel, l: Laune, name: string, farbe: string, pars = '', uni: Uni = {}): Uni {
-  const u: Uni = { uT: { value: 0 }, uTakt: { value: 0 }, uFreude: { value: 0 }, uFahrer: { value: new Vector3() }, ...uni };
+  const u: Uni = { uT: { value: 0 }, uTakt: { value: 0 }, uFreude: { value: 0 }, uKraft: { value: 0 }, uFahrer: { value: new Vector3() }, ...uni };
   stelle(b, lichthaut(built, 0.02), schein(`licht-${name}`, u, LICHTHAUT_VS, /* glsl */ `
     uniform sampler2D lookNoise;
-    uniform float uT, uTakt, uFreude, lookFogDensity;
+    uniform float uT, uTakt, uFreude, uKraft, lookFogDensity;
     uniform vec3 uFahrer;
     varying vec3 vP;
     varying vec3 vN;
@@ -234,10 +267,10 @@ export function lichtshow(b: Buehne, built: BuiltLevel, l: Laune, name: string, 
       ${farbe}
       }
       float d = distance( vP, cameraPosition );
-      gl_FragColor = vec4( c * exp( - lookFogDensity * lookFogDensity * d * d ), 0.0 );
+      gl_FragColor = vec4( c * uKraft * exp( - ( lookFogDensity * lookFogDensity * d * d + 0.00045 * max( d - 120.0, 0.0 ) ) ), 0.0 );
     }`), undefined, 1).name = 'wahrzeichen';
   b.jeBild((t) => {
-    u.uT!.value = t % 3600; u.uTakt!.value = l.takt; u.uFreude!.value = l.freude;
+    u.uT!.value = t % 3600; u.uTakt!.value = l.takt; u.uFreude!.value = l.freude; u.uKraft!.value = LICHTSHOW_RUHE + ( 0.75 - LICHTSHOW_RUHE ) * l.freude;
     (u.uFahrer!.value as Vector3).set(RUMMEL.x, RUMMEL.y, RUMMEL.z);
   });
   return u;

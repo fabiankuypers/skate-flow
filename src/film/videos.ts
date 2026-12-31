@@ -5,14 +5,29 @@ import { TUNING } from '../core/tuning';
 import type { Stage } from '../app/stage';
 import type { FilmTon } from '../audio/filmTon';
 import { ZEILEN } from '../story/drehbuch';
+import { GESPRAECH_SAETZE } from '../story/gespraeche';
 import type { FilmId } from './filme';
 import type { FilmAnzeige, FilmLauf } from './regie';
 
 export interface Teil {
   readonly datei: string;
   readonly zeilen: readonly { readonly start: number; readonly ende: number; readonly id: string }[];
+  /** Danach spielen die Spielfiguren weiter (kurz.json, Feld ab). */
+  readonly weiter?: 1;
 }
-export const VIDEOS: Partial<Record<FilmId, readonly Teil[]>> = {
+/** Stationen ab Kapitel 5: Ihr Video spricht die Sätze aus story/gespraeche.ts. Fehlt es, kommt das Gespräch mit Porträts. In Kapitel 8 laufen auch vor Aufträgen und Turnieren Filme. */
+export type StationsFilm = 'K5_S01' | 'K5_S02' | 'K5_S03' | 'K6_S01' | 'K6_S02' | 'K6_S03' | 'K7_S01' | 'K7_S02' | 'K8_S01' | 'K8_S02' | 'K8_S03' | `K8_${'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'TH' | 'TF1' | 'TF2'}`;
+export type VideoId = FilmId | StationsFilm;
+export const stationsFilm = (id: string): StationsFilm | null => (/^K[5-8]_/.test(id) && VIDEOS[id as StationsFilm]?.length ? (id as StationsFilm) : null);
+const SAETZE = { ...ZEILEN, ...Object.fromEntries(GESPRAECH_SAETZE.map((s) => [s.id, s])) };
+
+let geladen: Promise<void> | null = null;
+/** Die Filme ab Kapitel 5 stehen in public/film/stationen.json, nicht im Code (Größenlimit). Leer oder nicht ladbar: Es bleibt beim Gespräch mit Porträts. */
+export const ladeStationsfilme = (): Promise<void> => (geladen ??= fetch(`${import.meta.env.BASE_URL}film/stationen.json`, { cache: 'no-cache', signal: AbortSignal.timeout(6000) })
+  .then(async (r) => { if (r.ok) Object.assign(VIDEOS, await r.json()); })
+  .catch((err: unknown) => { geladen = null; console.warn('Skate Flow: Filmliste', err); }));
+
+export const VIDEOS: Partial<Record<VideoId, readonly Teil[]>> = {
   K2_S03: [
     {
       datei: 'K2_S03-f.mp4',
@@ -259,7 +274,8 @@ export const VIDEOS: Partial<Record<FilmId, readonly Teil[]>> = {
   ],
 };
 interface Station {
-  readonly id: FilmId;
+  /** Ein Video, ein Film aus filme.ts oder eine Station mit kurzem Gespräch (kurz.ts). */
+  readonly id: string;
   readonly stage: Stage;
   readonly anzeige: FilmAnzeige & { bild(element: HTMLElement | null): void };
   readonly ton: FilmTon | null;
@@ -268,13 +284,15 @@ const pfad = (s: string) => new URL(import.meta.env.BASE_URL + s, document.baseU
 
 async function ersatz(opts: Station): Promise<FilmLauf> {
   const [{ FILME }, { createFilm }] = await Promise.all([import('./filme'), import('./regie')]);
-  return createFilm({ ...opts, film: FILME[opts.id] });
+  const film = opts.id in FILME ? FILME[opts.id as FilmId] : await (await import('./kurz')).ladeKurzfilm(opts.id);
+  if (!film) throw new Error(`Film ${opts.id} fehlt`);
+  return createFilm({ ...opts, film });
 }
 
 /** Nur die aktuelle Station lädt Medien. Auch während play() oder eines Stalls bleibt Skip bedienbar. */
 export async function filmStation(opts: Station): Promise<FilmLauf> {
   const { anzeige, ton, id } = opts,
-    teile = VIDEOS[id];
+    teile = VIDEOS[id as VideoId];
   if (!teile?.length) return ersatz(opts);
   const v = document.createElement('video');
   v.playsInline = true;
@@ -308,12 +326,19 @@ export async function filmStation(opts: Station): Promise<FilmLauf> {
     anzeige.zeile(null);
     trenne?.();
   };
-  function fehler() {
+  // Die Fortsetzung lädt, während das Video läuft.
+  let folge: Promise<FilmLauf> | null = null,
+    wartet = false;
+  const fehler = () => {
+    if (teile[teile.length - 1]!.weiter) abbruch(new Error('Video ' + id));
+    else uebernimm(() => ersatz(opts));
+  };
+  function uebernimm(film: () => Promise<FilmLauf>) {
     if (weg || ende || wechselt) return;
     wechselt = true;
     stopp();
     anzeige.blende(1);
-    void ersatz(opts)
+    void film()
       .then((f) => {
         if (weg || ende) {
           f.dispose();
@@ -329,6 +354,11 @@ export async function filmStation(opts: Station): Promise<FilmLauf> {
     const i = ++n,
       teil = teile?.[i];
     anzeige.zeile(null);
+    const f = folge;
+    if (!teil && f) {
+      uebernimm(() => f);
+      return;
+    }
     if (!teil) {
       ende = true;
       v.pause();
@@ -361,7 +391,13 @@ export async function filmStation(opts: Station): Promise<FilmLauf> {
       if (ende) {
         schwarz = Math.min(1, schwarz + dt / TUNING.STORY_FILMBLENDE_S);
         anzeige.blende(schwarz);
-        if (schwarz === 1) fertigMelden();
+        if (schwarz < 1) return;
+        // Übersprungen, während die Fortsetzung noch lädt: Erst danach darf das Spiel seine eigene Karte aufbauen.
+        const f = folge;
+        folge = null;
+        if (f) void f.then((q) => q.dispose(), () => undefined).then(fertigMelden);
+        else if (!wartet) fertigMelden();
+        wartet = !!f || wartet;
         return;
       }
       if (wechselt) return;
@@ -376,9 +412,13 @@ export async function filmStation(opts: Station): Promise<FilmLauf> {
       }
       if (v.readyState < 2) return;
       schwarz = Math.max(0, schwarz - dt / TUNING.STORY_FILMBLENDE_S);
+      if (!folge && !schwarz && teile[teile.length - 1]!.weiter) {
+        folge = ersatz(opts);
+        folge.catch(() => undefined);
+      }
       anzeige.blende(schwarz);
       const z = teile[n]?.zeilen.find((q) => q.start <= t && t < q.ende);
-      anzeige.zeile(z ? (ZEILEN[z.id] ?? null) : null);
+      anzeige.zeile(z ? (SAETZE[z.id] ?? null) : null);
     },
     weiter() {
       if (ende || (wechselt && !lauf)) return;
@@ -401,6 +441,7 @@ export async function filmStation(opts: Station): Promise<FilmLauf> {
     dispose() {
       weg = true;
       lauf?.dispose();
+      if (!wechselt) void folge?.then((f) => f.dispose(), () => undefined);
       stopp();
       fertigMelden();
     },

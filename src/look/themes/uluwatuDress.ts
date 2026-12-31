@@ -4,12 +4,13 @@
  * ULU_SPUREN sind die Fahrlinien aus tests/flow/routes/uluwatu.ts; alles Feste hält Abstand dazu (tests/lookBali.test.ts).
  */
 
+import { dickicht } from '../weit/dickicht';
 import type { BuiltLevel } from '../../levels/types';
 import { EAST, Frame, NORTH, SOUTH, WEST, type Kit, type P3, type Tint } from '../kit';
 import { rng } from '../noise';
 import { bale, beanbag, cargo, foodCart, lampion, leaningBoards, lightChain, pennants, rampWear, ropeCoil, scooter, stains, type Quarter } from '../ortBau';
 import {
-  agave, brettstapel, carpet, grasfranse, hausseite, jukung, kaktus, korb, hauch, laneField, malerplatz, rund, steilwand, strauch, strecke, surfer, topf, wob,
+  agave, brettstapel, carpet, grasfranse, hausseite, jukung, korb, hauch, laneField, malerplatz, rund, steilwand, strauch, strecke, surfer, topf, wegleuchten, wob,
   type Field, type Lane, type Rect4,
 } from '../ortBauBali';
 import { baliAufsteller, baliMural, baliQuad, baliRamp, baliSign } from '../ortKunstBali';
@@ -46,10 +47,11 @@ const Q = (facing: Quarter['facing'], foot: number, y: number, r = 3): Quarter =
 
 /** Trockener Boden neben dem Weg: heller Korallensand, darauf Grasinseln und Halme. */
 function trocken(k: Kit, r: Rect4, y: number, f: Field, seed: number, gras = 0.9): void {
+  if (seed < 20) wegleuchten(k, r, y, f);
   const q = rng(seed * 71 + 3), g: Field = (x, z) => f(x, z) + wob(x, z, 0.32);
   carpet(k, 'cobble', r, y + 0.003, (x, z) => g(x, z) + 0.95, { res: 1.1, tint: '#fff2dc' });
   carpet(k, 'coralGround', r, y + 0.007, (x, z) => g(x, z) + 0.2, { res: 1.1, tint: '#ffffff', edge: (a, b) => { if (q() < 0.4) tuft(k, (a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2, 0.2 + q() * 0.22, Math.floor(q() * 900), q() < 0.5 ? 'grass' : 'grassGreen'); } });
-  carpet(k, 'grass', r, y + 0.011, (x, z) => g(x, z) - gras + wob(x * 1.7, z * 1.7, 0.5), { res: 1.1, edge: (a, b) => { if (q() < 0.4) tuft(k, (a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2, 0.25 + q() * 0.25, Math.floor(q() * 900), 'grass'); } });
+  carpet(k, 'grass', r, y + 0.011, (x, z) => g(x, z) - gras + wob(x * 1.7, z * 1.7, 0.5), { res: 1.1, tint: '#d6e6a4', edge: (a, b) => { if (q() < 0.4) tuft(k, (a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2, 0.25 + q() * 0.25, Math.floor(q() * 900), 'grass'); } });
   // Hohes trockenes Gras in Büscheln
   for (let i = 0; i < (r[2] - r[0]) * (r[3] - r[1]) * 0.42; i++) {
     const x = r[0] + q() * (r[2] - r[0]), z = r[1] + q() * (r[3] - r[1]);
@@ -70,14 +72,15 @@ function wehen(k: Kit, r: Rect4, y: number, seed: number, n: number): void {
 
 /** Trockenes Grün und Steine verstreut. */
 function garten(k: Kit, r: Rect4, y: number, f: Field, n: number, seed: number, min = 0.9): void {
+  dickicht(k, r, y, f, seed, { abstand: 2.5, min: min + 0.1, dicht: 0.62, baum: 3.4, ton: [1.04, 1, 0.78] });
   const q = rng(seed * 131 + 11);
   for (let i = 0, t = 0; i < n && t < n * 14; t++) {
     const x = r[0] + (r[2] - r[0]) * q(), z = r[1] + (r[3] - r[1]) * q();
     if (f(x, z) < min) continue;
     i++;
     const e = q(), s = seed * 50 + i;
-    if (e < 0.24) agave(k, x, y, z, 0.6 + q() * 0.5, s);
-    else if (e < 0.42) kaktus(k, x, y, z, 0.9 + q() * 1.5, s);
+    if (e < 0.09) agave(k, x, y, z, 0.6 + q() * 0.5, s);
+    else if (e < 0.48) strauch(k, x, y, z, 0.9 + q() * 0.9, s, 'broad');
     else if (e < 0.62) boulder(k, x, y - 0.05, z, 0.25 + q() * 0.5, s, 'limestone');
     else strauch(k, x, y, z, 0.7 + q() * 0.7, s, e > 0.9 ? 'bougain' : 'broad');
   }
@@ -192,7 +195,7 @@ function restaurant(k: Kit): void {
 function strand(k: Kit): void {
   // Sand neben den Betonwegen, am Rand dünn verweht
   const g: Field = (x, z) => F(x, z) + 0.7 + wob(x, z, 0.4);
-  carpet(k, 'sand', [7, 131, 113, 166], 0.006, g, { res: 1.1, tint: '#efe0c4' });
+  carpet(k, 'sand', [7, 131, 113, 166], 0.006, g, { res: 1.1, tint: '#fff0d6' });
   const r = rng(77);
   for (let i = 0; i < 60; i++) { const x = 8 + r() * 104, z = 131 + r() * 35; if (g(x, z) > 0.3 && g(x, z) < 2.4) tuft(k, x, 0, z, 0.25 + r() * 0.3, i, 'grass'); }
   wehen(k, [9, 132, 111, 162], 0, 3, 46);
@@ -232,7 +235,7 @@ function rinne(k: Kit): void {
       // Unter und auf den Grindkanten bleibt die Luft frei
       if (y > 0 && z > z1 - 2.6 && (i === 1 || i === 3 || i === 5)) continue;
       if (F(x, z) < s * 0.95 - 0.3) continue;
-      boulder(k, x, y - 0.15, z, s, i * 40 + Math.round(z * 3) + (e > 0 ? 7 : 0), 'limestone');
+      boulder(k, x, y - 0.15 - 0.12 * s, z, s, i * 40 + Math.round(z * 3) + (e > 0 ? 7 : 0), 'limestone');
       if (r() < 0.35) strauch(k, x + e * 0.8, y, z + 0.5, 0.5 + r() * 0.4, Math.round(z * 5) + i, 'broad');
     }
   }
@@ -262,7 +265,7 @@ function waende(k: Kit): void {
     const r = rng(i * 91 + a);
     for (let x = a + 0.8; x < b - 0.8; x += 1.6 + r() * 2.4) {
       if (r() < 0.5) strauch(k, x, y0, z + 1.1, 0.5 + r() * 0.5, Math.round(x * 7), 'broad');
-      else agave(k, x, y0, z + 1.2, 0.5 + r() * 0.4, Math.round(x * 9));
+      else if (r() < 0.4) agave(k, x, y0, z + 1.2, 0.5 + r() * 0.4, Math.round(x * 9));
     }
   }
   // Aufstieg im Westen: Stützmauern mit Kakteen und Frangipani
@@ -346,10 +349,19 @@ function kueste(k: Kit): void {
   for (const [x, z, s] of [[-6, 146, 2], [-8.4, 150, 1.4], [-5, 157, 1.2], [-9.4, 160, 2.2], [-12, 154, 1], [-8, 168, 1.5], [128, 174, 2.4], [134, 178, 3], [124.6, 170.6, 1.4], [140, 184, 2.6], [122, 179, 0.9]] as const) boulder(k, x, -1, z, s, Math.round(x * 3 + z), 'limestone');
   // Höhere Steilküste im Osten bis zur Landspitze
   steilwand(k, [[196, 244], [168, 240], [152, 226], [146, 208], [143, 190], [134, 176], [126, 164], [124.4, 140], [125.6, 110], [124.2, 80], [125.8, 50], [124.4, 20], [126, -6], [123, -14]], -1.4, 13, 91, { amp: 3, notch: 2.4, nass: 0.4, gruen: 1.6, oben: ostHoehe });
-  for (let z = 232; z > -40; z -= 8) {
-    const x = (q: number): number => (q > 210 ? 168 - (226 - q) * 0.9 : q > 164 ? 128 + (q - 164) * 0.36 : 126.2), a = ostHoehe(0, z) - 0.3, b = ostHoehe(0, z - 8) - 0.3;
-    k.quad('grass', [[x(z), a, z], [ostKante(z), a - 0.6, z], [ostKante(z - 8), b - 0.6, z - 8], [x(z - 8), b, z - 8]], '#e6d49a', [0, z]);
+  // Die Kerbe zwischen Stützmauer und Findling liegt im Schatten: Dort wächst es dicht
+  for (const [z, y, s] of [[22, 4.4, 2.6], [25.4, 4.9, 3], [28.8, 4.2, 2.7], [27, 6.6, 2]] as const) for (const [q, e] of [[0, 0], [1, 0.7], [2, -0.6]] as const) k.fundus((['busch_a', 'busch_c', 'busch_d', 'busch_b'] as const)[(Math.round(z) + q) % 4]!, [123.3 + q * 0.35, y - 0.35 + q * 0.3, z + e * s * 0.45], { dreh: z * 53 + q * 120, mass: s * (0.95 - q * 0.14), farbe: [0.78, 0.86, 0.66], immer: true });
+  for (const z of [25, 31]) k.lamp([121.6, 6.4, z], k.nacht ? '#8fa8d8' : '#ffeccb', k.nacht ? 12 : 42, 11);
+  for (let z = 242; z > -40; z -= 4) {
+    const L = [[164, 126.2], [176, 133.4], [190, 142], [208, 144.8], [226, 150.4], [240, 166], [244, 178]] as const, x = (q: number): number => { if (q <= 164) return 126.2; const i = L.findIndex((e) => e[0] >= q), e = L[i]!, d = L[i - 1]!; return d[1] + ((e[1] - d[1]) * (q - d[0])) / (e[0] - d[0]); }, a = ostHoehe(0, z) - 0.3, b = ostHoehe(0, z - 4) - 0.3;
+    k.quad('grass', [[x(z), a, z], [ostKante(z), a - 0.6, z], [ostKante(z - 4), b - 0.6, z - 4], [x(z - 4), b, z - 4]], '#e6d49a', [0, z]);
   }
+  // Auch die Ostseite der Landzunge fällt als Fels ins Meer, am Rand wächst Gebüsch: Von oben sah man sonst eine messerscharfe Kante
+  const ostRand = Array.from({ length: 35 }, (_, i): [number, number] => [ostKante(-40 + i * 8) - 0.6, -40 + i * 8]);
+  steilwand(k, ostRand, -1.6, 13, 92, { amp: 3.4, notch: 2.6, cell: 3, pfeiler: 2.4, nass: 0.6, gruen: 1.3, oben: (x, z) => ostHoehe(x, z) - 0.7 });
+  for (let i = 0; i + 1 < ostRand.length; i++) greenBelt(k, ostRand[i]!, ostRand[i + 1]!, ostHoehe(0, ostRand[i]![1]) - 1, 1.7, 300 + i, 0.03);
+  // Die Sitzecke hinter der ersten Rampe lag nachts im Schwarzen
+  if (k.nacht) for (const [x, z, p] of [[116.2, -7.2, 100], [119.4, -3, 55], [122.6, 3.4, 32]] as const) k.lamp([x, T1 + 2.7, z], '#ffb870', p, 11);
   for (const [z0, z1, y] of [[-6, 38, T1], [38, 84, T2], [84, 130, T3], [130, 168, 0]] as const) k.quad('coralGround', [[119.98, y - 0.03, z1], [127, y - 0.03, z1], [127, y - 0.03, z0], [119.98, y - 0.03, z0]], '#ffffff', [0, z0]);
   for (const [z0, z1, y, i] of [[0, 37, T1, 1], [39, 83, T2, 2], [85, 129, T3, 3], [131, 165, 0, 4]] as const) garten(k, [120.8, z0, 123.4, z1], y, () => 9, 14, 90 + i);
   for (let z = 160; z > -10; z -= 10) greenBelt(k, [127.6, z], [127.6, z - 10], ostHoehe(0, z - 5) - 0.35, 8, 81 + z, 0.05);

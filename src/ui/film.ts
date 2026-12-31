@@ -5,7 +5,7 @@ import { untertitel } from '../story/zeilen';
 import { el, setClass, setStyle, setText } from './dom';
 
 /** Namen stehen nur bei Leuten, die man kennt; die Frau an der Anmeldung bleibt namenlos. */
-const NAMEN: Readonly<Record<Sprecher, string>> = { SUB: 'SUB', RUDI: 'RUDI', MIKA: 'MIKA', KAISER: 'KAISER', BREAKER: 'BREAKER', VAL: 'VAL', CASS: 'CASS', PITT: 'PITT', WANDA: 'WANDA', ANMELDUNG: '' };
+const NAMEN: Readonly<Record<Sprecher, string>> = { SUB: 'SUB', RUDI: 'RUDI', MIKA: 'MIKA', KAISER: 'KAISER', BREAKER: 'BREAKER', VAL: 'VAL', CASS: 'CASS', PITT: 'PITT', WANDA: 'WANDA', LIO: 'LIO', NINO: 'NINO', MAESTRO: 'MAESTRO', ANMELDUNG: '' };
 
 export function createFilmRahmen(layer: HTMLElement): FilmAnzeige & { bild(element: HTMLElement | null): void; hinweis(leiste: HTMLElement): void } {
   const wer = el('strong', 'kino__wer'), text = el('span', 'kino__text'), satz = el('p', 'kino__satz', wer, text), hinweis = el('div', 'kino__hinweis'), schwarz = el('div', 'kino__schwarz');

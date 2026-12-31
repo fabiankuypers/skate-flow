@@ -59,7 +59,9 @@ describe('N8AO darkening floor (polish round 2)', () => {
   it('the vendored compositer is rewritten to mix(pow(ao, intensity), 1, floor), once', () => {
     expect(dist).toContain('float finalAo = pow(texel.r, intensity);');
     const patched = patchCompositerShader(dist);
-    expect(patched).toContain('float finalAo = mix(pow(texel.r, intensity), 1.0, codeSkaterAoFloor);');
+    expect(patched).toContain('float finalAo = mix(pow(texel.r, intensity), 1.0, codeSkaterAoFloor) * kontakt;');
+    // Vier statt neun Proben beim Hochholen der halben Auflösung
+    expect(patched).toContain('for(float x = 0.0; x <= 1.0; x++)');
     expect(patched).toContain('uniform float codeSkaterAoFloor;');
     expect(patched).not.toContain('float finalAo = pow(texel.r, intensity);');
     expect(patchCompositerShader(patched)).toBe(patched);

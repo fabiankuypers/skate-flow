@@ -10,7 +10,8 @@ import {
   type PerspectiveCamera,
 } from 'three';
 import { Form, gelb, leder, mint, rot, weiss } from '../modelle';
-import { akteur, aufraeumen, gastBild } from '../oper/figuren';
+import { akteur, aufraeumen, gastLaeufer } from '../oper/figuren';
+import { takt } from '../gaenger';
 import { kreis } from '../oper/saalbild';
 import { antennen, sender, posten } from './funk';
 import { tuer } from './markt';
@@ -93,11 +94,11 @@ export function dach(g: Group): Bild {
     return { o, kreisA, an };
   });
   const waechter = [0, 1].map(() => {
-    const o = gastBild(false),
+    const o = gastLaeufer(false),
       k = kreis(rot, 2.1);
-    o.add(k);
+    o.o.add(k);
     k.position.y = 0.044;
-    g.add(o);
+    g.add(o.o);
     return o;
   });
   const draht = new Mesh(
@@ -109,7 +110,8 @@ export function dach(g: Group): Bild {
   const knoten = new Form();
   for (let i = 0; i < 5; i++)
     knoten.teil(new TorusGeometry(1.02, 0.051, 6, 24).rotateX(i * 0.58).rotateY(i * 0.72), i % 2 ? mint : gelb, 0, 0, 0, true);
-  const knaeuel = knoten.bau();
+  const knaeuel = knoten.bau(),
+    uhr = takt();
   g.add(knaeuel);
   return (l, p, t, ende, alarm) => {
     const a = l.funk;
@@ -131,10 +133,10 @@ export function dach(g: Group): Bild {
       an.visible = aktiv || a.nah === i;
       an.scale.setScalar(aktiv ? 1.2 : 0.67 + Math.abs(a.kreis) * 0.36);
     });
+    const dt = uhr(t);
     waechter.forEach((v, i) => {
-      v.visible = i < l.n;
-      v.position.copy(posten(i, t));
-      v.rotation.y = t * 1.3;
+      v.o.visible = i < l.n;
+      v.zu(posten(i, t), dt);
     });
     const pos = draht.geometry.getAttribute('position'),
       n = Math.min(1024, a.linie.length);

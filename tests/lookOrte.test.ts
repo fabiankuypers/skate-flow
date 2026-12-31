@@ -5,6 +5,7 @@ import { CANGGU } from '../src/levels/canggu';
 import { KOH_PHANGAN } from '../src/levels/kohPhangan';
 import { SRI_THANU } from '../src/levels/sriThanu';
 import { REGENBOGEN } from '../src/levels/regenbogen';
+import { LATERNENBUCHT } from '../src/levels/laternenbucht';
 import type { LevelDef } from '../src/levels/types';
 import { ankleiden } from '../src/look/ankleiden';
 import { Kit } from '../src/look/kit';
@@ -18,6 +19,7 @@ import { CANGGU_ROUTES } from './flow/routes/canggu';
 import { KOH_PHANGAN_ROUTES } from './flow/routes/kohPhangan';
 import { SRI_THANU_ROUTES } from './flow/routes/sriThanu';
 import { REGENBOGEN_ROUTES } from './flow/routes/regenbogen';
+import { LATERNENBUCHT_ROUTES } from './flow/routes/laternenbucht';
 
 /** Halbe Breite der freien Spur und freie Höhe darüber. */
 const HALF = 1.6, HEAD = 5;
@@ -69,12 +71,12 @@ function lanePoints(routes: readonly Route[]): Map<string, [number, number][]> {
 /** Fundstellen auf halbe Meter gerundet, damit die Meldung lesbar bleibt. */
 const spot = (m: string, x: number, y: number, z: number): string => `${m} (${Math.round(x * 2) / 2}, ${Math.round(y * 2) / 2}, ${Math.round(z * 2) / 2})`;
 
-describe.each([['canggu', CANGGU, CANGGU_ROUTES], ['kohPhangan', KOH_PHANGAN, KOH_PHANGAN_ROUTES], ['sriThanu', SRI_THANU, SRI_THANU_ROUTES], ['regenbogen', REGENBOGEN, REGENBOGEN_ROUTES]] as const)('Bildwelt %s', (id, def, routes) => {
+describe.each([['canggu', CANGGU, CANGGU_ROUTES], ['kohPhangan', KOH_PHANGAN, KOH_PHANGAN_ROUTES], ['sriThanu', SRI_THANU, SRI_THANU_ROUTES], ['regenbogen', REGENBOGEN, REGENBOGEN_ROUTES], ['laternenbucht', LATERNENBUCHT, LATERNENBUCHT_ROUTES]] as const)('Bildwelt %s', (id, def, routes) => {
   const built = buildLevel(def), theme = lookThemeFor(def.environment)!, kit = new Kit();
   ankleiden(kit, built, theme);
   // Auf der Regenbogenkarte gehören die bunten Rohre zur Bildwelt. Was die Schiene selbst ist, steht ihr nicht im Weg.
   const rohre = new Map<string, [number, number, number][]>();
-  if (id === 'regenbogen') for (const r of built.rails) for (let i = 0; i + 1 < r.points.length; i++) {
+  if (id === 'regenbogen' || id === 'laternenbucht') for (const r of built.rails) if (id === 'regenbogen' || r.id === 'V-DRACHE') for (let i = 0; i + 1 < r.points.length; i++) {
     const a = r.points[i]!, b = r.points[i + 1]!, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.1));
     for (let j = 0; j <= n; j++) {
       const p: [number, number, number] = [a.x + ((b.x - a.x) * j) / n, a.y + ((b.y - a.y) * j) / n, a.z + ((b.z - a.z) * j) / n], key = `${Math.floor(p[0])},${Math.floor(p[2])}`;
@@ -101,6 +103,11 @@ describe.each([['canggu', CANGGU, CANGGU_ROUTES], ['kohPhangan', KOH_PHANGAN, KO
       // An Wänden zählt die Kante darüber, unter der Lichterkette hängen ihre eigenen Birnen.
       const f = Math.max(...[-0.15, 0, 0.15].flatMap((e) => [floorAt(def, x + e, z), floorAt(def, x, z + e)]).map((v) => v ?? 999));
       if (f < 900 && mat === 'glow' && id === 'kohPhangan' && Math.abs(z - 27) < 0.2 && y > 3.3) return;
+      // Über Reisfeld und Garten der Laternenbucht führt die Runde auf der Schiene: Halme und Büsche unter Hüfthöhe bleiben.
+      if (id === 'laternenbucht' && y - f < 1.2 && /^(leaf|leafT|grass|dirt|paddy)$/.test(mat)) return;
+      // Gebälk und Laternen der Dachbrücke hängen mindestens 3,5 m über den Bohlen. Der Drache ist selbst die Schiene, sein Bauch hängt einen halben Meter darunter, ebenso die Mähne am Ende und die Essstäbchen an der Suppe.
+      // Straßenlaternen hängen ab 3,4 m Höhe, dorthin kommt aus dem Stand niemand.
+      if (id === 'laternenbucht' && ((y - f > 3.4 && /^(glow|lack|cloth|wire)$/.test(mat)) || (mat === 'cloth' && y < 1 && Math.hypot(x - 93, z - 90) < 1.2) || (y > 5.3 && x > 60 && x < 84 && z > 58 && z < 74) || (mat === 'lack' && y < 0.6 && f < 0.1) || (mat === 'lack' && [...rohre.values()].some((l) => l.some((p) => Math.hypot(p[0] - x, p[1] - 0.35 - y, p[2] - z) < 0.85))))) return;
       if (f < 900 && y - f > 0.05 && y - f < HEAD && !istSchiene(x, y, z)) bad.add(spot(mat, x, y, z));
     });
     expect(n).toBeGreaterThan(100);

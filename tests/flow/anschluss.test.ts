@@ -3,7 +3,7 @@ import type { LevelId } from '../../src/core/types';
 import { loadLevelDef } from '../../src/levels/registry';
 import { ausfluege, fliege } from './anschluss';
 
-const KARTEN: LevelId[] = ['arroyo', 'canggu', 'kohPhangan', 'sriThanu', 'ubud', 'uluwatu', 'regenbogen', 'northside', 'galleria', 'stahlwerk', 'westside', 'oper', 'kronenturm'];
+const KARTEN: LevelId[] = ['arroyo', 'canggu', 'kohPhangan', 'sriThanu', 'laternenbucht', 'ubud', 'uluwatu', 'regenbogen', 'northside', 'galleria', 'stahlwerk', 'westside', 'oper', 'kronenturm'];
 /** Nach jedem Wurf und jedem Portal, egal wie man hineinfährt: Grind halten, die nächste Rail fängt, und die Kombo läuft dort weiter. */
 describe('Anschluss: hinter jedem Wurf und jedem Portal liegt eine Rail', () => {
   for (const id of KARTEN) it(id, async () => {

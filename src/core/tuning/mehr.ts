@@ -1,0 +1,60 @@
+/**
+ * src/core/tuning/mehr.ts: Reglerwerte des Mehrspielers. Gleiche Schreibweise wie die anderen Dateien hier, aber nicht Teil von TUNING:
+ * Sie werden nur mit src/mehr/ geladen, damit das erste Laden für Alleinspieler nicht wächst.
+ * KEY: [Wert, min, max, Schritt, Einheit, 'REQ', 'label']
+ */
+export const MEHR_TUNING = {
+  // --- Netz ---
+  SENDE_HZ: [30, 10, 60, 1, 'Hz', 'eigen', 'State packets per second'],
+  PUFFER_MIN_MS: [45, 0, 200, 5, 'ms', 'eigen', 'Smallest playback delay'],
+  PUFFER_MAX_MS: [250, 100, 900, 10, 'ms', 'eigen', 'Largest playback delay'],
+  PUFFER_LUFT_MS: [6, 0, 50, 1, 'ms', 'eigen', 'Spare on top of the measured jitter'],
+  VORAUS_MS: [120, 0, 300, 10, 'ms', 'eigen', 'Longest dead reckoning'],
+  TEMPO_AUSGLEICH: [0.05, 0, 0.3, 0.01, 'x', 'eigen', 'Playback rate correction limit'],
+  SPRUNG_MS: [400, 100, 2000, 50, 'ms', 'eigen', 'Playback error that jumps'],
+  PING_S: [1, 0.2, 5, 0.1, 's', 'eigen', 'Clock ping interval'],
+  STILL_S: [3, 1, 15, 0.5, 's', 'eigen', 'Silence that counts as gone'],
+  VERBINDE_S: [9, 3, 30, 1, 's', 'eigen', 'Direct attempt before the relay'],
+  WEITER_MS: [333, 150, 1000, 10, 'ms', 'eigen', 'Relay exchange interval'],
+  WEITER_HZ: [10, 5, 30, 1, 'Hz', 'eigen', 'State packets per second over the relay'],
+  // --- Runde ---
+  RUNDE_S: [120, 10, 600, 5, 's', 'eigen', 'Round length'],
+  VORLAUF_S: [3.5, 2, 10, 0.5, 's', 'eigen', 'Countdown after both are ready'],
+  NACHSPIEL_S: [10, 0, 60, 1, 's', 'eigen', 'Time to finish a running combo'],
+  WARTE_S: [20, 5, 60, 1, 's', 'eigen', 'Wait for a lost friend after the round'],
+  START_SEIT_M: [1.2, 0.5, 4, 0.1, 'm', 'eigen', 'Sideways distance at the start'],
+  HEIM_ABSTAND_M: [1.6, 0.8, 4, 0.1, 'm', 'eigen', 'Gap between players at the start on one screen'],
+  // --- Feuerbälle ---
+  VOLL_KOMBO: [30000, 1000, 200000, 500, 'pts', 'eigen', 'Combo value of the biggest ball'],
+  RADIUS_MIN_M: [0.2, 0.1, 1, 0.01, 'm', 'eigen', 'Radius of the smallest ball'],
+  RADIUS_MAX_M: [0.75, 0.2, 2, 0.01, 'm', 'eigen', 'Radius of the biggest ball'],
+  TEMPO_VOR: [14, 5, 40, 1, 'm/s', 'eigen', 'Forward ball speed on top of the skater'],
+  TEMPO_ZURUECK: [12, 3, 40, 1, 'm/s', 'eigen', 'Backward ball speed over the ground'],
+  LEBEN_S: [1.8, 0.5, 6, 0.1, 's', 'eigen', 'Ball lifetime'],
+  LENK_GRAD_S: [25, 0, 180, 5, 'deg/s', 'eigen', 'Homing turn rate'],
+  LENK_KEGEL_GRAD: [28, 0, 90, 1, 'deg', 'eigen', 'Homing cone half angle'],
+  LENK_WEIT_M: [45, 5, 100, 1, 'm', 'eigen', 'Homing range'],
+  STEIG_M_S: [4, 0, 20, 0.5, 'm/s', 'eigen', 'Vertical homing speed'],
+  FAECHER_GRAD: [8, 0, 30, 1, 'deg', 'eigen', 'Angle between the balls of a salvo'],
+  BRUST_M: [0.85, 0.3, 1.6, 0.05, 'm', 'eigen', 'Flight height over the ground'],
+  KOERPER_M: [0.45, 0.2, 1, 0.05, 'm', 'eigen', 'Body radius for hits'],
+  SCHADEN: [0.08, 0, 1, 0.01, 'x', 'eigen', 'Share of the shooter combo burnt per hit'],
+  SCHADEN_MIN: [250, 0, 5000, 50, 'pts', 'eigen', 'Smallest damage'],
+  SCHADEN_ANTEIL: [0.15, 0, 1, 0.01, 'x', 'eigen', 'Largest share of the victim score per hit'],
+  STURZ_AB: [0.7, 0, 1.1, 0.05, 'x', 'eigen', 'Power from which a hit knocks over'],
+  SCHADEN_MAX: [5000, 500, 50000, 100, 'pts', 'eigen', 'Largest damage'],
+  SCHUTZ_S: [3, 0, 10, 0.1, 's', 'eigen', 'Protection after a hit'],
+  SCHUTZ_STURZ_S: [6, 0, 10, 0.1, 's', 'eigen', 'Protection after a knock over'],
+  PAUSE_SCHUTZ_S: [2, 0, 10, 0.1, 's', 'eigen', 'Protection starts this long after pausing'],
+  LENK_AB_M: [4, 0, 20, 0.5, 'm', 'eigen', 'No homing closer than this'],
+  WARN_M: [26, 5, 60, 1, 'm', 'eigen', 'Edge glow for incoming balls'],
+  // --- Kronenjagd ---
+  KRONE_GRIFF_M: [2.1, 0.5, 6, 0.1, 'm', 'eigen', 'Reach to take the crown from its carrier'],
+  KRONE_FREI_M: [2.4, 0.5, 6, 0.1, 'm', 'eigen', 'Reach to pick up the free crown'],
+  KRONE_HOCH_M: [2.4, 0.5, 6, 0.1, 'm', 'eigen', 'Largest height difference for taking it'],
+  KRONE_SCHUTZ_S: [2.5, 0, 10, 0.1, 's', 'eigen', 'New carrier is safe for this long'],
+  KRONE_SPERRE_S: [2, 0, 10, 0.1, 's', 'eigen', 'Who lost the crown has to wait this long'],
+  KRONE_HEIM_S: [15, 3, 60, 1, 's', 'eigen', 'An untouched crown returns to the start after this'],
+  KRONE_TEMPO: [0.92, 0.5, 1, 0.01, 'x', 'eigen', 'Top speed of the carrier'],
+  NACHHOL_MS: [150, 0, 500, 10, 'ms', 'eigen', 'Late shots are advanced by at most this'],
+} as const satisfies Record<string, readonly [number, number, number, number, string, string, string]>;

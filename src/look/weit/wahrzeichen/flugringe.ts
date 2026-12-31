@@ -2,7 +2,7 @@
  * Riesenschleudern der Storykarten: Feld am Boden, aufsteigende Lichtreifen und eine Kette leuchtender Flugringe genau auf der Flugbahn.
  * Ein Licht läuft die Kette hinauf und zeigt die Richtung. Fliegt der Fahrer hindurch, springt der Ring auf. Weich, kein Blitzen.
  */
-import { Color, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, TorusGeometry, Vector3 } from 'three';
+import { Color, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, TorusGeometry, Vector3 } from 'three';
 import type { BuiltLevel } from '../../../levels/types';
 import { flugpunkt, ringAnteil } from '../../../levels/schleudern';
 import { schleudern } from '../bau';
@@ -22,10 +22,29 @@ export function flugringe(b: Buehne, g: Group, l: Laune, built: BuiltLevel, farb
     const vor = new Vector3(c.x - a.x, c.y - a.y, c.z - a.z).normalize();
     return { p: new Vector3(p.x, p.y + 0.9, p.z), q: new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), vor), i, e, auf: 0 };
   }));
-  const m = new MeshBasicMaterial({ color: '#ffffff' });
+  const m = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.24, metalness: 0.55 });
+  // Lackierter Metallreif aus zwölf Rohrstücken mit verschraubten Schellen, innen liegt ein Leuchtband. Das Tageslicht formt ihn, das Lauflicht glimmt darin.
+  m.defines = { ...m.defines, USE_UV: '' };
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <color_fragment>', `float rgHell = max( vColor.r, max( vColor.g, vColor.b ) );\ndiffuseColor.rgb *= min( vColor.rgb, vColor.rgb / max( rgHell, 1e-3 ) );
+float rgS = ( 0.5 - abs( fract( vUv.x * 12.0 ) - 0.5 ) ) * 1.73, rgA = max( fwidth( rgS ), 1e-3 ), rgF = 1.0 - smoothstep( 0.02, 0.06, rgA );
+float rgM = 1.0 - smoothstep( 0.1 - rgA, 0.1 + rgA, rgS ), rgT = rgM * smoothstep( 0.006, 0.012, rgS );
+vec2 rgB = vec2( rgS - 0.055, ( fract( vUv.y * 6.0 ) - 0.5 ) * 0.157 );
+float rgR = fract( sin( dot( floor( vUv * vec2( 420.0, 26.0 ) ), vec2( 12.9, 78.2 ) ) ) * 43758.5 ), rgW = 0.5 + 0.5 * sin( vUv.x * 81.0 + 3.0 * sin( vUv.x * 19.0 ) );
+diffuseColor.rgb *= 0.62 + 0.2 * rgW + 0.1 * rgR * rgF;
+diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.34, 0.35, 0.37 ) * ( 0.8 + 0.3 * rgR ), rgM );
+diffuseColor.rgb *= 1.0 - 0.75 * rgF * ( rgM - rgT + smoothstep( 0.012, 0.0, abs( rgS - 0.108 ) ) );
+diffuseColor.rgb *= 1.0 + 0.5 * rgF * rgT * ( 1.0 - smoothstep( 0.014, 0.02, length( rgB ) ) ) - 0.5 * rgF * rgT * smoothstep( 0.02, 0.024, length( rgB ) ) * ( 1.0 - smoothstep( 0.026, 0.034, length( rgB ) ) );
+float rgL = ( 1.0 - smoothstep( 0.045, 0.06, abs( vUv.y - 0.5 ) ) ) * ( 1.0 - rgM );`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( 0.3 + 0.16 * rgW, 0.5, rgM );')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * ( 0.03 + 0.55 * max( 0.0, rgHell - 0.9 ) + 1.1 * rgL );');
+  };
   m.name = 'spektakel:flugringe';
-  const n = orte.length + alle.length * REIFEN, netz = new InstancedMesh(new TorusGeometry(3.3, 0.2, 10, 48), m, n);
+  const n = orte.length + alle.length * REIFEN, netz = new InstancedMesh(new TorusGeometry(3.3, 0.15, 8, 56), m, n);
   netz.name = 'flugringe';
+  // Farben sofort anlegen: Wird das Material vor dem ersten Bild übersetzt, fehlt ihm sonst vColor.
+  for (let i = 0; i < n; i++) netz.setColorAt(i, new Color('#ffffff'));
   netz.frustumCulled = false;
   g.add(netz);
   const M = new Matrix4(), S = new Vector3(), P = new Vector3(), flach = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(0, 1, 0));

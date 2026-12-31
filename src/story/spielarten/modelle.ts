@@ -7,7 +7,6 @@ import {
   Float32BufferAttribute,
   Group,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   SphereGeometry,
   TorusGeometry,
@@ -23,6 +22,44 @@ export const gelb = '#ffbc00',
   haut = '#c07240',
   weiss = '#fff8e4';
 type P = [number, number, number];
+
+/** So hell leuchten Lampen, Ziele und Neonteile der Aufträge aus sich heraus. */
+export const LEUCHTEN = 0.62;
+const KORN = /* glsl */ `
+varying vec3 vStueck;
+float stueckWurf( vec3 p ) { p = fract( p * 0.3183 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+float stueckKorn( vec3 x ) {
+  vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( mix( stueckWurf( i ), stueckWurf( i + vec3( 1, 0, 0 ) ), f.x ), mix( stueckWurf( i + vec3( 0, 1, 0 ) ), stueckWurf( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+    mix( mix( stueckWurf( i + vec3( 0, 0, 1 ) ), stueckWurf( i + vec3( 1, 0, 1 ) ), f.x ), mix( stueckWurf( i + vec3( 0, 1, 1 ) ), stueckWurf( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+}`;
+/**
+ * Lack mit Gebrauchsspuren für alle Requisiten der Aufträge: Wolken im Ton, matte Wischer, feine Kratzer. Sonst wirkten sie
+ * zwischen den Karten wie glattes Plastik. Alle teilen sich ein Programm.
+ */
+export function lack(leuchtet = 0): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ vertexColors: true, metalness: 0.08, roughness: 0.42 });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vStueck;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvStueck = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${KORN}`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+  float stWolke = stueckKorn( vStueck * 1.7 ) * 0.6 + stueckKorn( vStueck * 6.1 ) * 0.4;
+  float stNah = 1.0 - smoothstep( 0.004, 0.02, length( fwidth( vStueck ) ) );
+  float stRiss = stNah * smoothstep( 0.8, 0.95, stueckKorn( vStueck * vec3( 9.0, 70.0, 23.0 ) ) ) * smoothstep( 0.45, 0.7, stWolke );
+  // Graue Flächen sind Asphalt, Gummi oder Beton: rau und körnig. Bunte bleiben lackiert.
+  float stGrau = 1.0 - smoothstep( 0.02, 0.09, max( vColor.r, max( vColor.g, vColor.b ) ) - min( vColor.r, min( vColor.g, vColor.b ) ) );
+  float stFein = mix( 0.5, stueckKorn( vStueck * 46.0 ), stNah );
+  diffuseColor.rgb *= 0.8 + 0.32 * stWolke;
+  diffuseColor.rgb *= mix( 1.0, 0.62 + 0.76 * stFein, stGrau );
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.55 + 0.03, 0.55 * stRiss );`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + ( stWolke - 0.45 ) * 0.42 + stRiss * 0.3 + 0.42 * stGrau, 0.12, 1.0 );')
+      // Eigenes Leuchten zusätzlich zum Licht der Karte: Ziele bleiben nachts sichtbar und behalten trotzdem Form und Schatten
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${leuchtet ? `totalEmissiveRadiance += vColor.rgb * ${leuchtet.toFixed(2)};` : ''}`);
+  };
+  m.customProgramCacheKey = () => `auftrag:lack:${leuchtet}`;
+  return m;
+}
+
 /** Pro beweglichem Teil je ein Netz für Lack und Leuchtflächen. Vorne ist +X. */
 export class Form {
   private teile: [BufferGeometry[], BufferGeometry[]] = [[], []];
@@ -57,8 +94,8 @@ export class Form {
       const m = new Mesh(
         geo,
         i
-          ? new MeshBasicMaterial({ vertexColors: true, toneMapped: false })
-          : new MeshStandardMaterial({ vertexColors: true, metalness: 0.18, roughness: 0.36 }),
+          ? lack(LEUCHTEN)
+          : lack(),
       );
       if (i) markBloom(m);
       o.add(m);

@@ -9,7 +9,7 @@ function fahre(r: Rechner, sek: number, o: { start?: number; bekannt?: boolean; 
   for (let i = 0; i < 70; i++) g.lerneTakt(1000 / hz);
   let t = 0, letzte: number[] = [];
   while (t < sek * 1000) {
-    const q = (g.stufe.schaerfe / Math.min(2, dpr)) ** 2, last = Math.max(r.prozessor ?? 0, (r.fest ?? 1) + (r.voll - (r.fest ?? 1)) * q * (g.stufe.preset === 'low' ? 0.5 : 1));
+    const q = (g.stufe.schaerfe / Math.min(1.5, dpr)) ** 2, last = Math.max(r.prozessor ?? 0, (r.fest ?? 1) + (r.voll - (r.fest ?? 1)) * q * (g.stufe.preset === 'low' ? 0.5 : 1));
     const dt = Math.max(1000 / hz, last); t += dt;
     const s = g.bild(dt); if (s) wechsel.push({ bei: t / 1000, s });
     letzte.push(dt); if (letzte.length > 200) letzte = letzte.slice(-120);
@@ -19,9 +19,9 @@ function fahre(r: Rechner, sek: number, o: { start?: number; bekannt?: boolean; 
 
 describe('Stufen', () => {
   it('Retina hat fünf scharfe Stufen, ein einfacher Bildschirm beginnt bei 1, nichts wird je hochskaliert über den Bildschirm', () => {
-    expect(stufenFuer(2).map((s) => s.schaerfe)).toEqual([2, 1.75, 1.5, 1.25, 1, 0.85, 0.72, 0.85, 0.72, 0.6]);
+    expect(stufenFuer(2).map((s) => s.schaerfe)).toEqual([1.5, 1.35, 1.2, 1.1, 1, 0.85, 0.72, 0.85, 0.72, 0.6]);
     expect(stufenFuer(1)[0]).toEqual({ preset: 'ultra', schaerfe: 1 });
-    expect(stufenFuer(3)[0]!.schaerfe).toBe(2);
+    expect(stufenFuer(3)[0]!.schaerfe).toBe(1.5);
     for (const d of [0.8, 1, 1.25, 1.5, 2, 3]) for (const s of stufenFuer(d)) expect(s.schaerfe).toBeLessThanOrEqual(d);
     expect(stufenFuer(2)[ersteStufe(stufenFuer(2))]!.schaerfe).toBe(1.5);
     expect(ersteStufe(stufenFuer(1))).toBe(0);
@@ -29,30 +29,51 @@ describe('Stufen', () => {
 });
 
 describe('Regler', () => {
-  it('schneller Rechner: in wenigen Sekunden volle Schärfe, danach nie mehr ein Wechsel', () => {
+  it('schneller Rechner: volle Schärfe von Anfang an, nie ein Wechsel', () => {
     const r = fahre({ voll: 5 }, 120);
-    expect(r.regler.stufe.schaerfe).toBe(2);
-    expect(r.wechsel.at(-1)!.bei).toBeLessThan(8);
+    expect(r.regler.stufe.schaerfe).toBe(1.5);
+    expect(r.wechsel).toHaveLength(0);
     expect(r.fps).toBeCloseTo(120, 0);
   });
 
   it('halb so schneller Grafikchip: hält 120 mit weniger Schärfe und probiert nur selten', () => {
     const r = fahre({ voll: 11, fest: 1.5 }, 300);
     expect(r.fps).toBeGreaterThan(108);
-    expect(r.regler.stufe.schaerfe).toBeGreaterThanOrEqual(1.25);
+    expect(r.regler.stufe.schaerfe).toBeGreaterThanOrEqual(1.2);
     expect(r.wechsel.length).toBeLessThan(12);
   });
 
   it('gemerkte falsche Stufe: nach drei Sekunden schon kleiner', () => {
-    const r = fahre({ voll: 18 }, 60, { start: 0, bekannt: true });
+    const r = fahre({ voll: 14 }, 60, { start: 0, bekannt: true });
     expect(r.wechsel[0]!.bei).toBeLessThan(4);
-    expect(r.fps).toBeGreaterThan(108);
+    // Lieber 107 Bilder mit Schärfe 1,2 als 120 darunter (Grenzschärfe seit 30.12.2026).
+    expect(r.regler.stufe.schaerfe).toBe(1.2);
+    expect(r.fps).toBeGreaterThan(100);
   });
 
   it('reicht es nicht für 120, bleibt das Bild scharf genug, solange es über 55 läuft', () => {
-    const r = fahre({ voll: 34, fest: 1 }, 60);
-    expect(r.regler.stufe.schaerfe).toBe(1.25);
+    const r = fahre({ voll: 30, fest: 1 }, 60);
+    expect(r.regler.stufe.schaerfe).toBe(1.1);
     expect(r.fps).toBeGreaterThan(55);
+  });
+
+  it('nach fremder Last auf dem Rechner kommt die Schärfe zurück, auch wenn es für 120 nicht reicht', () => {
+    const tief = stufenFuer(2).length - 1;
+    // Wie am 30.12.2026: gemerkt war 0,6, das Spiel lief wieder mit gut 100 Bildern und blieb trotzdem matschig.
+    const r = fahre({ voll: 15.5, fest: 7 }, 25, { start: tief, bekannt: true });
+    expect(r.regler.stufe.schaerfe).toBeGreaterThanOrEqual(1.2);
+    expect(r.fps).toBeGreaterThan(55);
+    // Last kommt und geht: erst hinunter, dann von allein wieder hinauf bis zur vollen Schärfe.
+    const last = fahre({ voll: 60 }, 40);
+    expect(last.regler.stufe.schaerfe).toBeLessThan(1.2);
+    expect(fahre({ voll: 6 }, 90, { regler: last.regler }).regler.stufe.schaerfe).toBe(1.5);
+  });
+
+  it('schwacher Rechner pendelt nicht: unter der Grenze wird jeder Fehlversuch seltener', () => {
+    for (const voll of [36, 45, 60, 90]) {
+      const r = fahre({ voll }, 600);
+      expect(r.wechsel.filter((w) => w.bei > 60).length).toBeLessThan(12);
+    }
   });
 
   it('sehr schwacher Rechner: geht bis zu den kleinen Stufen hinunter', () => {
@@ -63,7 +84,7 @@ describe('Regler', () => {
 
   it('der Prozessor bremst: weniger Schärfe hilft nicht, also kommt die Schärfe zurück', () => {
     const r = fahre({ voll: 6, prozessor: 14 }, 40, { start: 0, bekannt: true });
-    expect(r.regler.stufe.schaerfe).toBe(2);
+    expect(r.regler.stufe.schaerfe).toBe(1.5);
     expect(r.wechsel.length).toBeLessThanOrEqual(3);
   });
 

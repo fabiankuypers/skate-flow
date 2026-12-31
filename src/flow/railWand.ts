@@ -10,11 +10,26 @@ export interface RailTreffer {
   readonly tief: number;
 }
 
+/** Umriss jeder Rail in der Draufsicht (x0, x1, z0, z1), je Liste einmal gerechnet: Fast alle Rails sind weit weg, ihre Segmente muss niemand ansehen. */
+const UMRISSE = new WeakMap<readonly BuiltRail[], Float64Array>();
+function umrisse(rails: readonly BuiltRail[]): Float64Array {
+  let u = UMRISSE.get(rails);
+  if (u) return u;
+  UMRISSE.set(rails, (u = new Float64Array(rails.length * 4)));
+  rails.forEach((rail, i) => {
+    const x = rail.segments.flatMap((g) => [g.a.x, g.b.x]), z = rail.segments.flatMap((g) => [g.a.z, g.b.z]);
+    u!.set([Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z)], i * 4);
+  });
+  return u;
+}
+
 /** Die nächste Rail zwischen von und bis Metern über den Füßen, in die sich der Körper (Radius r) gerade hineinbewegt. */
 export function railImWeg(rails: readonly BuiltRail[], p: Vec3, v: Vec3, r: number, von: number, bis: number): RailTreffer | null {
   let best: RailTreffer | null = null;
-  for (const rail of rails) {
-    for (const g of rail.segments) {
+  const u = umrisse(rails);
+  for (let i = 0; i < rails.length; i++) {
+    if (u[i * 4]! - r > p.x || u[i * 4 + 1]! + r < p.x || u[i * 4 + 2]! - r > p.z || u[i * 4 + 3]! + r < p.z) continue;
+    for (const g of rails[i]!.segments) {
       const { a, b } = g;
       if (Math.min(a.x, b.x) - r > p.x || Math.max(a.x, b.x) + r < p.x || Math.min(a.z, b.z) - r > p.z || Math.max(a.z, b.z) + r < p.z) continue;
       const ux = b.x - a.x, uz = b.z - a.z, l2 = ux * ux + uz * uz;
@@ -29,7 +44,7 @@ export function railImWeg(rails: readonly BuiltRail[], p: Vec3, v: Vec3, r: numb
       // Genau auf der Linie entscheidet die Herkunft.
       const l = Math.sqrt(l2), nx = -uz / l, nz = ux / l, seite = d > 1e-3 ? Math.sign(dx * nx + dz * nz) || 1 : -Math.sign(v.x * nx + v.z * nz) || 1;
       if (v.x * nx * seite + v.z * nz * seite >= 0) continue;
-      if (!best || r - d > best.tief) best = { id: rail.id, n: { x: nx * seite, y: 0, z: nz * seite }, point: q, tief: r - d };
+      if (!best || r - d > best.tief) best = { id: rails[i]!.id, n: { x: nx * seite, y: 0, z: nz * seite }, point: q, tief: r - d };
     }
   }
   return best;
@@ -84,7 +99,10 @@ export function railNeben(rails: readonly BuiltRail[], p: Vec3, v: Vec3, r: numb
   let best: RailTreffer | null = null;
   const tempo = Math.hypot(v.x, v.z);
   if (tempo < 0.5) return null;
-  for (const rail of rails) {
+  const u = umrisse(rails), w = r + vor;
+  for (let j = 0; j < rails.length; j++) {
+    if (u[j * 4]! - w > p.x || u[j * 4 + 1]! + w < p.x || u[j * 4 + 2]! - w > p.z || u[j * 4 + 3]! + w < p.z) continue;
+    const rail = rails[j]!;
     rail.segments.forEach((g, i) => {
       const { a, b } = g, m = r + vor;
       if (Math.min(a.x, b.x) - m > p.x || Math.max(a.x, b.x) + m < p.x || Math.min(a.z, b.z) - m > p.z || Math.max(a.z, b.z) + m < p.z) return;

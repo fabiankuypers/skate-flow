@@ -14,7 +14,8 @@ import {
 } from '../parts';
 import { leadTo, type LeadStyle } from '../rails';
 import type { CutRect } from '../theme';
-import { hills, house, mass, tower, palmRow } from '../town';
+import { hanghaeuser, hills, house, mass, tower, palmRow } from '../town';
+import { dickicht } from '../weit/dickicht';
 
 type Facing = 'north' | 'south' | 'east' | 'west';
 interface Body { readonly x0: number; readonly z0: number; readonly x1: number; readonly z1: number; readonly y0: number; readonly y1: number }
@@ -418,6 +419,12 @@ function weeds(k: Kit): void {
       tuft(k, x0 + (x1 - x0) * t + (r() - 0.5) * 0.12, y, z0 + (z1 - z0) * t + (r() - 0.5) * 0.12, size * (0.5 + r() * 0.9), s++, q < 0.62 ? 'grass' : q < 0.85 ? 'grassGreen' : 'weed');
     }
   };
+  // Wildwuchs aus den Fugen, wo niemand fährt: dieselben Wandfüße wie das Gras
+  const busch = (x0: number, z0: number, x1: number, z1: number, y: number, n: number): void => {
+    const r = rng(n * 71 + Math.round(x0 * 3));
+    for (let i = 0; i < n; i++) { const t = (i + 0.2 + r() * 0.6) / n; k.fundus((['bodendecker_a', 'strauch_a', 'bodendecker_b', 'strauch_c'] as const)[Math.floor(r() * 4)]!, [x0 + (x1 - x0) * t, y - 0.02, z0 + (z1 - z0) * t], { dreh: r() * 360, mass: 0.32 + r() * 0.3, farbe: '#efe6c0' }); }
+  };
+  busch(55.6, 54.8, 75.4, 54.8, 0, 9); busch(62.6, 42.2, 76.4, 42.2, 0, 6); busch(84.6, 42.2, 103.4, 42.2, 0, 8); busch(42.5, 24.2, 61.6, 24.2, 0, 8); busch(104, 24.4, 104, 39.4, 0, 6);
   row(55.5, 54.88, 75.5, 54.88, 0, 26, 0.42);
   row(62.4, 42.12, 76.6, 42.12, 0, 16, 0.42);
   row(84.4, 42.12, 103.6, 42.12, 0, 18, 0.45);
@@ -437,7 +444,8 @@ function greenery(k: Kit): void {
   for (const [cz, seed] of [[30, 1], [70, 2]] as const) {
     k.block('dirt', 28, 0.48, cz, 5.2, 0.03, 5.2, '#ffffff');
     const r = rng(seed * 77);
-    for (let i = 0; i < 46; i++) tuft(k, 28 + (r() - 0.5) * 4.7, 0.5, cz + (r() - 0.5) * 4.7, 0.45 + r() * 0.5, seed * 100 + i, r() < 0.5 ? 'grass' : r() < 0.6 ? 'grassGreen' : 'weed');
+    dickicht(k, [25.5, cz - 2.5, 30.5, cz + 2.5], 0.5, () => 2.4, 900 + seed, { abstand: 1.15, min: 0, dicht: 0.85, mass: 0.62, ton: [1.02, 1, 0.82] });
+    for (let i = 0; i < 26; i++) tuft(k, 28 + (r() - 0.5) * 4.7, 0.5, cz + (r() - 0.5) * 4.7, 0.45 + r() * 0.5, seed * 100 + i, r() < 0.5 ? 'grass' : r() < 0.6 ? 'grassGreen' : 'weed');
     palm(k, 27.5, 0.5, seed === 1 ? 28.25 : cz - 0.7, seed === 1 ? 15.5 : 13.4, 'fan', seed * 3 + 1);
     palm(k, 28.5, 0.5, seed === 1 ? 31.75 : cz + 0.8, seed === 1 ? 6.2 : 7.4, 'feather', seed * 3 + 2);
     if (seed === 2) palm(k, 27.3, 0.5, cz + 0.6, 17.2, 'fan', 9);
@@ -464,6 +472,8 @@ function furniture(k: Kit): void {
   streetLight(k, 63.2, 3, 98.8, 8, 0 + 180);
   streetLight(k, 137, 6, 98.9, 8, 200);
   streetLight(k, 112.6, 6, 1.2, 8, 20);
+  // Nachts streift die Hoflampe die Ranken an der Mauer
+  if (k.nacht) k.lamp([94, 6.2, 79.6], '#ffbe7c', 34, 6.5);
   const line = (pts: readonly (readonly [number, number, number])[], h: number, yaw: number, tr: number): void => {
     let prev: P3[] | null = null;
     pts.forEach(([x, y, z], i) => {
@@ -486,12 +496,17 @@ function furniture(k: Kit): void {
   planter(k, 68.6, 3, 12.7, 0.8, 9, 'grassGreen');
   crate(k, 88.7, 3, 98.6, 0.9, 12);
   crate(k, 88.9, 3.56, 98.7, 0.7, 40, '#b5885a');
-  // Dachfenster auf den flachen Podesten im Ostdach
+  // Solarfelder auf den flachen Podesten im Ostdach: Zellen, Leiterbahnen, Alurahmen
   for (const z of [30, 70]) {
     const f = new Frame([122, 6.553, z], SOUTH);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
       const a = -2.5 + i * 1.28, d = -2.45 + j * 2.5;
-      k.quad('glass', [f.p(a, 0, d + 2.3), f.p(a + 1.14, 0, d + 2.3), f.p(a + 1.14, 0, d), f.p(a, 0, d)], '#6f7f86', [i * 3.6, 0.2]);
+      const strich = (a0: number, d0: number, a1: number, d1: number, y: number, t: Tint): void => k.quad('paint', [f.p(a0, y, d1), f.p(a1, y, d1), f.p(a1, y, d0), f.p(a0, y, d0)], t);
+      k.quad('glass', [f.p(a, 0, d + 2.3), f.p(a + 1.14, 0, d + 2.3), f.p(a + 1.14, 0, d), f.p(a, 0, d)], (i + j) % 3 ? '#33445c' : '#3a4a5e', [i * 3.6, 0.2]);
+      for (let n = 1; n < 4; n++) strich(a + n * 0.285 - 0.009, d, a + n * 0.285 + 0.009, d + 2.3, 0.004, '#66737f');
+      for (let n = 1; n < 8; n++) strich(a, d + n * 0.2875 - (n === 4 ? 0.018 : 0.009), a + 1.14, d + n * 0.2875 + (n === 4 ? 0.018 : 0.009), 0.005, n === 4 ? '#8b949b' : '#66737f');
+      for (const e of [0, 1.105]) strich(a + e, d, a + e + 0.035, d + 2.3, 0.007, '#a9adb0');
+      for (const e of [0, 2.265]) strich(a, d + e, a + 1.14, d + e + 0.035, 0.007, '#a9adb0');
     }
   }
   // Dachtechnik im Osten, außerhalb der Kehre
@@ -558,7 +573,11 @@ function beyond(k: Kit): void {
   const m = [pylon(k, -46, -52, 34, 6.4, 8), pylon(k, -52, 34, 36, 6.4, 4), pylon(k, -56, 118, 34, 6.4, 0), pylon(k, -60, 200, 34, 6.4, 0)];
   for (let i = 0; i + 1 < m.length; i++) m[i]!.forEach((p, j) => k.wire(p, m[i + 1]![j]!, 3.6, 0.03, '#4a4843'));
   // Hügel: im Norden und Westen höher, im Süden flach
-  hills(k, 75, 50, 205, 318, (a) => 24 + 20 * Math.pow(Math.max(0, Math.cos(a + 2.35)), 1.5) + 8 * Math.sin(a * 2 + 1), 77);
+  const berge = (a: number): number => 24 + 20 * Math.pow(Math.max(0, Math.cos(a + 2.35)), 1.5) + 8 * Math.sin(a * 2 + 1);
+  hills(k, 75, 50, 205, 318, berge, 77);
+  hanghaeuser(k, 75, 50, 205, 318, berge, 77, 300, 811);
+  // Dahinter steht im Dunst die hohe Bergkette
+  hills(k, 75, 50, 380, 640, (a) => 84 + 30 * Math.sin(a * 2 - 0.6) + 12 * Math.sin(a * 5 + 1.2) + 26 * (1 - Math.abs(Math.sin(a * 9 + 0.8 * Math.sin(a * 3)))) + 13 * (1 - Math.abs(Math.sin(a * 23 + 1.1 * Math.sin(a * 7)))), 131, 'hill', 0, 360, '#a89c90');
 }
 
 /** Belagwechsel, die auf einen Einstieg zeigen: 14 m Laufbohlen vor den geteilten Dachkurven, eine Pflasterbahn zum schrägen Geländer. */

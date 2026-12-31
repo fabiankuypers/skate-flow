@@ -14,6 +14,8 @@ export const HOCH = 44, WEST = 12, SUED = 12, OST = 8, FANG = 12;
 export const WOLKEN = -15;
 /** Das Plakat: Ebene z, Mitte und Halbmesser des Lochs, Blattgröße. */
 export const PLAKAT = { z: 210, x: 80, y: 56, r: 14, x0: 8, x1: 152, y0: 4, y1: 100 } as const;
+/** Bühne vor dem Plakat: Mitte, Vorderkante, Breite, Tiefe, Oberkante. */
+export const BUEHNE = { x: 80, z0: 198, b: 112, t: 9, y: 12 } as const;
 const H = 0.55;
 type P = readonly [number, number, number];
 
@@ -60,6 +62,8 @@ const lang = [einzug, ...farben, abriss];
 
 const primitives: Primitive[] = [
   start, west, sued, ost, fang,
+  // Die Festivalbühne vor der Leuchtwand (Kulisse: buehnenbau.ts)
+  dach('R-BUEHNE', BUEHNE.x - BUEHNE.b / 2, BUEHNE.z0, BUEHNE.x + BUEHNE.b / 2, BUEHNE.z0 + BUEHNE.t, BUEHNE.y, BUEHNE.y - 0.5, 'woodPanel', ''),
   // Breite Mündungen: Wer im Auslauf über den niedrigen Rand fährt, steht auf Papier statt im Leeren.
   dach('R-MUNDS', 112, -138, 121, -118, HOCH, HOCH - 5, 'woodPanel', ''), dach('R-MUNDO', 194, 57, 214, 66, OST, OST - 7, 'woodPanel', ''),
   d1, d2, d3, d4, FRISCH, RUECKLAUF,

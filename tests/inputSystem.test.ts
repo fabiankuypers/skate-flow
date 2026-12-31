@@ -54,7 +54,7 @@ describe('bindings (REQ-INP-01): every action is reachable on a pad; nothing is 
   it('every Button has a pad binding and a keyboard key', () => {
     const keyed = new Set(Object.values(KEY_BUTTONS));
     for (const b of BUTTONS) {
-      // Absteigen liegt auf beiden Schultertasten zusammen, siehe unten.
+      // Absteigen liegt am Boden auf R1 (schulter.ts) und auf beiden Schultertasten zusammen, siehe unten.
       if (b !== 'walk') expect(PAD_BUTTONS[b].length, b).toBeGreaterThan(0);
       expect(keyed.has(b), b).toBe(true);
     }
@@ -73,6 +73,9 @@ describe('glyphs (REQ-INP-06)', () => {
     expect(detectGlyphs('054c-09cc-Wireless Controller')).toBe('playstation');
     expect(detectGlyphs('Wireless Controller (STANDARD GAMEPAD)')).toBe('playstation');
     expect(detectGlyphs('Generic USB Joystick (STANDARD GAMEPAD Vendor: 0079)')).toBe('xbox');
+    // So nennen Firefox auf dem Mac, Safari und Linux dieselben Geräte.
+    for (const id of ['54c-ce6-DualSense Wireless Controller', 'DUALSHOCK 4 Wireless Controller Extended Gamepad', 'Sony Interactive Entertainment DualSense Edge', 'PLAYSTATION(R)3 Controller', 'PS4 Controller']) expect(detectGlyphs(id), id).toBe('playstation');
+    for (const id of ['45e-b13-Xbox Wireless Controller', 'Xbox Wireless Controller Extended Gamepad', 'xinput', 'Microsoft X-Box 360 pad']) expect(detectGlyphs(id), id).toBe('xbox');
     expect(detectGlyphs('')).toBe('xbox');
   });
 
@@ -91,7 +94,7 @@ describe('glyphs (REQ-INP-06)', () => {
 });
 
 describe('Belegung der Tastatur am PC', () => {
-  it('beide Schultertasten zusammen steigen ab, eine allein nicht', () => {
+  it('beide Schultertasten zusammen melden Absteigen, eine allein überlässt es schulter.ts', () => {
     const pad = fakePad(XBOX_ID);
     const dev = createGamepadDevice(0, () => pad);
     pad.buttons[4] = { pressed: true, value: 1 };

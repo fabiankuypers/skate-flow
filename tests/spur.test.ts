@@ -47,6 +47,22 @@ describe('Aufzeichnung', () => {
     for (const s of stuecke) expect(JSON.stringify(s).length).toBeLessThan(300_000);
   });
 
+  it('merkt sich jede Sekunde und jeden Hänger mit Ort und Grund', () => {
+    const stuecke: SpurStueck[] = [], spur = new Spur({ v: 1, lauf: 'x', geraet: 'x', stand: 'x', start: '', karte: 'ubud', art: 'free', crazy: false, krone: false, seed: 1 }, (s) => stuecke.push(s));
+    const da = (tick: number, x: number): void => spur.danach(tick, { onFoot: false, run: { score: 5 }, skater: { state: 'Grind', pos: { x, y: 2, z: 3 } } } as never), stand = (p: number, t: number) => ({ programs: { length: p }, memory: { textures: t, geometries: 9 } });
+    da(0, 1);
+    for (let i = 0; i < 100; i++) spur.bild(10, 4, 1.5, 1505, stand(20, 30));
+    da(240, 7.5);
+    spur.bild(180, 12, 1.5, 1505, stand(22, 31));
+    // Ein verdeckter Tab ist kein Hänger
+    spur.bild(9000, 3, 1.5, 1505, stand(22, 31));
+    spur.raus(true);
+    expect(stuecke).toHaveLength(1);
+    expect(stuecke[0]!.takt).toEqual([[100, 40], [6, 120]]);
+    expect(stuecke[0]!.ruck).toEqual([[240, 180, 12, 750, 200, 300, 2, 1, 0]]);
+    expect(stuecke[0]!.bild.slice(0, 2)).toEqual([86, 180]);
+  });
+
   it('schickt nichts, bevor etwas passiert ist, und nichts doppelt', () => {
     const stuecke: SpurStueck[] = [], spur = new Spur({ v: 1, lauf: 'x', geraet: 'x', stand: 'x', start: '', karte: 'ubud', art: 'free', crazy: false, krone: false, seed: 1 }, (s) => stuecke.push(s));
     spur.raus(true);

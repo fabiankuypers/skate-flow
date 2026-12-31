@@ -1,4 +1,5 @@
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { xzy } from "../core/math";
 import type { LevelDef, RailDef, Primitive, LauncherDef } from "./types";
 import type { GoalDef } from "../data/goals";
@@ -326,7 +327,7 @@ function wurf(
     ringe: 7,
   };
 }
-export const KRONENTURM: LevelDef = mitAnschluss({
+export const KRONENTURM: LevelDef = mitParkinseln(mitAnschluss({
   id: "kronenturm",
   environment: "kronenturm",
   name: "Kronenturm",
@@ -357,4 +358,4 @@ export const KRONENTURM: LevelDef = mitAnschluss({
   npcs: [],
   decals: [],
   feeds: [],
-});
+}));

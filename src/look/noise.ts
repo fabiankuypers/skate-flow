@@ -71,3 +71,40 @@ export function createNoiseTexture(): DataTexture {
   t.needsUpdate = true;
   return t;
 }
+
+/**
+ * Körnung von Beton und Asphalt als kachelndes Relief (512 px): rg = Gefälle, b = Höhe, a = Helligkeit des einzelnen Korns.
+ * Kleine Kuppen verschiedener Größe, dazwischen Mörtel, einige Körner sind herausgebrochen.
+ */
+export function createGrainTexture(): DataTexture {
+  const G = 512, Z = 46, r = rng(907), hoehe = new Float32Array(G * G), ton = new Float32Array(G * G);
+  const korn = Array.from({ length: Z * Z }, () => { const q = r(); return [r(), r(), 0.36 + 0.5 * r(), q < 0.1 ? -0.55 : 0.45 + 0.55 * r(), r()] as const; });
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+    const u = (x / G) * Z, v = (y / G) * Z, xi = Math.floor(u), yi = Math.floor(v);
+    let h = 0, t = 0.5, best = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const k = korn[((yi + j + Z) % Z) * Z + ((xi + i + Z) % Z)]!, dx = xi + i + 0.15 + 0.7 * k[0] - u, dy = yi + j + 0.15 + 0.7 * k[1] - v;
+      const q = 1 - (dx * dx + dy * dy) / (k[2] * k[2]);
+      if (q > 0 && q * Math.abs(k[3]) > best) { best = q * Math.abs(k[3]); h = Math.sqrt(q) * k[3]; t = k[4]; }
+    }
+    hoehe[y * G + x] = h; ton[y * G + x] = best > 0 ? t : 0.4;
+  }
+  const px = new Uint8Array(G * G * 4), at = (x: number, y: number): number => hoehe[((y + G) % G) * G + ((x + G) % G)]!, b = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 255);
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+    const i = (y * G + x) * 4;
+    px[i] = b(0.5 - (at(x + 1, y) - at(x - 1, y)) * 0.7);
+    px[i + 1] = b(0.5 - (at(x, y + 1) - at(x, y - 1)) * 0.7);
+    px[i + 2] = b(0.4 + at(x, y) * 0.6);
+    px[i + 3] = b(ton[y * G + x]!);
+  }
+  const t = new DataTexture(px, G, G, RGBAFormat, UnsignedByteType);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  // Mehr Richtungsschärfe kostet auf dem flach gesehenen Boden messbar Zeit und bringt der Körnung nichts
+  t.anisotropy = 2;
+  t.name = 'look:korn';
+  t.needsUpdate = true;
+  return t;
+}

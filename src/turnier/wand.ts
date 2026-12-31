@@ -7,6 +7,7 @@ import { t as sag, zahl } from '../core/sprache';
 import { mapInfo } from '../data/maps';
 import { tabelle, type Duell, type Turnier } from './baum';
 import { CREWS, FAHRER, fahrer, REGEL_NAMEN, SPIELER } from './fahrer';
+import { holeBild } from '../render/holen';
 
 export const WAND_B = 2048, WAND_H = 1152;
 const KREIDE = '#eef0ec', ROT = '#ff3b2f', GOLD = '#ffd21c';
@@ -17,9 +18,7 @@ export function ladeBilder(): Promise<Bilder> {
   bilder ??= (async () => {
     const namen = [...new Set(FAHRER.flatMap((f) => f.bild ?? []))], m = new Map<string, HTMLImageElement>();
     await Promise.all(namen.map(async (n) => {
-      const b = new Image();
-      b.src = new URL(`turnier/${n}.webp?v=1`, document.baseURI).href;
-      try { await b.decode(); m.set(n, b); } catch { /* ohne Bild bleibt der Name */ }
+      try { m.set(n, await holeBild(new URL(`turnier/${n}.webp`, document.baseURI).href)); } catch { /* ohne Bild bleibt der Name */ }
     }));
     await document.fonts?.load(`40px ${SCHRIFT}`).catch(() => undefined);
     return m;

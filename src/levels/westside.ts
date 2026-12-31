@@ -1,4 +1,5 @@
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { SCHLEUDERN } from './schleudern';
 import { WESTSIDE_HIMMEL } from './himmelOrte';
 import type { LevelDef, Primitive, RailDef, GapDef } from './types';
@@ -136,7 +137,7 @@ goal('Hol 150.000 Punkte in einem Lauf.', { kind: 'runScore', points: 150000 });
 goal('Lande zwölf verschiedene Gaps in einem Lauf.', { kind: 'differentGaps', count: 12 });
 for (const gap of gaps.slice(0, 10))
   goal('Grinde vierzehn Meter auf der ' + gap.name + '.', { kind: 'gapsInCombo', gapIds: [gap.id] });
-export const WESTSIDE: LevelDef = mitAnschluss({
+export const WESTSIDE: LevelDef = mitParkinseln(mitAnschluss({
   id: 'westside',
   environment: 'westside',
   name: 'Parkhaus Westside',
@@ -158,4 +159,4 @@ export const WESTSIDE: LevelDef = mitAnschluss({
   npcs: [],
   decals: [],
   feeds: [],
-});
+}));

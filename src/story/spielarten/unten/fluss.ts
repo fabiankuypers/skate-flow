@@ -6,7 +6,7 @@ import { gullys, heimweg } from './regen';
 import { tuer } from './markt';
 import type { Bild } from './bild';
 
-function vogel(grau = false, krone = false) {
+export function vogel(grau = false, krone = false) {
   const f = new Form(),
     c = grau ? '#839cb4' : weiss;
   f.kugel(c, 0, 0, 0, 0.98, 0.69, 0.66);

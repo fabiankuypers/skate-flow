@@ -96,6 +96,7 @@ export function sanitizeOptions(v: unknown): GameOptions {
     sfxVolume: num(src.sfxVolume, DEFAULT_OPTIONS.sfxVolume, 0, 1),
     rumble: typeof src.rumble === 'boolean' ? src.rumble : DEFAULT_OPTIONS.rumble,
     aufzeichnen: typeof src.aufzeichnen === 'boolean' ? src.aufzeichnen : DEFAULT_OPTIONS.aufzeichnen,
+    fps: typeof src.fps === 'boolean' ? src.fps : DEFAULT_OPTIONS.fps,
     modus: oneOf(src.modus, MODI, DEFAULT_OPTIONS.modus),
     sprache: SPRACHEN.find((s) => s === src.sprache) ?? null,
   };

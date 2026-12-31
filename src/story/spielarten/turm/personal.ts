@@ -1,9 +1,10 @@
 import { Form, gelb, haut, leder, rot, weiss, mint } from "../modelle";
+import { Gaenger, PERSON } from "../gaenger";
 export const blau = "#154087",
   rosa = "#ff4999",
   orange = "#ff701c",
   wein = "#971d53";
-export function person(c: string, hut = 0, sitz = false) {
+function koerper(c: string, hut = 0, sitz = false, starr = true) {
   const f = new Form();
   f.kugel(c, 0, 1.04, 0, 0.29, 0.45, 0.34);
   f.stab(weiss, [0, 1.31, 0], [0, 1.39, 0], 0.22);
@@ -13,6 +14,7 @@ export function person(c: string, hut = 0, sitz = false) {
   for (const d of [-1, 1]) {
     f.kugel(leder, 0.275, 1.69, 0.13 * d, 0.03, 0.044, 0.035);
     f.kugel(haut, 0, 1.63, d * 0.328, 0.055, 0.085, 0.061);
+    if (!starr) continue;
     const x = sitz ? 0.42 : 0.09 * d;
     f.stab(leder, [0, 0.77, d * 0.16], [x, 0.54, d * 0.2], 0.143);
     f.stab(blau, [x, 0.54, d * 0.2], [x, 0.15, d * 0.2], 0.129);
@@ -54,7 +56,7 @@ export function person(c: string, hut = 0, sitz = false) {
     for (const d of [-1, 1])
       for (let i = 0; i < 4; i++)
         f.kugel(weiss, -0.15 + i * 0.08, 1.7 + 0.09 * i, 0.315 * d, 0.16);
-    f.stab(weiss, [0.42, 1.3, 0.49], [0.78, 2.36, 0.5], 0.034, true);
+    if (starr) f.stab(weiss, [0.42, 1.3, 0.49], [0.78, 2.36, 0.5], 0.034, true);
   }
   if (hut === 5) {
     f.kugel(gelb, 0, 1.96, 0, 0.34, 0.18, 0.365);
@@ -65,24 +67,41 @@ export function person(c: string, hut = 0, sitz = false) {
     f.kugel(rot, 0, 1.96, 0, 0.34, 0.15, 0.37);
     f.kugel(leder, 0.28, 1.92, 0, 0.27, 0.03, 0.38);
   }
-  if (sitz) {
-    f.box(c, -0.15, 0.62, 0, 0.76, 0.14, 0.78, 0.06);
-    f.box(c, -0.44, 1, 0, 0.16, 0.89, 0.83, 0.078);
-    f.stab(leder, [0, 0.12, 0], [0, 0.6, 0], 0.082);
-    for (let j = 0; j < 5; j++) {
-      const x = 0.44 * Math.cos(j * 1.257),
-        z = 0.44 * Math.sin(j * 1.257);
-      f.stab(leder, [0, 0.21, 0], [x, 0.12, z], 0.05);
-      f.kugel(leder, x, 0.09, z, 0.106);
-    }
-  } else {
-    f.box(c, 0, 0, 0, 1.34, 0.09, 0.43, 0.042);
-    for (const d of [-1, 1])
-      for (const v of [-1, 1]) f.kugel(leder, d * 0.44, -0.06, v * 0.18, 0.094);
-  }
+  if (sitz) moebel(f, c);
+  else if (starr) deck(f, c);
   const figur = f.bau();
   figur.scale.setScalar(0.78);
   return figur;
+}
+function moebel(f: Form, c: string) {
+  f.box(c, -0.15, 0.62, 0, 0.76, 0.14, 0.78, 0.06);
+  f.box(c, -0.44, 1, 0, 0.16, 0.89, 0.83, 0.078);
+  f.stab(leder, [0, 0.12, 0], [0, 0.6, 0], 0.082);
+  for (let j = 0; j < 5; j++) {
+    const x = 0.44 * Math.cos(j * 1.257),
+      z = 0.44 * Math.sin(j * 1.257);
+    f.stab(leder, [0, 0.21, 0], [x, 0.12, z], 0.05);
+    f.kugel(leder, x, 0.09, z, 0.106);
+  }
+}
+function deck(f: Form, c: string) {
+  f.box(c, 0, 0, 0, 1.34, 0.09, 0.43, 0.042);
+  for (const d of [-1, 1])
+    for (const v of [-1, 1]) f.kugel(leder, d * 0.44, -0.06, v * 0.18, 0.094);
+}
+export const person = (c: string, hut = 0, sitz = false) => koerper(c, hut, sitz);
+/** Dieselbe Figur mit Gelenken: läuft zu Fuß oder fährt auf ihrem Brett. */
+export function laeufer(c: string, hut = 0, brett = false, ph?: number) {
+  const f = new Form();
+  if (brett) deck(f, c);
+  return new Gaenger(koerper(c, hut, false, false), PERSON(c, blau), brett ? f.bau() : undefined, ph);
+}
+export function stuhl(c: string) {
+  const f = new Form();
+  moebel(f, c);
+  const o = f.bau();
+  o.scale.setScalar(0.78);
+  return o;
 }
 export function hund() {
   const f = new Form();

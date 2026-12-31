@@ -19,6 +19,7 @@ export function durchblick(figur: Object3D): void {
     if (o instanceof Mesh && o.visible) netze.push(o as Mesh);
   });
   for (const n of netze) {
+    if (n.name === 'figur:haar') { n.renderOrder = NACH_DER_WELT + 1; continue; }
     let u: Mesh;
     if (n instanceof SkinnedMesh) {
       const s = new SkinnedMesh(n.geometry, mat);

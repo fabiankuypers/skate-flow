@@ -7,6 +7,7 @@
  * gespiegelt (x → 160 - x); jeder Hang ist auch allein ein Rundkurs. Nach Osten läuft man auf z=59,4, nach Westen auf z=52,6.
  */
 import { mitAnschluss } from './anschluss';
+import { mitParkinseln } from './parkinseln';
 import { mitWelt } from './weit/basis';
 import { UBUD_WEIT } from './weit/ubud';
 import { postPrims, posts } from './posten';
@@ -145,4 +146,4 @@ const PARK: LevelDef = {
   feeds: [],
 };
 
-export const UBUD = mitAnschluss(mitWelt(PARK, UBUD_WEIT));
+export const UBUD = mitParkinseln(mitAnschluss(mitWelt(PARK, UBUD_WEIT)));

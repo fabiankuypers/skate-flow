@@ -2,7 +2,7 @@
  * src/story/drehbuch.ts: gesprochene Zeilen aus dem Drehbuch, Wort für Wort, nur Daten (auch tools/stimmen.mjs liest sie). text ist die englische
  * Fassung und wird gesprochen, de ist der Untertitel bei deutscher Sprachwahl, regie die Anweisung an die Stimme.
  */
-export type Sprecher = 'MIKA' | 'SUB' | 'RUDI' | 'KAISER' | 'BREAKER' | 'VAL' | 'CASS' | 'PITT' | 'WANDA' | 'ANMELDUNG';
+export type Sprecher = 'MIKA' | 'SUB' | 'RUDI' | 'KAISER' | 'BREAKER' | 'VAL' | 'CASS' | 'PITT' | 'WANDA' | 'LIO' | 'NINO' | 'MAESTRO' | 'ANMELDUNG';
 export interface Zeile {
   readonly id: string;
   readonly sprecher: Sprecher;

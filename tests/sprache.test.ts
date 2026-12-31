@@ -134,7 +134,7 @@ function spiel(): { ui: UiRootExt; root: HTMLElement; state: () => UiState } {
   let state: UiState = { save: DEFAULT_SAVE, glyphs: 'keyboard', goals: GOALS, turnier: null };
   const nichts = (): void => undefined;
   const actions: UiActions = {
-    startRun: nichts, resume: nichts, restartRun: nichts, quitToMenu: nichts, story: { weiter: nichts, vonVorn: nichts }, resetCareer: nichts, uiSound: nichts, loadMusicFolder: () => Promise.resolve(0),
+    startRun: nichts, resume: nichts, restartRun: nichts, quitToMenu: nichts, story: { weiter: nichts, vonVorn: nichts, waehle: nichts }, resetCareer: nichts, uiSound: nichts, loadMusicFolder: () => Promise.resolve(0),
     turnier: { beginne: nichts, lauf: nichts, weiter: nichts, ende: nichts, neu: nichts },
     setOptions(o) {
       state = { ...state, save: { ...state.save, options: o } };
@@ -147,7 +147,7 @@ function spiel(): { ui: UiRootExt; root: HTMLElement; state: () => UiState } {
   return { ui, root, state: () => state };
 }
 
-const SEITEN: readonly ScreenId[] = ['mainMenu', 'maps', 'goals', 'help', 'specials', 'pause', 'options', 'credits', 'results', 'turnier', 'wand', 'story'];
+const SEITEN: readonly ScreenId[] = ['mainMenu', 'maps', 'goals', 'help', 'specials', 'pause', 'options', 'credits', 'results', 'turnier', 'wand', 'story', 'missionen'];
 
 describe('Oberfläche', () => {
   it('zeigt auf Englisch nirgends Deutsch: alle Seiten und Meldungen im Lauf, mit Tastatur und Controller', () => {

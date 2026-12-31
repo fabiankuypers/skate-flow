@@ -3,7 +3,7 @@
  * - Gamepads: W3C "standard" mapping only (mapping !== "standard" pads are ignored in MVP).
  * - Keyboard + mouse: key events are queued with their timestamp so two presses inside one render
  *   frame both survive (REQ-TIM-02); mouse movement only under pointer lock.
- * The binding tables below are the SPEC §5 map; every Button has a pad binding (REQ-INP-01); walk = LB + RB together.
+ * The binding tables below are the SPEC §5 map; every Button has a pad binding (REQ-INP-01); walk = RB on the ground (schulter.ts) or LB + RB together.
  */
 
 import { TUNING } from '../core/tuning';
@@ -23,7 +23,7 @@ export const PAD_BUTTONS: Readonly<Record<Button, readonly number[]>> = {
   spinR: [5],
   nollie: [6],
   revert: [7],
-  // Beide Schultertasten zusammen, siehe createGamepadDevice.
+  // R1 allein am Boden (schulter.ts) oder beide Schultertasten zusammen (createGamepadDevice).
   walk: [],
   dev: [8],
   pause: [9],

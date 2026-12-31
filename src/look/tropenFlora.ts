@@ -4,9 +4,21 @@
  */
 
 import { artUv, type LeafName } from './art';
+import { fundusInfo, type FundusId } from './fundus';
 import type { Kit, P3, Tint } from './kit';
 import { rng } from './noise';
 
+/** Gescannte Pflanzen sind schöner, aber teuer: je Karte nur so viele Dreiecke, danach stehen wieder Karten. */
+const LAUB_GRENZE = 1.15e6;
+const laub = new WeakMap<Kit, number>();
+function echt(k: Kit, id: FundusId, at: P3, dreh: number, mass: number | P3, farbe: Tint = '#ffffff'): boolean {
+  const n = laub.get(k) ?? 0, d = fundusInfo(id).teile.reduce((q, t) => q + t[1] / 3, 0);
+  if (n + d > LAUB_GRENZE) return false;
+  laub.set(k, n + d);
+  k.fundus(id, at, { dreh, mass, farbe });
+  return true;
+}
+const FARNE = ['farn_a', 'farn_b', 'farn_c', 'farn_d'] as const, BREIT = ['busch_a', 'calathea_a', 'busch_c', 'anthurium_a', 'busch_b', 'farn_b', 'busch_d', 'anthurium_b'] as const, BAUM = ['baum_c', 'baum_a', 'baum_d', 'baum_b'] as const;
 const GA = 2.39996;
 const UP: P3 = [0, 1, 0];
 
@@ -31,7 +43,8 @@ function coconutBau(k: Kit, x: number, y: number, z: number, h: number, seed: nu
     const c: P3 = [top[0] + Math.cos(b) * d, top[1] - 0.18 - r() * 0.3, top[2] + Math.sin(b) * d];
     k.tube('paint', [[c[0], c[1] + 0.13, c[2]], [c[0], c[1] + 0.05, c[2]], [c[0], c[1] - 0.07, c[2]], [c[0], c[1] - 0.14, c[2]]], [0.03, 0.12, 0.115, 0.02], 7, i % 3 ? '#6f7a36' : '#a5702f', { cap: false });
   }
-  const live = 25 + Math.floor(r() * 5);
+  // Eigene Zufallsreihe für das Aussehen: Die Lage der Wedel bleibt, wie sie zu den Fahrspuren passt
+  const live = 25 + Math.floor(r() * 5), q = rng(seed * 7919 + 13);
   for (let i = 0; i < live + 4; i++) {
     const dead = i >= live, az = i * GA + r() * 0.35;
     const el = dead ? -0.9 - r() * 0.3 : 1.3 - Math.pow(i / live, 0.85) * 1.55 + (r() - 0.5) * 0.2;
@@ -39,8 +52,9 @@ function coconutBau(k: Kit, x: number, y: number, z: number, h: number, seed: nu
     const d: P3 = [Math.cos(az) * Math.cos(el) * len, Math.sin(el) * len, Math.sin(az) * Math.cos(el) * len];
     const w = dead ? 1.0 : 1.5, tw = (r() - 0.5) * 0.7;
     const s: P3 = [-Math.sin(az) * w * Math.cos(tw), w * Math.sin(tw), Math.cos(az) * w * Math.cos(tw)];
-    const g = 0.72 + r() * 0.42;
-    k.leaf([top[0], top[1] - 0.05, top[2]], d, s, dead ? 'cocoDry' : 'coco', dead ? [0.95, 0.9, 0.85] : [g, g, g * 0.92], [(d[0] / len) * 0.6, 0.8, (d[2] / len) * 0.6], dead ? 0.1 : 0.46, 6, 0.07);
+    // Unten hängen die ältesten Wedel, sie werden gelb
+    const g = 0.72 + r() * 0.42, alt = Math.max(0, i / live - 0.72) * 3.2 * q();
+    k.leaf([top[0], top[1] - 0.05, top[2]], d, s, dead ? 'cocoDry' : 'coco', dead ? [0.95, 0.9, 0.85] : [g * (1 + 0.28 * alt), g * (1 + 0.04 * alt), g * (0.92 - 0.3 * alt)], [(d[0] / len) * 0.6, 0.8, (d[2] / len) * 0.6], dead ? 0.1 : 0.4 + q() * 0.06, 6, 0.05 + 0.02 * q());
   }
 }
 
@@ -63,17 +77,24 @@ function farCoconutBau(k: Kit, x: number, y: number, z: number, h: number, seed:
 /** Bananenstaude: mehrere Scheinstämme mit breiten, hängenden Blättern. */
 export function bananaPlant(k: Kit, x: number, y: number, z: number, h: number, seed: number, stems = 3): void {
   if (k.zu(x, z, 1.5, y + h)) return;
-  const r = rng(seed * 911 + 7);
+  const r = rng(seed * 911 + 7), r2 = rng(seed * 577 + 3);
   for (let q = 0; q < stems; q++) {
-    const a0 = (q / stems) * 6.283 + r(), d0 = q === 0 && stems === 1 ? 0 : 0.35 + r() * 0.3, hh = h * (0.62 + r() * 0.38) * 0.6;
+    const a0 = (q / stems) * 6.283 + r(), d0 = q === 0 && stems === 1 ? 0 : 0.35 + r() * 0.3, hh = h * (0.62 + r() * 0.38) * 0.68;
     const p0: P3 = [x + Math.cos(a0) * d0, y - 0.05, z + Math.sin(a0) * d0], p1: P3 = [p0[0] + Math.cos(a0) * hh * 0.1, y + hh, p0[2] + Math.sin(a0) * hh * 0.1];
-    k.tube('palmTrunk', [p0, [(p0[0] + p1[0]) / 2, y + hh * 0.5, (p0[2] + p1[2]) / 2], p1], [0.15, 0.12, 0.07], 8, '#9a9a5c', { cap: false });
+    k.tube('palmTrunk', [p0, [(p0[0] + p1[0]) / 2, y + hh * 0.5, (p0[2] + p1[2]) / 2], [p1[0], p1[1] - 0.08, p1[2]], [p1[0], p1[1] + h * 0.09, p1[2]]], [0.15, 0.11, 0.07, 0.02], 6, '#9a9860', { cap: false });
     const n = 7 + Math.floor(r() * 3);
     for (let i = 0; i < n; i++) {
-      const az = i * GA + r() * 0.4 + q, el = 1.25 - (i / n) * 0.95, len = h * (0.52 + r() * 0.16);
-      const d: P3 = [Math.cos(az) * Math.cos(el) * len, Math.sin(el) * len, Math.sin(az) * Math.cos(el) * len], w = len * 0.36;
+      if (i > n - 3) {
+        // Alte Blätter knicken am Ansatz ab und hängen braun am Stamm herunter
+        const az = i * GA + q * 2 + r2(), len = hh * (0.42 + r2() * 0.3), w = len * 0.2, aus = 0.34 + r2() * 0.2, y1 = p1[1] - 0.04 - r2() * hh * 0.1, t = 0.62 + r2() * 0.35;
+        k.leaf([p1[0] + Math.cos(az) * 0.05, y1, p1[2] + Math.sin(az) * 0.05], [Math.cos(az) * aus * len, -0.5 * len, Math.sin(az) * aus * len], [-Math.sin(az) * w, 0, Math.cos(az) * w], 'banana', [0.95 * t, 0.42 * t, 0.5 * t], [Math.cos(az) * 0.8, 0.4, Math.sin(az) * 0.8], 0.42, 4, 0.12);
+        for (let j = i === n - 1 ? 5 : 4; j > 0; j--) r();
+        continue;
+      }
+      const az = i * GA + r() * 0.4 + q, el = 1.38 - (i / n) * 0.8, len = h * (0.56 + r() * 0.2);
+      const d: P3 = [Math.cos(az) * Math.cos(el) * len, Math.sin(el) * len, Math.sin(az) * Math.cos(el) * len], w = len * 0.31;
       const g = 0.75 + r() * 0.4;
-      k.leaf([p1[0], p1[1] - 0.05, p1[2]], d, [-Math.sin(az) * w, 0, Math.cos(az) * w], 'banana', i > n - 2 && r() < 0.5 ? [1.15, 0.95, 0.6] : [g, g, g * 0.9], [(d[0] / len) * 0.5, 0.85, (d[2] / len) * 0.5], 0.5 + r() * 0.2, 5, 0.05);
+      k.leaf([p1[0], p1[1] - 0.05, p1[2]], d, [-Math.sin(az) * w, 0, Math.cos(az) * w], 'banana', i > n - 5 && r2() < 0.3 ? [1.12, 0.92, 0.6] : [g, g, g * 0.9], [(d[0] / len) * 0.5, 0.85, (d[2] / len) * 0.5], 0.34 + (i / n) * 0.75 + r() * 0.2, 5, 0.085, 0.6);
     }
   }
 }
@@ -110,6 +131,8 @@ function frangipaniBau(k: Kit, x: number, y: number, z: number, h: number, seed:
 
 /** Farn: Wedel im Kreis. */
 export function fernBush(k: Kit, x: number, y: number, z: number, s: number, seed: number): void {
+  if (k.zu(x, z, 0.6, y + s)) return;
+  if (echt(k, FARNE[Math.abs(Math.round(seed)) % 4]!, [x, y - 0.02, z], (seed * 137.5) % 360, s * (1.55 + 0.4 * Math.abs(Math.sin(seed * 3.7))))) return;
   const r = rng(seed * 419 + 3), n = 10 + Math.floor(r() * 4);
   for (let i = 0; i < n; i++) {
     const az = i * GA + r() * 0.4, el = 1.1 - (i / n) * 0.75, len = s * (0.8 + r() * 0.35), w = len * 0.42, g = 0.7 + r() * 0.5;
@@ -121,6 +144,10 @@ export function fernBush(k: Kit, x: number, y: number, z: number, s: number, see
 /** Büschel aus gekreuzten Karten: 'broad' (Großlaub), 'bougain', 'rice' und die trockenen Felder. */
 export function clump(k: Kit, x: number, y: number, z: number, s: number, seed: number, name: LeafName = 'broad'): void {
   if (k.zu(x, z, 1, y + s)) return;
+  if (name === 'broad') {
+    const id = BREIT[Math.abs(Math.round(seed * 1.7)) % 8]!, hoch = fundusInfo(id).max[1], m = (s * (0.95 + 0.35 * Math.abs(Math.sin(seed * 5.3)))) / Math.max(0.62, hoch);
+    if (echt(k, id, [x, y - 0.03, z], (seed * 97.3) % 360, m)) return;
+  }
   const r = rng(seed * 131 + 17), a0 = r() * 3.14, g = 0.78 + r() * 0.4, uv = artUv('leaf', name);
   for (let i = 0; i < 3; i++) {
     const a = a0 + i * 1.05, c = Math.cos(a) * s * 0.5, d = Math.sin(a) * s * 0.5, h = s * (0.8 + r() * 0.25), tx = (r() - 0.5) * s * 0.35, tz = (r() - 0.5) * s * 0.35;
@@ -183,7 +210,8 @@ export function bank(k: Kit, a: P3, b: P3, w: number, h: number, tint: Tint): vo
  * Terrassenhang: Stufen folgen einer geschwungenen Höhenlinie. origin = Fuß links, along = Richtung der Höhenlinie, up = Richtung
  * bergauf (beides Einheitsvektoren in der Ebene).
  */
-export function riceTerraces(k: Kit, s: { origin: P3; along: readonly [number, number]; up: readonly [number, number]; length: number; steps: number; depth: number; rise: number; seed: number }): void {
+export function riceTerraces(k: Kit, s: { origin: P3; along: readonly [number, number]; up: readonly [number, number]; length: number; steps: number; depth: number; rise: number; seed: number; /** Anteil der Dämme mit Büschen und jungen Bäumen. */ busch?: number }): void {
+  const wild = rng(s.seed * 83 + 7);
   const r = rng(s.seed * 149 + 31), ph = [r() * 6, r() * 6, r() * 6] as const, n = Math.ceil(s.length / 2.2), uvs = [artUv('leaf', 'rice'), artUv('leaf', 'riceGold')];
   const at = (i: number, row: number, dy: number): P3 => {
     const u = (i / n) * s.length;
@@ -198,18 +226,27 @@ export function riceTerraces(k: Kit, s: { origin: P3; along: readonly [number, n
   };
   for (let row = 0; row < s.steps; row++) {
     const y0 = row * s.rise, y1 = y0 + s.rise, ripe = r() < 0.3 ? 1 : 0;
+    // Frisch geflutete Felder: kaum Setzlinge, dafür spiegelt das Wasser den Himmel. Jede Stufe hat ein paar davon nebeneinander.
+    const flut = (u: number): boolean => Math.sin(u * 0.11 + row * 2.4 + ph[1]) > 0.12;
     for (let i = 0; i < n; i++) {
-      const u = i * 2.2, g = 0.85 + r() * 0.25;
+      const u = i * 2.2, nass = flut(u), g = 0.85 + r() * 0.25;
       // Böschung, Dammkrone, Wasser
       const a = at(i, row, y0), b = at(i + 1, row, y0), q = 0.12, e = 0.2;
       const lift = (p: P3, f: number, y: number): P3 => [p[0] + s.up[0] * f, s.origin[1] + y, p[2] + s.up[1] * f];
-      quad('grass', [a, b, lift(b, s.rise * 0.45, y1 + 0.1), lift(a, s.rise * 0.45, y1 + 0.1)], 0, u, [g, g, g]);
+      quad('grass', [a, b, lift(b, s.rise * 0.45, y1 + 0.1), lift(a, s.rise * 0.45, y1 + 0.1)], 0, u, s.busch ? [g * 1.45, g * 1.5, g * 1.2] : [g, g, g]);
       quad('grass', [lift(a, s.rise * 0.45, y1 + 0.1), lift(b, s.rise * 0.45, y1 + 0.1), lift(b, s.rise * 0.45 + 0.4, y1 - q), lift(a, s.rise * 0.45 + 0.4, y1 - q)], 1.2, u, [g * 1.1, g * 1.1, g]);
       const c = at(i, row + 1, y1), d = at(i + 1, row + 1, y1);
+      // Büsche auf der Dammkrone, in Gruppen, dazwischen freie Stücke
+      const dicht = 0.5 + 0.3 * Math.sin(u * 0.13 + row * 1.9) + 0.3 * Math.sin(u * 0.047 - row * 0.8 + ph[2]), w0 = wild(), w1 = wild(), w2 = wild();
+      if (s.busch && w0 < s.busch * dicht * 2) {
+        const hell = 1.05 + w2 * 0.5, p = lift(a, s.rise * 0.45 - 0.1 + w1 * 0.4, y1 - 0.15);
+        k.fundus((['busch_a', 'busch_c', 'busch_b', 'busch_d', 'busch_c', 'busch_a', 'baum_d'] as const)[Math.floor(w1 * 7)]!, p, { dreh: w2 * 360, mass: w1 >= 6 / 7 ? 0.8 + w2 * 0.6 : 1.5 + w2 * 1.4, farbe: [0.9 * hell, hell, 0.72 * hell] });
+      }
       quad('paddy', [lift(a, s.rise * 0.45 + e, y1 - 0.02), lift(b, s.rise * 0.45 + e, y1 - 0.02), lift(d, 0.3, y1 - 0.02), lift(c, 0.3, y1 - 0.02)], 0, u, '#ffffff');
       for (let v = 0.9; v < s.depth - 0.3; v += 0.8) for (let m = 0; m < 2; m++) {
+        if (nass && (m || r() < (s.busch ? 0.25 : 0.55))) continue;
         const t = (m + 0.3 + r() * 0.4) / 2, f = v / s.depth, px = a[0] + (b[0] - a[0]) * t, pz = a[2] + (b[2] - a[2]) * t, qx = c[0] + (d[0] - c[0]) * t, qz = c[2] + (d[2] - c[2]) * t;
-        const x = px + (qx - px) * f, z = pz + (qz - pz) * f, h = 0.5 + r() * 0.25, w = 0.62, l = 0.8 + r() * 0.35, y = s.origin[1] + y1 - 0.04;
+        const x = px + (qx - px) * f, z = pz + (qz - pz) * f, h = (0.5 + r() * 0.25) * (nass ? 0.45 : 1), w = nass ? 0.34 : 0.62, l = 0.8 + r() * 0.35, y = s.origin[1] + y1 - 0.04;
         const cx = s.along[0] * w, cz = s.along[1] * w;
         k.art('leafT', [[x - cx, y, z - cz], [x + cx, y, z + cz], [x + cx, y + h, z + cz], [x - cx, y + h, z - cz]], uvs[ripe]!, [l, l, l * 0.95], [UP, UP, UP, UP]);
       }
@@ -229,6 +266,11 @@ export function jungleWall(k: Kit, path: readonly (readonly [number, number])[],
       const N: P3 = [-uz * 0.3, 0.9, ux * 0.3];
       k.art('leafT', [[x, y - 0.4, z], [x + ux * w - uz * t * w, y - 0.4, z + uz * w + ux * t * w], [x + ux * w - uz * t * w, y + hh, z + uz * w + ux * t * w], [x, y + hh, z]], q, [g, g, g * 0.94], [N, N, N, N]);
     }
+    // Vorderste Reihe aus echten Bäumen und Büschen bricht die Kante der gemalten Wand
+    for (let q = 3; q < len; q += 7.5 + r() * 5) {
+      const o = 1 + r() * 2.5, id = BAUM[Math.floor(r() * 4)]!, m = (h * (0.75 + r() * 0.45)) / fundusInfo(id).max[1];
+      echt(k, id, [a[0] + ux * q - uz * o, y, a[1] + uz * q + ux * o], r() * 360, [m * 1.15, m, m * 1.15], r() < 0.3 ? '#e9f0cf' : '#ffffff');
+    }
     for (let p = 0; p < (len / 9) * palms; p++) {
       const s = r() * len, o = -r() * h;
       farCoconut(k, a[0] + ux * s + uz * o, y, a[1] + uz * s - ux * o, h * (1.15 + r() * 0.6), seed * 40 + i * 13 + p);
@@ -239,7 +281,7 @@ export function jungleWall(k: Kit, path: readonly (readonly [number, number])[],
 // --- Gelände ----------------------------------------------------------------------------------------------------
 
 /** Felswand entlang eines Linienzugs (von außen gesehen läuft er von rechts nach links). Schichten springen vor und zurück, unten eine Hohlkehle. */
-export function cliff(k: Kit, path: readonly (readonly [number, number])[], y0: number, y1: number, seed: number, o: { mat?: 'limestone' | 'lavaStone'; tint?: Tint; rough?: number; notch?: number } = {}): void {
+export function cliff(k: Kit, path: readonly (readonly [number, number])[], y0: number, y1: number, seed: number, o: { mat?: 'limestone' | 'lavaStone'; tint?: Tint; rough?: number; notch?: number; /** x von bis: nasser, dunkler Fels neben fallendem Wasser. */ nass?: readonly [number, number] } = {}): void {
   const r = rng(seed * 571 + 41), ph = Array.from({ length: 8 }, () => r() * 6.283), H = y1 - y0, rows = Math.max(4, Math.ceil(H / 0.8)), amp = o.rough ?? 0.9, mat = o.mat ?? 'limestone';
   const pts: { x: number; z: number; nx: number; nz: number; s: number }[] = [];
   let s0 = 0;
@@ -265,7 +307,7 @@ export function cliff(k: Kit, path: readonly (readonly [number, number])[], y0: 
   };
   for (let i = 0; i + 1 < pts.length; i++) for (let j = 0; j < rows; j++) {
     const q = [at(i + 1, j), at(i, j), at(i, j + 1), at(i + 1, j + 1)] as const, u = pts[i]!.s, u1 = pts[i + 1]!.s, v = y0 + (H * j) / rows, v1 = y0 + (H * (j + 1)) / rows;
-    const g = 0.82 + hash(i, j + 50) * 0.24;
+    const nah = o.nass ? Math.max(0, Math.min(1, (Math.abs(pts[i]!.x - (o.nass[0] + o.nass[1]) / 2) - (o.nass[1] - o.nass[0]) / 2) / 3 + hash(i, j + 90) * 0.4)) : 1, g = (0.82 + hash(i, j + 50) * 0.24) * (0.42 + 0.58 * nah);
     k.poly(mat, [q[0], q[1], q[2]], [[u1, v], [u, v], [u, v1]], o.tint ?? [g, g, g]);
     k.poly(mat, [q[0], q[2], q[3]], [[u1, v], [u, v1], [u1, v1]], o.tint ?? [g * 0.97, g * 0.97, g * 0.96]);
   }
@@ -274,16 +316,61 @@ export function cliff(k: Kit, path: readonly (readonly [number, number])[], y0: 
 /** Findling aus der Lava oder dem Kalk. */
 export function boulder(k: Kit, x: number, y: number, z: number, s: number, seed: number, mat: 'limestone' | 'lavaStone' = 'lavaStone'): void {
   if (k.zu(x, z, 0.5, y + s)) return;
-  const r = rng(seed * 67 + 9), n = 9, rows = 5, off = Array.from({ length: (rows + 1) * n }, () => 0.78 + r() * 0.4);
-  const at = (i: number, j: number): P3 => {
-    const a = ((i % n) / n) * 6.283, e = (j / rows) * Math.PI * 0.62 - 0.35, q = s * off[j * n + (i % n)]!;
-    return [x + Math.cos(a) * Math.cos(e) * q, y + Math.sin(e) * q * 0.72, z + Math.sin(a) * Math.cos(e) * q];
+  if (echt(k, (['fels_rock01', 'fels_rock02', 'fels_rock03', 'fels_rock04', 'fels_rock05', 'fels_rock06'] as const)[Math.abs(Math.round(seed)) % 6]!, [x, y + s * 0.12, z], (seed * 83.1) % 360, s * 0.82, mat === 'limestone' ? '#d8c8a9' : '#8f8a86')) return;
+  // Ohne Scan: Bruchstein. Neun Bruchflächen schneiden einen Block aus, die Kanten sind breit verwittert: Flächen bleiben eben, dazwischen läuft das Licht weich um.
+  const r = rng(seed * 67 + 9), ex = 0.8 + r() * 0.5, dreh = r() * 6.283, E: { n: P3; d: number }[] = [];
+  const flaeche = (a: number, e: number, f: number): void => { const n: P3 = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)]; E.push({ n, d: s * f * Math.hypot(ex * n[0], 0.68 * n[1], n[2] / ex) }); };
+  E.push({ n: [0, -1, 0], d: s * 0.4 });
+  flaeche(r() * 6.283, 1.571 - 0.12 - r() * 0.3, 0.86 + r() * 0.14);
+  for (let i = 0; i < 5; i++) flaeche(dreh + ((i + (r() - 0.5) * 0.55) / 5) * 6.283, 0.05 + r() * 0.42, 0.8 + r() * 0.2);
+  for (let i = 0; i < 3; i++) flaeche(dreh + ((i + r() * 0.6) / 3) * 6.283, 0.7 + r() * 0.35, 0.8 + r() * 0.14);
+  const dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // Jede Fläche als Vieleck; kante[i] = Nachbarfläche hinter der Kante von Punkt i nach i + 1
+  const F = E.map(({ n, d }, f) => {
+    const h: P3 = Math.abs(n[1]) > 0.8 ? [1, 0, 0] : [0, 1, 0], q = dot(h, n), l = Math.hypot(h[0] - n[0] * q, h[1] - n[1] * q, h[2] - n[2] * q);
+    const v: P3 = [(h[0] - n[0] * q) / l, (h[1] - n[1] * q) / l, (h[2] - n[2] * q) / l], u: P3 = [v[1] * n[2] - v[2] * n[1], v[2] * n[0] - v[0] * n[2], v[0] * n[1] - v[1] * n[0]];
+    let pts = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]): P3 => [n[0] * d + (u[0] * a + v[0] * b) * s * 9, n[1] * d + (u[1] * a + v[1] * b) * s * 9, n[2] * d + (u[2] * a + v[2] * b) * s * 9]), kante = [-1, -1, -1, -1];
+    E.forEach((g, j) => {
+      if (j === f) return;
+      const np: P3[] = [], nk: number[] = [];
+      pts.forEach((p, i) => {
+        const o = pts[(i + 1) % pts.length]!, a = dot(p, g.n) - g.d, b = dot(o, g.n) - g.d, m = (): P3 => { const t = a / (a - b); return [p[0] + (o[0] - p[0]) * t, p[1] + (o[1] - p[1]) * t, p[2] + (o[2] - p[2]) * t]; };
+        if (a <= 0) { np.push(p); nk.push(kante[i]!); if (b > 0) { np.push(m()); nk.push(j); } } else if (b <= 0) { np.push(m()); nk.push(kante[i]!); }
+      });
+      pts = np; kante = nk;
+    });
+    const c = pts.reduce<P3>((m, p) => [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length, m[2] + p[2] / pts.length], [0, 0, 0]);
+    const ein = pts.map((p): P3 => [p[0] + (c[0] - p[0]) * 0.17, p[1] + (c[1] - p[1]) * 0.17, p[2] + (c[2] - p[2]) * 0.17]), o: [number, number] = [r() * 9, r() * 9];
+    return { n, pts, ein, kante, o, uv: (p: P3) => [dot(p, u) + o[0], dot(p, v) + o[1]] as const };
+  });
+  // Das Foto läuft über die Kanten weiter: Jede Fläche schließt in der Mitte der gemeinsamen Kante an eine schon gelegte an
+  for (const fertig = [1]; ;) {
+    const g = F.findIndex((G, i) => i > 1 && !fertig.includes(i) && G.kante.some((q) => fertig.includes(q)));
+    if (g < 0) break;
+    const G = F[g]!, i = G.kante.findIndex((q) => fertig.includes(q)), a = G.pts[i]!, b = G.pts[(i + 1) % G.pts.length]!, m: P3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const soll = F[G.kante[i]!]!.uv(m), ist = G.uv(m);
+    G.o[0] += soll[0] - ist[0]; G.o[1] += soll[1] - ist[1]; fertig.push(g);
+  }
+  const leg = (f: number, e: readonly (readonly [number, P3])[]): void => {
+    const p = e.map(([, q]) => q), a = p[0]!, b = p[1]!, c = p[2]!, m = F[f]!.n, x1 = b[0] - a[0], y1 = b[1] - a[1], z1 = b[2] - a[2], x2 = c[0] - a[0], y2 = c[1] - a[1], z2 = c[2] - a[2];
+    const o = (y1 * z2 - z1 * y2) * m[0] + (z1 * x2 - x1 * z2) * m[1] + (x1 * y2 - y1 * x2) * m[2] < 0 ? [...e].reverse() : e;
+    // Heller Kalkstein ist verwittert, kein Kreideblock: oben sonnengebleicht und erdig, unten am Boden dunkel von Feuchte und Staub
+    const hell = mat === 'limestone' ? 0.57 + 0.3 * Math.max(0, Math.min(1, (p.reduce((w, q) => w + q[1], 0) / p.length + 0.1 * s) / (0.6 * s))) + 0.06 * Math.sin(f * 4.1 + seed) : 1, ton: Tint = mat === 'limestone' ? [hell, hell * 0.92, hell * 0.79] : '#ffffff';
+    k.poly(mat, o.map(([, q]): P3 => [x + q[0], y + q[1], z + q[2]]), o.map(([, q]) => F[f]!.uv(q)), ton, { normals: o.map(([g]) => F[g]!.n) });
   };
-  const top: P3 = [x, y + s * 0.72, z];
-  for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
-    const q = [at(i + 1, j), at(i, j), j + 1 === rows ? top : at(i, j + 1), j + 1 === rows ? top : at(i + 1, j + 1)] as const, u = (i / n) * s * 6, v = (j / rows) * s * 2;
-    k.poly(mat, [q[0], q[1], q[2]], [[u + s * 0.6, v], [u, v], [u, v + s * 0.4]], '#ffffff');
-    if (j + 1 < rows) k.poly(mat, [q[0], q[2], q[3]], [[u + s * 0.6, v], [u, v + s * 0.4], [u + s * 0.6, v + s * 0.4]], '#ffffff');
+  for (let f = 1; f < F.length; f++) {
+    const { ein, kante } = F[f]!, l = ein.length;
+    if (l < 3) continue;
+    leg(f, ein.map((p) => [f, p] as const));
+    kante.forEach((g, i) => {
+      if (g < 1) return;
+      const G = F[g]!, j = G.kante.indexOf(f), nach = kante[(i + 1) % l]!;
+      if (j < 0) return;
+      const m = G.ein.length;
+      if (g > f) leg(f, [[f, ein[i]!], [f, ein[(i + 1) % l]!], [g, G.ein[j]!], [g, G.ein[(j + 1) % m]!]]);
+      // Ecke, an der drei Flächen zusammenlaufen
+      if (nach > f && g > f) { const H = F[nach]!, w = H.kante.indexOf(f); if (w >= 0) leg(f, [[f, ein[(i + 1) % l]!], [g, G.ein[j]!], [nach, H.ein[(w + 1) % H.ein.length]!]]); }
+    });
   }
 }
 

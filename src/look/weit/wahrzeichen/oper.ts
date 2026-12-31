@@ -136,7 +136,7 @@ export function wahrzeichenOper(b: Buehne, built: BuiltLevel): void {
     g.add(S);
     stelle(b, ringe.geo(new BufferGeometry()), schein('schall', u, 'attribute vec4 akt; uniform float uT; varying float vU; varying float vA; void main() { float u = fract( uT * 0.13 + akt.y ); vU = u; vA = akt.x; float r = 2.0 + 44.0 * pow( u, 0.85 ) + ( akt.x - 0.5 ) * ( 0.8 + 2.4 * u ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position.x * r, position.y * r * 0.8 + 6.0 * u, 58.0 * u, 1.0 ); }',
       'uniform float uTon; varying float vU; varying float vA; void main() { float k = 1.0 - abs( vA - 0.5 ) * 2.0; vec3 c = mix( vec3( 1.0, 0.72, 0.26 ), vec3( 1.0, 0.22, 0.42 ), vU ); gl_FragColor = vec4( c * k * uTon * smoothstep( 0.0, 0.08, vU ) * pow( max( 0.0, 1.0 - vU ), 1.4 ), 0.0 ); }'), S, 3);
-    b.jeBild((t) => { u.uT.value = t % 3600; u.uTon.value = Math.min(1, 0.2 + 0.75 * ton); });
+    b.jeBild((t) => { u.uT.value = t % 3600; u.uTon.value = Math.min(1, 0.04 + 0.6 * l.freude); });
 
     // --- Fliegendes Orchester
     const spieler = (bau: (f: Form) => void, p: readonly [number, number, number, number], n: number): Group => {
@@ -160,22 +160,22 @@ export function wahrzeichenOper(b: Buehne, built: BuiltLevel): void {
     const N = 40, note = new Form(), bahn = new Float32Array(N * 4), ziel = new Float32Array(N * 4), W = { uT: { value: 0 }, uTon: { value: 0 } };
     note.lage(0, 0, 0, 0, 0, 0.35).kugel(0, 0, 0, 0.95, 0.68, 0.4, CREME, 0, 10, 16).lage().rohr([[0.82, 0.2, 0, 0.14], [0.82, 3.7, 0, 0.14]], CREME, 0, { n: 3, m: 7 }).rohr([[0.82, 3.6, 0, 0.24], [1.8, 2.9, 0, 0.3], [2, 1.7, 0, 0.1]], CREME, 0, { n: 10, m: 8 });
     Object.values(PLATZ).forEach((p, j) => { for (let i = 0; i < N / 4; i++) { const k = j * (N / 4) + i; bahn.set([p[0], p[1] + 5, p[2], (i + j * 0.23) / (N / 4)], k * 4); ziel.set([Math.sin(k * 5.1) * 11, Math.cos(k * 3.7) * 6, (k * 0.618) % 1, 0.9 + ((k * 0.37) % 1) * 0.8], k * 4); } });
-    const farben = [GOLD, '#ff5f86', '#4fe0d4', CREME].map((c) => { const f = new Color(c); return `vec3( ${f.r.toFixed(3)}, ${f.g.toFixed(3)}, ${f.b.toFixed(3)} )`; });
+    const farben = ['#c08a34', '#6e2a1c', '#7d7a72', '#d8b878'].map((c) => { const f = new Color(c); return `vec3( ${f.r.toFixed(3)}, ${f.g.toFixed(3)}, ${f.b.toFixed(3)} )`; });
     stelle(b, viele(note.netz, N, { bahn: [4, bahn], ziel: [4, ziel] }), haut(b, 'noten', {
       uniforms: W, pars: 'uniform float uT; uniform float uTon; varying float vZ;', vpars: 'attribute vec4 bahn; attribute vec4 ziel;', dunst: 0.2,
       vertex: `float u = fract( uT * 0.055 + bahn.w ), a = 0.5 * sin( uT * 1.3 + ziel.z * 20.0 ), s = ziel.w * smoothstep( 0.0, 0.08, u ) * ( 1.0 - smoothstep( 0.8, 1.0, u ) ) * ( 1.0 + 0.4 * uTon ); vZ = ziel.z;
         hp = vec3( cos( a ) * hp.x - sin( a ) * hp.y, sin( a ) * hp.x + cos( a ) * hp.y, hp.z ) * s;
         hp += mix( bahn.xyz, vec3( 108.0, 84.0, 20.0 ), u * u * ( 3.0 - 2.0 * u ) ) + vec3( ziel.xy, 0.0 ) * sin( u * 3.1416 ) + vec3( 2.0 * sin( uT + ziel.z * 9.0 ), 0.0, 0.0 );`,
-      leuchten: `totalEmissiveRadiance += ( vZ < 0.35 ? ${farben[0]} : vZ < 0.6 ? ${farben[1]} : vZ < 0.85 ? ${farben[2]} : ${farben[3]} ) * ( 0.75 + 0.6 * uTon );`,
+      leuchten: `totalEmissiveRadiance += ( vZ < 0.35 ? ${farben[0]} : vZ < 0.6 ? ${farben[1]} : vZ < 0.85 ? ${farben[2]} : ${farben[3]} ) * ( 0.01 + 0.4 * uTon );`, rauh: 0.32, metall: 0.6,
       farbe: `diffuseColor.rgb = vZ < 0.35 ? ${farben[0]} : vZ < 0.6 ? ${farben[1]} : vZ < 0.85 ? ${farben[2]} : ${farben[3]};`,
     }), g).name = 'wahrzeichen';
     b.jeBild((t) => { W.uT.value = t % 3600; W.uTon.value = l.freude; });
     // --- Notenband: fünf leuchtende Notenlinien schweben rund um Saal und Platz, große Noten reiten darauf
-    const BAND = 'vec3 band( float a, float q, float t ) { float c = cos( a ), s = sin( a ), k = pow( pow( abs( c ), 4.0 ) + pow( abs( s ), 4.0 ), - 0.25 ); return vec3( 112.0 + 80.0 * c * k, 17.0 + q + 3.0 * sin( a * 3.0 + t * 0.35 ) + 1.6 * sin( a * 8.0 - t * 0.8 ), 124.0 + 98.0 * s * k ); }';
+    const BAND = 'vec3 band( float a, float q, float t ) { float c = cos( a ), s = sin( a ), k = pow( pow( abs( c ), 4.0 ) + pow( abs( s ), 4.0 ), - 0.25 ), h = 98.0 * s * k, r = smoothstep( -84.0, -62.0, h ) * smoothstep( 26.0, 2.0, h ) * step( 0.5, abs( c * k ) ); return vec3( 112.0 + ( 80.0 - 14.0 * r ) * c * k, 17.0 + 7.5 * r + q + 3.0 * sin( a * 3.0 + t * 0.35 ) + 1.6 * sin( a * 8.0 - t * 0.8 ), 124.0 + 98.0 * s * k ); }';
     const linien = new Netz(), L2 = { uT: { value: 0 }, uFreude: { value: 0 } }, bn = 44, reiter = new Float32Array(bn * 4);
     for (let q = 0; q < 5; q++) linien.gitter(320, 1, (u2, v, o) => { o.x = 112; o.y = 17; o.z = 124; o.a = u2; o.b = v; o.d = q; });
     stelle(b, linien.geo(new BufferGeometry()), schein('notenband', L2, `attribute vec4 akt; uniform float uT; varying vec3 vQ; ${BAND} void main() { float a = akt.x * 6.28319; vec3 p = band( a, akt.z * 1.5, uT ); vec4 m = viewMatrix * vec4( p, 1.0 ); m.y += ( akt.y - 0.5 ) * ( 0.3 + 0.004 * - m.z ); vQ = vec3( a, akt.yz ); gl_Position = projectionMatrix * m; }`,
-      'uniform float uT, uFreude; varying vec3 vQ; void main() { float k = pow( max( 0.0, 1.0 - abs( vQ.y - 0.5 ) * 2.0 ), 0.7 ), w = pow( 0.5 + 0.5 * sin( vQ.x * 4.0 - uT * 1.4 + vQ.z * 0.35 ), 4.0 ); gl_FragColor = vec4( mix( vec3( 1.0, 0.6, 0.2 ), vec3( 1.0, 0.24, 0.45 ), w ) * k * ( 0.5 + 0.7 * w + 0.6 * uFreude ), 0.0 ); }'), g, 2);
+      'uniform float uT, uFreude, lookDeckel; varying vec3 vQ; void main() { float k = pow( max( 0.0, 1.0 - abs( vQ.y - 0.5 ) * 2.0 ), 0.7 ), w = pow( 0.5 + 0.5 * sin( vQ.x * 4.0 - uT * 1.4 + vQ.z * 0.35 ), 4.0 ); vec3 gold = mix( vec3( 0.74, 0.47, 0.19 ), vec3( 0.95, 0.3, 0.34 ), w * 0.5 ) * mix( 0.62, 0.3, step( 0.001, lookDeckel ) ); gl_FragColor = vec4( gold * k * 0.6 + mix( vec3( 1.0, 0.6, 0.2 ), vec3( 1.0, 0.24, 0.45 ), w ) * k * ( 0.07 + 0.16 * w + 0.7 * uFreude ), 0.6 * k ); }'), g, 2);
     for (let i = 0; i < bn; i++) reiter.set([(i / bn) * TAU, ((i * 5) % 7) * 0.95 - 0.4, (i * 0.618) % 1, 1.5 + 0.5 * ((i * 0.37) % 1)], i * 4);
     stelle(b, viele(note.netz, bn, { reiter: [4, reiter] }), haut(b, 'notenreiter', {
       uniforms: L2, pars: 'uniform float uT; uniform float uFreude; varying float vZ;', vpars: `attribute vec4 reiter; ${BAND}`, dunst: 0.2,
@@ -183,11 +183,11 @@ export function wahrzeichenOper(b: Buehne, built: BuiltLevel): void {
         vec3 v = normalize( band( a + 0.02, 0.0, uT ) - band( a, 0.0, uT ) ); v.y = 0.0; v = normalize( v ); float w = 0.22 * sin( uT * 1.7 + reiter.x * 5.0 );
         vec3 p = vec3( cos( w ) * hp.x - sin( w ) * hp.y, sin( w ) * hp.x + cos( w ) * hp.y, hp.z ) * reiter.w;
         hp = o + v * p.x + vec3( 0.0, p.y, 0.0 ) + vec3( - v.z, 0.0, v.x ) * p.z; objectNormal = v * objectNormal.x + vec3( 0.0, objectNormal.y, 0.0 ) + vec3( - v.z, 0.0, v.x ) * objectNormal.z;`,
-      leuchten: `totalEmissiveRadiance += ( vZ < 0.35 ? ${farben[0]} : vZ < 0.6 ? ${farben[1]} : vZ < 0.85 ? ${farben[2]} : ${farben[3]} ) * ( 0.8 + 0.6 * uFreude );`,
+      leuchten: `totalEmissiveRadiance += ( vZ < 0.35 ? ${farben[0]} : vZ < 0.6 ? ${farben[1]} : vZ < 0.85 ? ${farben[2]} : ${farben[3]} ) * ( 0.01 + 0.4 * uFreude );`, rauh: 0.32, metall: 0.6,
       farbe: `diffuseColor.rgb = vZ < 0.35 ? ${farben[0]} : vZ < 0.6 ? ${farben[1]} : vZ < 0.85 ? ${farben[2]} : ${farben[3]};`,
     }), g).name = 'wahrzeichen';
     b.jeBild((t) => { L2.uT.value = t % 3600; L2.uFreude.value = l.freude; });
-    strahler(b, l, g, [{ x: 28, y: 28, z: 4, farbe: '#ff6a8a' }, { x: 196, y: 28, z: 4, farbe: '#ffc86a' }, { x: 26, y: 1, z: 252, farbe: '#ffc86a' }, { x: 198, y: 1, z: 252, farbe: '#ff6a8a' }], 0.2);
+    strahler(b, l, g, [{ x: 28, y: 28, z: 4, farbe: '#ff6a8a' }, { x: 196, y: 28, z: 4, farbe: '#ffc86a' }, { x: 26, y: 1, z: 252, farbe: '#ffc86a' }, { x: 198, y: 1, z: 252, farbe: '#ff6a8a' }], 0.05);
     // Rosen und Gold regnen bei Applaus
     konfetti(b, l, [[72, 6, 40], [152, 6, 40], [112, 2, 232]], [WEIN, '#ff6f8f', GOLD, CREME], 330, 19, 16);
   });

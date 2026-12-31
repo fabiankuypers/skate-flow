@@ -124,7 +124,8 @@ export function fingerListe(e: Seite, von: Lage = anfang, spitze: Lage = spitzeV
     }
     a.normalize();
     const w = f === 'thumb' ? [18, 30, 38] : [62, 78, 52];
-    const o = f === 'thumb' ? [-6, -8, -4] : [-10, -9, -8];
+    // Entspannte Hand: Zeigefinger fast gerade, nach außen hin mehr gebeugt
+    const n = ['index', 'middle', 'ring', 'pinky'].indexOf(f), o = f === 'thumb' ? [4, 6, 8] : [-2 + 6 * n, 8 + 4 * n, 6 + 2 * n];
     for (let i = 0; i < 3; i++) out.push({ k: g(i + 1), achse: a, grad: w[i] as number, offen: o[i] as number });
   }
   return out;
@@ -485,7 +486,8 @@ export function createLoeser(): Loeser {
         q1.premultiply(q0);
       }
       setzeQ(`hand_${e}`, q1);
-      const curl = klemme(c(`h${f}C`) + (0.62 - c(`h${f}C`)) * w, 0, 1);
+      // Negativ heißt: Die Hand ist auch am Griffpunkt offen, weil das Brett gerade fliegt.
+      const zu = c(`h${f}C`), curl = klemme(zu + (0.62 + Math.min(0, zu) - zu) * w, 0, 1);
       for (const fi of FINGER[e]) dreh(fi.k, q2.setFromAxisAngle(fi.achse, (fi.offen + (fi.grad - fi.offen) * curl) * DEG));
     }
   };

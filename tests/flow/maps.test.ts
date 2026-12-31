@@ -6,6 +6,7 @@ import { buildLevel } from '../../src/levels/builder';
 import { CANGGU } from '../../src/levels/canggu';
 import { KOH_PHANGAN } from '../../src/levels/kohPhangan';
 import type { LevelDef } from '../../src/levels/types';
+import { LATERNENBUCHT } from '../../src/levels/laternenbucht';
 import { REGENBOGEN } from '../../src/levels/regenbogen';
 import { SRI_THANU } from '../../src/levels/sriThanu';
 import { UBUD } from '../../src/levels/ubud';
@@ -14,12 +15,13 @@ import { validateLevel } from '../../src/levels/validate';
 import { grindHops, rideRoute, type Route, type RouteResult } from './route';
 import { CANGGU_ROUTES } from './routes/canggu';
 import { KOH_PHANGAN_ROUTES } from './routes/kohPhangan';
+import { LATERNENBUCHT_ROUTES } from './routes/laternenbucht';
 import { REGENBOGEN_ROUTES } from './routes/regenbogen';
 import { SRI_THANU_ROUTES } from './routes/sriThanu';
 import { UBUD_ROUTES } from './routes/ubud';
 import { ULUWATU_ROUTES } from './routes/uluwatu';
 
-const MAPS: readonly (readonly [LevelDef, readonly Route[]])[] = [[CANGGU, CANGGU_ROUTES], [KOH_PHANGAN, KOH_PHANGAN_ROUTES], [SRI_THANU, SRI_THANU_ROUTES], [UBUD, UBUD_ROUTES], [ULUWATU, ULUWATU_ROUTES], [REGENBOGEN, REGENBOGEN_ROUTES]];
+const MAPS: readonly (readonly [LevelDef, readonly Route[]])[] = [[CANGGU, CANGGU_ROUTES], [KOH_PHANGAN, KOH_PHANGAN_ROUTES], [SRI_THANU, SRI_THANU_ROUTES], [UBUD, UBUD_ROUTES], [ULUWATU, ULUWATU_ROUTES], [REGENBOGEN, REGENBOGEN_ROUTES], [LATERNENBUCHT, LATERNENBUCHT_ROUTES]];
 const only = process.env.KARTE;
 
 const spread = (i: number, k: number): number => {

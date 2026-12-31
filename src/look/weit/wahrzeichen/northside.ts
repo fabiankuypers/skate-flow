@@ -60,7 +60,7 @@ export function wahrzeichenNorthside(b: Buehne, built: BuiltLevel): void {
   const l = laune(b);
   wahrzeichen(b, (g) => {
     flugringe(b, g, l, built, ['#ff4f93', '#35d6d0']);
-    const h = riesenhaut(b, 0.3);
+    const h = riesenhaut(b, 0.3, 0.05);
     // --- Flamingo
     const tier = new Group();
     tier.position.set(FLAMINGO.x, 0, FLAMINGO.z);
@@ -183,8 +183,8 @@ export function wahrzeichenNorthside(b: Buehne, built: BuiltLevel): void {
     float d = length( max( q, 0.0 ) ), tief = 1.0 - smoothstep( 3.0, 12.0, d );
     float l = netz( vP.xz * 1.9 + vP.y * 0.9, uT * 1.5 );
     float ring = pow( 0.5 + 0.5 * cos( length( vP.xz - vec2( 40.0, 26.0 ) ) * 0.42 - uT * 2.1 ), 10.0 );
-    c += vec3( 0.1, 0.75, 0.85 ) * l * ( 0.03 + 0.26 * tief ) * ( 0.8 + 0.4 * uFreude );
-    c += mix( vec3( 0.95, 0.12, 0.42 ), vec3( 0.1, 0.7, 0.9 ), 0.5 + 0.5 * sin( uT * 0.5 ) ) * ring * tief * ( 0.1 + 0.4 * uFreude );
+    c += vec3( 0.1, 0.75, 0.85 ) * l * 0.26 * tief * uFreude;
+    c += mix( vec3( 0.95, 0.12, 0.42 ), vec3( 0.1, 0.7, 0.9 ), 0.5 + 0.5 * sin( uT * 0.5 ) ) * ring * tief * 0.45 * uFreude;
     // Rosa Schein des Flamingos an der Turmwand und auf dem Deck davor
-    c += vec3( 0.95, 0.16, 0.42 ) * 0.15 * ( 0.75 + 0.25 * uTakt + 0.7 * uFreude ) * exp( - distance( vP, vec3( 40.0, 13.0, 0.0 ) ) * 0.052 );`, 'uniform vec4 uWellen[ 6 ];', { uWellen: { value: BADWELLEN } });
+    c += vec3( 0.95, 0.16, 0.42 ) * 0.12 * uFreude * exp( - distance( vP, vec3( 40.0, 13.0, 0.0 ) ) * 0.052 );`, 'uniform vec4 uWellen[ 6 ];', { uWellen: { value: BADWELLEN } });
 }

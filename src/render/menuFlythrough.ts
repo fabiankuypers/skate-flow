@@ -65,6 +65,16 @@ export const FLY_TOURS: Readonly<Partial<Record<LevelId, readonly FlyKey[]>>> = 
     { name: 'Dachweg', pos: [70, 10, 28], look: [60, 4, 8] },
     { name: 'Garten und Bungalow', pos: [35, 9, 53], look: [28, 2, 42] },
   ],
+  laternenbucht: [
+    { name: 'Laternenplatz und Holzbrücke', pos: [38, 9, 66], look: [72, 3, 66] },
+    { name: 'Kanal nach Süden', pos: [76, 12, 44], look: [78, 0, 86] },
+    { name: 'Suppenschüssel', pos: [104, 10, 92], look: [124, 0, 106] },
+    { name: 'Kai und Dschunken', pos: [26, 14, 104], look: [-40, 4, 60] },
+    { name: 'Altstadthäuser', pos: [12, 11, 30], look: [40, 3, 62] },
+    { name: 'Tempelhügel', pos: [66, 12, 34], look: [82, 18, -40] },
+    { name: 'Reisstufen', pos: [100, 12, 30], look: [140, 4, 56] },
+    { name: 'Brücke von Osten', pos: [106, 11, 74], look: [60, 2, 64] },
+  ],
   sriThanu: [
     { name: 'Dorfplatz', pos: [70, 9, 34], look: [66, 1, 58] },
     { name: 'Café und Dampfkuppel', pos: [97, 9, 28], look: [84, 2, 8] },
@@ -228,7 +238,7 @@ export function flythroughPath(built: BuiltLevel): FlyPath {
 
 export function createMenuFlythrough(built: BuiltLevel, aspect: number): MenuFlythrough {
   const path = flythroughPath(built);
-  const camera = new PerspectiveCamera(TUNING.RMENU_FOV_DEG, aspect, 0.1, 600);
+  const camera = new PerspectiveCamera(TUNING.RMENU_FOV_DEG, aspect, 0.1, 2200);
   const pos = new Vector3();
   const ahead = new Vector3();
   const look = new Vector3();

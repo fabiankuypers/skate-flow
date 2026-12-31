@@ -4,6 +4,8 @@
  * alle Kurven, bis 5 m über dem Boden (tests/lookOrte.test.ts).
  */
 
+import { flaschenbord, glaeser, kasse, kuehlschrank, muehle, obst, siebtraeger, zapfsaeule } from '../gastro';
+import { dickicht } from '../weit/dickicht';
 import type { BuiltLevel } from '../../levels/types';
 import { EAST, Frame, NORTH, SOUTH, WEST, scale, wallFrame, type Kit, type P3, type Tint } from '../kit';
 import { rng } from '../noise';
@@ -178,6 +180,11 @@ function surfladen(k: Kit): void {
   for (let i = 0; i < 4; i++) surfboard(k, [56 + i * 0.7, 5.62 + i * 0.03, 39], 2.2, ['#e2b33a', '#f0e8d6', '#2f8f94', '#d9623a'][i]!, [0, 0, 1], [1, 0, 0]);
 }
 
+/** Runde Grüninsel dicht bepflanzt, innen (frei) bleibt Platz für Hütte oder Boot. */
+function gruen(k: Kit, x: number, z: number, r: number, y: number, seed: number, frei: number): void {
+  dickicht(k, [x - r, z - r, x + r, z + r], y, (a, b) => { const d = Math.hypot(a - x, b - z); return Math.min(r - d, d - frei); }, seed, { abstand: 1.7, min: 0.3, dicht: 0.75, baum: 2.4 });
+}
+
 function blockWest(k: Kit): void {
   bungalow(k, at(32.8, Y, 42.6, 90), { w: 5, d: 4.4, raise: 0.6, roof: 'thatch', seed: 3 });
   for (const [x, z, h] of [[25.2, 36.2, 11], [32.4, 47.3, 9.5], [24.8, 47.6, 12]] as const) coconut(k, x, Y, z, h, x * 3);
@@ -186,6 +193,7 @@ function blockWest(k: Kit): void {
   for (const [x, z, s] of [[24.4, 39.5, 1], [24.6, 44, 1.2], [33, 45, 0.9], [29.5, 47.8, 1.1], [27, 47.9, 1], [33.4, 37.6, 1]] as const) clump(k, x, Y, z, s, x + z, s > 1.05 ? 'bougain' : 'broad');
   scooter(k, 32.5, Y, 40.3, 60, '#3f8f8a', '#f0e8d6');
   disc(k, 'grass', 30.6, Y, 42.2, 6.2, '#ffffff', 0.01, 26, 0.06);
+  gruen(k, 30.6, 42.2, 6.2, Y, 501, 3.4);
   // Reisbeet zwischen Quarterpipe und Gasse
   bed(k, 30, 13.8, 47.5, 22.2, Y, 0.34, 'mossWall', 'grass');
   riceField(k, 30.8, 14.6, 46.7, 21.4, Y + 0.33, 11, { spacing: 0.56 });
@@ -202,10 +210,10 @@ function blockWest(k: Kit): void {
 function strandclub(k: Kit): void {
   const f = new Frame([80, 0, 50], SOUTH), W = 24, H = 3.95, D = 3.4;
   // Raum
-  k.quad('teakDeck', [f.p(0, 0.14, 0), f.p(W, 0.14, 0), f.p(W, 0.14, -D), f.p(0, 0.14, -D)], '#ffffff');
+  k.quad('teakDeck', [f.p(0, 0.14, -0.3), f.p(W, 0.14, -0.3), f.p(W, 0.14, -D), f.p(0, 0.14, -D)], '#ffffff');
   k.box('paras', f, 0, W, 0, 0.14, -0.3, 0.05, '#e2d8c6', 'b');
   k.quad('weave', [f.p(0, 0.14, -D), f.p(W, 0.14, -D), f.p(W, H, -D), f.p(0, H, -D)], '#f0d9ae');
-  k.quad('weave', [f.p(0, H, -D), f.p(W, H, -D), f.p(W, H, 0), f.p(0, H, 0)], '#b9935e');
+  k.quad('weave', [f.p(0, H, -D), f.p(W, H, -D), f.p(W, H, -0.2), f.p(0, H, -0.2)], '#b9935e');
   k.quad('lavaStone', [f.p(0, 0, 0), f.p(0, 0, -D), f.p(0, H, -D), f.p(0, H, 0)], '#d8cfc4');
   k.quad('lavaStone', [f.p(W, 0, -D), f.p(W, 0, 0), f.p(W, H, 0), f.p(W, H, -D)], '#d8cfc4');
   k.box('teak', f, 0, W, H, DACH, -0.2, 0.02, '#a57c52', 'bt');
@@ -213,11 +221,16 @@ function strandclub(k: Kit): void {
   // Bar mit Flaschen, Lampen, Hockern
   k.box('weave', f, 7.6, 16.4, 0.14, 1.18, -2.1, -1.5, '#caa268', 'b');
   k.box('teak', f, 7.4, 16.6, 1.18, 1.25, -2.2, -1.36, '#d0a577', '');
-  const r = rng(77), c = ['#4a7a3a', '#7a2f1c', '#e8e2d0', '#2f6f8a', '#e2b33a', '#c9502f'];
+  const r = rng(77);
   for (const y of [1.5, 2.0, 2.5]) {
-    k.box('teak', f, 7.8, 16.2, y, y + 0.04, -D + 0.02, -D + 0.32, '#b0875c', '');
-    for (let a = 7.95; a < 16.1; a += 0.17) k.tube('paint', [f.p(a, y + 0.04, -D + 0.18), f.p(a, y + 0.22, -D + 0.18), f.p(a, y + 0.32, -D + 0.18)], [0.042, 0.042, 0.014], 6, c[Math.floor(r() * 6)]!, { shadow: false });
+    for (const [a, b] of y < 2.3 ? [[7.8, 11.36], [12.74, 16.2]] as const : [[7.8, 16.2]] as const) {
+      k.box('teak', f, a, b, y, y + 0.04, -D + 0.02, -D + 0.32, '#b0875c', ''); flaschenbord(k, f, a + 0.12, b - 0.1, y + 0.04, -D + 0.18, r);
+    }
   }
+  // Auf und hinter dem Tresen: Zapfsäule, Kaffeemaschine, Gläser, Obst, Kasse, Kühlschrank, Handtuch über der Kante
+  kuehlschrank(k, f, 11.4, 0.14, -D + 0.36, 1.3, 2.0, '#2c4a44'); zapfsaeule(k, f, 9.6, 1.25, -1.72); siebtraeger(k, f, 13.4, 1.25, -1.6, '#8a2f22'); muehle(k, f, 14.35, 1.25, -1.62); kasse(k, f, 11.7, 1.25, -1.66);
+  glaeser(k, f, 10.3, 1.25, -1.78, 12); glaeser(k, f, 14.8, 1.25, -1.8, 9, '#b8d0c8'); obst(k, f, 8.3, 1.25, -1.66, ['#e9a21f', '#d9d03a', '#7fae3a']); obst(k, f, 16, 1.25, -1.7, ['#e2622a', '#e9a21f']);
+  for (const [a, t] of [[8.9, '#d9cbb0'], [12.6, '#c96a4a']] as const) k.box('cloth', f, a, a + 0.34, 0.86, 1.262, -1.36, -1.34, t);
   for (let a = 8.2; a < 16; a += 1.05) stool(k, ...f.p(a, 0.46, -0.95), '#8a6a48');
   for (const a of [8.6, 10.8, 13.2, 15.4]) lampion(k, f.p(a, 2.95 - (a % 2) * 0.2, -1.7), 0.27, '#ffd08a', 4);
   for (const a of [2.6, 5.2, 18.8, 21.6]) lampion(k, f.p(a, 3.0, -1.6), 0.36, '#ffc27a', 4.5);
@@ -302,6 +315,7 @@ function villa(k: Kit): void {
   }
   // Garten im Westen: Reisbeete, Palmen, Ruhehütte
   disc(k, 'grass', 131.4, Y, 41.6, 8.2, '#ffffff', 0.01, 30, 0.05);
+  gruen(k, 131.4, 41.6, 8.2, Y, 502, 0);
   bed(k, 126.4, 38.6, 138.4, 44.6, Y, 0.34, 'mossWall', 'grass');
   riceField(k, 127.2, 39.4, 137.6, 43.8, Y + 0.33, 17, { spacing: 0.56, ripe: true });
   bale(k, at(130, Y, 37.0, 180), 2.6, 2.2, '#2f7f8a');
@@ -350,7 +364,7 @@ function promenade(k: Kit, built: BuiltLevel): void {
   // Treppe unter dem Geländer am zweiten Querweg
   const st = new Frame([62.6, 0, 50], SOUTH);
   for (let i = 0; i < 8; i++) k.box('paras', st, 0, 3.4, 0, Y - (i + 1) * 0.1875 + 0.1875 - 0.002, i * 0.42, (i + 1) * 0.42, i % 2 ? '#d9cfbd' : '#e6dcc8', 'bu');
-  k.quad('paras', [st.p(0, 0, 0.001), st.p(3.4, 0, 0.001), st.p(3.4, Y, 0.001), st.p(0, Y, 0.001)], '#d9cfbd');
+  k.quad('paras', [st.p(0, 0, 0.012), st.p(3.4, 0, 0.012), st.p(3.4, Y, 0.012), st.p(0, Y, 0.012)], '#d9cfbd');
 
   // Beläge: breite Laufbänder in den Spuren, Querwege aus Pflaster, Dielen am Meer
   const bands: [number, number, 'concFloor' | 'paver' | 'teakDeck' | 'paras' | 'cobble', Tint][] = [
@@ -374,6 +388,7 @@ function promenade(k: Kit, built: BuiltLevel): void {
 
   // Wiese zwischen den Querwegen (x 41 bis 55)
   bed(k, 41.4, 59.6, 55.2, 71.2, 0, 0.22, 'paras', 'grass');
+  dickicht(k, [41.7, 59.9, 54.9, 70.9], 0.18, (x, z) => Math.min(Math.hypot((x - 48.3) / 1.15, z - 66) - 4, 3), 503, { abstand: 1.5, min: 0.2, dicht: 0.75, mass: 0.85 });
   for (const [x, z, h] of [[42.4, 60.8, 12], [54.2, 61, 10], [42.6, 70, 9.5], [54, 70.2, 13], [48.6, 60.6, 11]] as const) coconut(k, x, 0.1, z, h, x + z);
   for (const [x, z, t, y] of [[45, 66.4, '#c9502f', 150], [46.6, 67.3, '#e2b33a', 190], [49.6, 66.2, '#2f7f8a', 170], [51.4, 67.6, '#e9dfc8', 210], [47.4, 64.2, '#d58a78', 160]] as const) beanbag(k, x, 0.18, z, t, y);
   for (const [x, z, s] of [[45.8, 65.6, 1], [50.6, 65.8, 2]] as const) parasol(k, x, 0.18, z, 1.7, s === 1 ? ['#efe6d2', '#d9743f'] : ['#efe6d2', '#3f8f8a'], s);
@@ -393,12 +408,15 @@ function promenade(k: Kit, built: BuiltLevel): void {
 
   // Osten: Beet an der Rampe, Rondell in der Kurve
   bed(k, 119.6, 65.2, 129.8, 71.4, 0, 0.36, 'mossWall', 'grass');
+  // Feld = Abstand zur Beetkante, damit nichts in die Spur bei z = 73.5 hängt
+  dickicht(k, [119.9, 65.5, 129.5, 71.1], 0.28, (x, z) => 0.5 + Math.min(x - 119.6, 129.8 - x, z - 65.2, 71.4 - z), 504, { abstand: 1.5, min: 0, dicht: 0.8, mass: 0.9 });
   for (const [x, z, h] of [[120.8, 66.2, 11], [128.6, 70.2, 12.5], [124.6, 68.4, 9]] as const) coconut(k, x, 0.2, z, h, x + z);
   greenBelt(k, [120.6, 65.9], [128.8, 65.9], 0.3, 4.6, 14, 0.06);
   placeSign(k, 'canggu', new Frame([121.4, 0.7, 71.55], SOUTH), 2.6, 0, 2, 'pantai', { thick: 0.08 });
   for (const q of [122.7, 125.3]) k.tube('teak', [[q, 0, 71.6], [q, 1.4, 71.6]], 0.05, 6, '#8a6a48');
   disc(k, 'cobble', 150, 0, 66, 9.8, '#ffffff', 0.011, 40);
   disc(k, 'grass', 150, 0, 66, 6.6, '#ffffff', 0.1, 34, 0.03);
+  gruen(k, 150, 66, 6.5, 0.1, 505, 2.6);
   for (let i = 0; i < 30; i++) {
     const q = (i / 30) * 6.2832;
     k.block('lavaStone', 150 + Math.cos(q) * 6.7, 0, 66 + Math.sin(q) * 6.7, 1.3, 0.24, 0.36, '#ffffff', (-q * 180) / Math.PI + 90);
@@ -445,7 +463,7 @@ function gasse(k: Kit, built: BuiltLevel): void {
   stains(k, 38, 35, 50, 49, Y + 0.004, 8, 34, ['skid', 'crack', 'skid', 'litter']);
   // Masten südlich der Fahrbahn, Leitungen mindestens 6,5 m über der Gasse
   const poles = [[26.8, 34.2], [47.6, 34.6], [71.2, 34.3], [98.6, 34.2], [121.4, 34.4], [139.2, 33.2], [164.8, 34.6], [181.6, 60.2]] as const;
-  const tops = poles.map(([x, z], i) => islandPole(k, x, i === 7 ? 0 : Y, z, i === 7 ? 11.5 : 9.6, i + 1, i % 3 === 1));
+  const tops = poles.map(([x, z], i) => islandPole(k, x, i === 7 ? 0 : Y, z, i === 7 ? 11.5 : 9.6, i + 1, i % 3 === 1, i === 7 ? [-1, 0] : [0, -1]));
   for (let i = 0; i + 1 < tops.length; i++) cableRun(k, tops[i]!, tops[i + 1]!, i === 6 ? 4 : 9, i + 3, Y + 6.9);
   const drop = (t: P3, p: P3, n: number, s: number): void => cableRun(k, t, p, n, s, 0);
   drop(tops[1]!, [54, DACH + 4, 17], 5, 21);
@@ -458,7 +476,7 @@ function gasse(k: Kit, built: BuiltLevel): void {
   pennants(k, [47.6, 9.0, 34.6], [54, 8.6, 17.1], 0.5, [SENF, CREME, ROT, BLAU]);
   // Müll, Pflanzen und Kisten am Südrand
   for (const [x, z] of [[63.4, 35.4], [100.6, 36.2], [124, 34.6]] as const) trashCan(k, x, Y, z, '#3f6a4a');
-  for (let x = 25; x < 160; x += 3.7) if (Math.abs(x - 68) > 5 && Math.abs(x - 116) > 7 && x > 30 && (x < 34 || x > 54) && Math.abs(x - 102.6) > 2) tuft(k, x, Y, 33.9 + (x % 1), 0.32, Math.round(x * 9), 'grassGreen');
+  for (let x = 25; x < 160; x += 3.7) if (Math.abs(x - 68) > 5 && Math.abs(x - 116) > 7 && x > 54 && Math.abs(x - 102.6) > 2) tuft(k, x, Y, 33.9 + (x % 1), 0.32, Math.round(x * 9), 'grassGreen');
 }
 
 // --- Rampen -------------------------------------------------------------------------------------------------------------------------------------------------
@@ -468,16 +486,16 @@ const Q_WESTO: Quarter = { facing: 'east', foot: 6, r: 3, y: Y }, Q_N: Quarter =
 
 function rampen(k: Kit, built: BuiltLevel): void {
   bankWear(k, built, 1);
-  rampWear(k, Q_OST, 63.4, 87.6, 1, 0.3);
+  rampWear(k, Q_OST, 63.4, 87.6, 1, 0.3, [75.5, 13.4]);
   rampMural(k, 'canggu', Q_OST, 75.5, 13.4, 'ombak', 0.08);
-  rampWear(k, Q_OSTO, 18, 56, 2, 0.7);
+  rampWear(k, Q_OSTO, 18, 56, 2, 0.7, [28.5, 11]);
   rampMural(k, 'canggu', Q_OSTO, 28.5, 11, 'matahari', 0.06);
-  rampWear(k, Q_WEST, 55.5, 87.5, 3, 0.5);
+  rampWear(k, Q_WEST, 55.5, 87.5, 3, 0.5, [77.5, 11.6]);
   rampMural(k, 'canggu', Q_WEST, 77.5, 11.6, 'daun', 0.08);
-  rampWear(k, Q_WESTO, 17.5, 48.5, 4, 0.7);
+  rampWear(k, Q_WESTO, 17.5, 48.5, 4, 0.7, [29, 6.4]);
   rampMural(k, 'canggu', Q_WESTO, 29, 6.4, 'gecko', 0.06);
   rampWear(k, Q_N, 17.5, 41.5, 5, 0.6);
-  rampWear(k, Q_N, 140.5, 166.5, 6, 0.6);
+  rampWear(k, Q_N, 140.5, 166.5, 6, 0.6, [152, 12]);
   rampMural(k, 'canggu', Q_N, 152, 12, 'ombak', 0.1);
   // Rückseiten nach außen und Stirnwände
   for (const [f, w, n, t] of [
@@ -505,10 +523,13 @@ function strand(k: Kit): void {
   // Sitzsäcke und Schirme in Reihen vor dem Club
   const t: Tint[] = ['#c9502f', '#e2b33a', '#2f7f8a', '#e9dfc8', '#d58a78'];
   for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) {
-    const x = 74 + i * 4.4 + j * 1.4, z = 95.4 + j * 2.6;
-    beanbag(k, x, -1, z, t[(i + j * 2) % 5]!, 4 + i * 5);
-    beanbag(k, x + 1.05, -1, z + 0.15, t[(i + j * 2) % 5]!, -10 + i * 3);
-    if (j === 0) parasol(k, x + 0.5, -1, z - 0.7, 1.35, i % 3 === 2 ? 'thatch' : ['#efe6d2', t[i % 3]!], i);
+    // Niemand stellt Sitzsäcke am Lineal auf: Reihen brechen auf, einzelne Plätze fehlen, zwei rücken zusammen
+    const w = (q: number): number => { const s = Math.sin(i * 12.9 + j * 78.2 + q * 37.7) * 43758.5; return s - Math.floor(s) - 0.5; };
+    if (w(1) > 0.34) continue;
+    const x = 74 + (i + (i % 3 === 0 ? 0.45 : i % 3 === 2 ? -0.35 : 0)) * 4.4 + j * 1.4 + w(2) * 3, z = 95.4 + j * 2.6 + w(3) * 2.6, c = (i * 2 + j * 3 + Math.floor((w(4) + 0.5) * 3)) % 5;
+    beanbag(k, x, -1, z, t[c]!, w(5) * 130);
+    if (w(6) > -0.28) beanbag(k, x + 1.05 + w(7) * 0.5, -1, z + w(8) * 1.3, t[(c + (w(9) > 0.2 ? 2 : 0)) % 5]!, w(10) * 150);
+    if (j === 0) parasol(k, x + 0.5 + w(11), -1, z - 0.7 + w(12) * 1.4, 1.25 + w(13) * 0.4, i % 3 === 2 ? 'thatch' : ['#efe6d2', t[i % 3]!], i);
   }
   // Auslegerboote
   for (const [x, z, y, c, b] of [[24, 96.6, 172, '#e8e2d0', '#2f7fa0'], [31.5, 97.6, 186, '#d9a23a', '#c8382e'], [47, 97.2, 178, '#3f8f8a', '#efe6d2']] as const) {
@@ -552,6 +573,7 @@ function umland(k: Kit): void {
   jungleWall(k, [[260, -44], [120, -48], [-90, -42]], 1.6, 10, 31, 0.8);
   // Dorf im Westen und Osten: Dächer zwischen Palmen
   greenBelt(k, [-3, 0], [-3, 88], 0, 4, 41);
+  for (const [r, n] of [[[-13, -2, -2.4, 88], 506], [[186.4, -2, 197, 88], 507]] as const) dickicht(k, r, 0, () => 3.4, n, { abstand: 2.5, min: 0, dicht: 0.95, baum: 3, mass: 1.6 });
   greenBelt(k, [187, 88], [187, 0], 0, 4, 42);
   for (const [x, z, y, w, d, h, t] of [[-17, 12, 90, 9, 7, 5.4, '#ece3d0'], [-19, 30, 90, 11, 8, 6.4, '#d9c7a0'], [-17, 49, 90, 8, 7, 4.6, '#e0b49a'], [-20, 68, 90, 12, 8, 6.2, '#ece3d0'], [201, 14, 270, 10, 8, 6.2, '#ece3d0'], [203, 34, 270, 9, 7, 5, '#c9d3c0'], [200, 53, 270, 11, 8, 6.4, '#e6d2ac'], [203, 74, 270, 9, 7, 5.2, '#ece3d0']] as const) {
     if (k.zu(x, z, 7, h)) continue;
@@ -569,8 +591,8 @@ function umland(k: Kit): void {
   jungleWall(k, [[-46, -50], [-50, 96]], -0.2, 11, 32, 0.9);
   jungleWall(k, [[236, 96], [232, -50]], -0.2, 11, 33, 0.9);
   // Vulkankegel im Nordosten über den Hügeln
-  hills(k, 92, 20, 150, 300, (q) => (40 + 9 * Math.sin(q * 2 + 0.7)) * Math.min(1, Math.max(0.02, (q - 2.8) / 0.5)) * Math.min(1, Math.max(0.02, (6.62 - q) / 0.6)), 41, 'hillGreen', 160, 380, '#a3b28f');
-  berg(k, 226, -270, 185, 112, 7, 1.55, -2, '#a3b28f');
+  hills(k, 92, 20, 150, 300, (q) => (40 + 9 * Math.sin(q * 2 + 0.7)) * Math.min(1, Math.max(0.02, (q - 2.8) / 0.5)) * Math.min(1, Math.max(0.02, (6.62 - q) / 0.6)), 41, 'hillGreen', 160, 380, '#7d9468');
+  berg(k, 226, -270, 185, 112, 7, 1.55, -2, '#74895f');
   void [stoneWall, stringLights, EAST, WEST, bulb];
 }
 

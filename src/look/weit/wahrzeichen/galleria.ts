@@ -82,7 +82,7 @@ export function wahrzeichenGalleria(b: Buehne, built: BuiltLevel): void {
   const l = laune(b), G = gleis();
   wahrzeichen(b, (g) => {
     flugringe(b, g, l, built, ['#ff4d9d', '#4fe3c1']);
-    const h = riesenhaut(b, 0.34);
+    const h = riesenhaut(b, 0.46);
     // --- Strecke
     glied(b, h, g, (f) => {
       const quer = G.p.map((_, i) => new Vector3().crossVectors(G.hoch[i]!, G.vor[i]!).normalize()), an = (i: number, s: number, y: number): Vector3 => G.p[i % N]!.clone().addScaledVector(quer[i % N]!, s).addScaledVector(G.hoch[i % N]!, y);
@@ -127,6 +127,16 @@ export function wahrzeichenGalleria(b: Buehne, built: BuiltLevel): void {
     }, DONUT.x, DONUT.y, DONUT.z);
     // Das Loch zeigt genau in die Flugbahn der Donutkanone (levels/schleudern.ts).
     b.stueck((k) => k.halo([DONUT.x, DONUT.y, DONUT.z], 16, ROSA, 0.24), g);
+    // Vier Tragseile: Schlaufen um den Teig, darin dreht er sich, oben am Binder
+    b.stueck((k) => {
+      for (const w of [-0.95, -0.42, 0.42, 0.95]) {
+        const P = (r: number, z: number): [number, number, number] => [DONUT.x + r * Math.sin(w), DONUT.y + r * Math.cos(w), DONUT.z + z];
+        k.tube('guss', Array.from({ length: 25 }, (_, i) => P(5.7 + 2.78 * Math.cos((i * TAU) / 24), 2.78 * Math.sin((i * TAU) / 24))), 0.14, 8, '#2a2d33', { cap: false });
+        const o = P(8.5, 0);
+        k.tube('guss', [o, [DONUT.x + 9.5 * Math.sin(w), 27.5, DONUT.z]], 0.11, 8, '#a9b0b6');
+        k.tube('guss', [P(8.35, 0), P(8.95, 0)], 0.3, 10, '#3a3d40');
+      }
+    }, g);
     b.jeBild((t) => { D.rotation.z = t * 0.24; const s = 1 + 0.02 * l.takt + 0.08 * l.freude; D.scale.set(s, s, s); });
 
     // --- Riesenwaren auf den Dächern

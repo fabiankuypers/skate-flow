@@ -3,14 +3,15 @@
  * gleiche Regeln: Rahmen aus at(), keine Kollision, Aufrufer hält die Spuren frei.
  */
 
-import type { BuiltLevel } from '../levels/types';
+import type { BowlPrim, BuiltLevel } from '../levels/types';
 import type { DecalName } from './art';
-import { artUv } from './art';
+import { artAspect, artUv, KUERZEL, ZUEGE } from './art';
 import { Frame, scale, type Kit, type P3, type Tint } from './kit';
 import { rng } from './noise';
 import { mural, placeAspect, placeQuad, placeSign, placeUv, type Place } from './ortKunst';
+import { leuchtkopf } from './parts';
 import type { LookId } from './surfaces';
-import { at, leanTo, stool, type RoofMat } from './tropenBau';
+import { abendlaterne, at, leanTo, stool, type RoofMat } from './tropenBau';
 
 const WARM: Tint = '#ffc67a';
 export const ball = (k: Kit, p: P3, r: number, tint: Tint, mat: LookId = 'paint', n = 8, sy = 1, shadow = false): void =>
@@ -26,7 +27,7 @@ export function panel(k: Kit, mat: LookId, x0: number, z0: number, x1: number, z
   q(mat, x0, z0, x1, z1, tint, L);
   if (!o.rim) return;
   const w = o.rimW ?? 0.16, m = o.rimMat ?? 'paras';
-  for (const [a, b, c, d] of [[x0, z0, x1, z0 + w], [x0, z1 - w, x1, z1], [x0, z0 + w, x0 + w, z1 - w], [x1 - w, z0 + w, x1, z1 - w]] as const) q(m, a, b, c, d, o.rim, L + 0.003);
+  for (const [a, b, c, d] of [[x0, z0, x1, z0 + w], [x0, z1 - w, x1, z1], [x0, z0 + w, x0 + w, z1 - w], [x1 - w, z0 + w, x1, z1 - w]] as const) q(m, a, b, c, d, o.rim, L + 0.007);
 }
 
 /** Runde Bodenfläche (Rasen, Pflaster, Sand). */
@@ -66,7 +67,7 @@ export function waveBand(k: Kit, mat: LookId, x0: number, x1: number, z: number,
   };
   for (let i = 0; i < n; i++) {
     const q = [at_(i, 0.5), at_(i + 1, 0.5), at_(i + 1, -0.5), at_(i, -0.5)] as const;
-    k.poly(mat, q, q.map((p): [number, number] => [p[0], -p[2]]), tint, { normal: [0, 1, 0], shadow: false });
+    k.poly(mat === 'concRaw' ? 'anstrich' : mat, q, q.map((p): [number, number] => [p[0], -p[2]]), tint, { normal: [0, 1, 0], shadow: false });
   }
 }
 
@@ -110,8 +111,8 @@ export function onQuarter(q: Quarter, l: number, t: number, lift = 0.012): { p: 
 
 type RampPaint = { readonly mat: LookId; readonly uv: readonly [number, number, number, number]; readonly tint?: Tint };
 /** Bild, Aufkleber oder Farbfeld auf die gekrümmte Fläche legen: l0..l1 längs (von links nach rechts gesehen), t0..t1 hoch. */
-export function onRamp(k: Kit, q: Quarter, l0: number, l1: number, t0: number, t1: number, s: RampPaint, lift = 0.014): void {
-  const n = 8, flip = q.facing === 'north' || q.facing === 'east';
+export function onRamp(k: Kit, q: Quarter, l0: number, l1: number, t0: number, t1: number, s: RampPaint, lift = 0.014, n = 8): void {
+  const flip = q.facing === 'north' || q.facing === 'east';
   // Von vorn gesehen läuft links nach rechts: Süd +x, Nord -x, Ost -z, West +z.
   const [a, b] = flip ? [Math.max(l0, l1), Math.min(l0, l1)] : [Math.min(l0, l1), Math.max(l0, l1)];
   for (let i = 0; i < n; i++) {
@@ -128,22 +129,108 @@ export function rampMural(k: Kit, place: Place, q: Quarter, l: number, w: number
   onRamp(k, q, l - w / 2, l + w / 2, t0, Math.min(0.97, t0 + h), { mat: place === 'canggu' ? 'maleC' : 'maleP', uv: placeUv(place, name), tint });
 }
 
+/** Rampen, die ihre Spuren schon haben (rampenSpuren lässt sie aus). */
+const GEZEICHNET = new WeakMap<Kit, (readonly [Quarter, number, number])[]>();
+
+/** Zuletzt gesprühte Züge der Karte: Auch auf der nächsten Rampe steht nicht gleich wieder derselbe. */
+const GESPRUEHT = new WeakMap<Kit, DecalName[]>();
+
 /** Gebrauchsspuren auf einer Quarterpipe: Rollenstreifen am Fuß, Ausbesserungen, Wasserfahnen, Tags. */
-export function rampWear(k: Kit, q: Quarter, l0: number, l1: number, seed: number, tags = 0.5): void {
+export function rampWear(k: Kit, q: Quarter, l0: number, l1: number, seed: number, tags = 0.5, /** Mitte und Breite eines Wandbilds: Dort bleiben Schriftzüge weg, sonst ragen sie halb darunter hervor. */ bild?: readonly [number, number]): void {
+  GEZEICHNET.set(k, [...(GEZEICHNET.get(k) ?? []), [q, l0, l1]]);
   const r = rng(seed * 379 + 7), len = l1 - l0, d = (n: DecalName): RampPaint['uv'] => artUv('decal', n);
+  const TAGS = [...KUERZEL, ...ZUEGE], letzte = GESPRUEHT.get(k) ?? []; GESPRUEHT.set(k, letzte);
   for (let l = l0 + 1.5; l < l1 - 2; l += 2.6 + r() * 2.4) {
     const z = r(), w = 1.6 + r() * 1.8;
     if (z < 0.3) onRamp(k, q, l, l + w, 0.02, 0.5 + r() * 0.25, { mat: 'coat', uv: [0, 0, 1, 1], tint: r() < 0.5 ? '#a59b88' : '#8b8272' }, 0.008);
     else if (z < 0.75) onRamp(k, q, l, l + w * 0.6, 0.35 + r() * 0.2, 0.97, { mat: 'decal', uv: d('leak') });
     if (r() < tags * 0.5) {
-      const n = (['t1', 't2', 't3', 't4', 'g1', 'g2', 'g3', 'g4'] as const)[Math.floor(r() * 8)]!, big = n[0] === 'g';
-      onRamp(k, q, l + 0.3, l + 0.3 + (big ? 3.2 : 1.7), 0.3 + r() * 0.12, big ? 0.72 : 0.55 + r() * 0.1, { mat: 'decal', uv: d(n) }, 0.018);
+      const i = Math.floor(r() * TAGS.length), n = TAGS.map((_, j) => TAGS[(i + j) % TAGS.length]!).find((x) => !letzte.includes(x))!, big = n[0] === 'g';
+      letzte.push(n); if (letzte.length > 9) letzte.shift();
+      const l2 = l + 0.3 + (big ? 3.2 : 1.7), t0 = 0.3 + r() * 0.12, hoch = big ? 0.72 : 0.55 + r() * 0.1;
+      if (bild && l2 > bild[0] - bild[1] / 2 - 0.2 && l + 0.3 < bild[0] + bild[1] / 2 + 0.2) continue;
+      onRamp(k, q, l + 0.3, l2, t0, hoch, { mat: 'decal', uv: d(n) }, 0.018);
     }
   }
   // Dunkle Rollspuren längs und quer
-  for (let i = 0; i < len / 3; i++) {
+  for (let i = 0; i < len / 2; i++) {
     const l = l0 + 1 + r() * (len - 2.6), t = r() * 0.3;
     onRamp(k, q, l, l + 0.5 + r() * 0.7, t, t + 0.35 + r() * 0.3, { mat: 'decal', uv: ((u) => [u[0], u[1], u[2], u[3]] as const)(d('skid')), tint: '#ffffff' }, 0.016);
+  }
+}
+
+/** Tropenregen: grüne Moosfahnen laufen von der Kante herab und sammeln sich in Streifen. Nur Farbe. */
+function moosfahnen(k: Kit, q: Quarter, l0: number, l1: number, seed: number): void {
+  const r = rng(seed * 91 + 5), uv = artUv('decal', 'leak'), T = ['#7f9a4a', '#6d8a44', '#93a05a'];
+  for (let l = l0; l < l1 - 1.4; l += 1.2 + r() * 2.8) onRamp(k, q, l, l + 0.6 + r() * 1.1, 0.3 + r() * 0.35, 0.985, { mat: 'decal', uv: r() < 0.5 ? uv : [uv[2], uv[1], uv[0], uv[3]], tint: T[Math.floor(r() * 3)]! }, 0.01);
+}
+
+/** Leeres Becken in den Tropen: Ablaufgitter in der Mitte, darum ein feuchter Algenrand, an den vier Wänden Rollspuren, Wasserfahnen und Moos. Nur Farbe. */
+function beckenSpuren(k: Kit, b: BowlPrim, i: number, tags: number, moos: boolean): void {
+  const { x0, z0, x1, z1 } = b.rect, y = (b.rimY ?? 0) - b.depth, R = b.wallRadius, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, r = rng(i * 53 + 19), c = Math.max(b.cornerRadius, R) + 0.2;
+  const lege = (n: DecalName, x: number, z: number, w: number, d: number, a: number, tint: Tint, hoch: number): void => {
+    const u = artUv('decal', n), C = Math.cos(a), S = Math.sin(a), P = (p: number, q: number): P3 => [x + p * C + q * S, y + hoch, z - p * S + q * C];
+    k.poly('decal', [P(-w / 2, d / 2), P(w / 2, d / 2), P(w / 2, -d / 2), P(-w / 2, -d / 2)], [[u[0], u[1]], [u[2], u[1]], [u[2], u[3]], [u[0], u[3]]], tint, { normal: [0, 1, 0], shadow: false });
+  };
+  // Das Wasser zieht zur Mitte: große matte Ränder, zum Gitter hin dunkler und grüner
+  const T = ['#6f7a55', '#5d6a48', '#7d8264'];
+  for (let j = 0; j < 7; j++) { const a = (j / 7) * 2 * Math.PI + r() * 0.5, q = 0.5 + r() * 0.5; lege('puddle', cx + Math.cos(a) * q, cz + Math.sin(a) * q, 1.7 + r(), 1.4 + r() * 0.9, r() * 2 * Math.PI, T[j % 3]!, 0.008 + j * 0.0012); }
+  for (let j = 0; j < 4; j++) { const a = (j / 4) * 2 * Math.PI + 0.5 + r() * 0.6; lege('damp', cx + Math.cos(a) * 2, cz + Math.sin(a) * 1.6, 3.4 + r(), 0.8, -a, T[(j + 1) % 3]!, 0.017 + j * 0.0012); }
+  lege('grate', cx, cz, 0.9, 0.45, 0, '#c4bfb2', 0.024);
+  if (R > b.depth + 0.01) return;
+  const W: readonly (readonly [Quarter, number, number])[] = [
+    [{ facing: 'east', foot: x0 + R, r: R, y }, z0 + c, z1 - c], [{ facing: 'west', foot: x1 - R, r: R, y }, z0 + c, z1 - c],
+    [{ facing: 'south', foot: z0 + R, r: R, y }, x0 + c, x1 - c], [{ facing: 'north', foot: z1 - R, r: R, y }, x0 + c, x1 - c],
+  ];
+  for (const [j, [q, a, e]] of W.entries()) { if (e - a < 2.5) continue; rampWear(k, q, a, e, i * 7 + j + 401, tags * 0.5); if (moos) moosfahnen(k, q, a, e, i * 7 + j + 90); }
+}
+
+/** Spuren auf jeder Quarterpipe aus Beton, die noch keine hat: Die Gebiete rings um die Mitte sahen sonst frisch gegossen aus. */
+export function rampenSpuren(k: Kit, built: BuiltLevel, tags: number, moos = false): void {
+  const da = GEZEICHNET.get(k) ?? [];
+  for (const [i, p] of built.def.primitives.entries()) {
+    if (p.kind === 'bowl') beckenSpuren(k, p, i, tags, moos);
+    if (p.kind !== 'quarterPipe' || p.material !== 'slopeConcrete' || p.span[1] - p.span[0] < 5) continue;
+    const q: Quarter = { facing: p.facing, foot: p.footLine, r: p.radius, y: p.baseY ?? 0 }, [a, b] = p.span;
+    if (moos) moosfahnen(k, q, a + 0.3, b - 0.3, i + 77);
+    if (da.some(([d, l0, l1]) => d.facing === q.facing && Math.abs(d.foot - q.foot) < 0.3 && Math.abs(d.y - q.y) < 0.5 && l0 < b && l1 > a)) continue;
+    rampWear(k, q, a + 0.4, b - 0.4, i + 201, tags);
+  }
+}
+
+/** Bemalte Rampen wie in alten Skateparks: überstrichene Felder, darauf große Schriftzüge, darüber Kürzel in Schichten. Zwischen den Gruppen bleibt der Beton frei. Nur Farbe. */
+export function bemalteRampen(k: Kit, built: BuiltLevel, dicht: number): void {
+  const d = (n: DecalName): RampPaint['uv'] => artUv('decal', n), G = ZUEGE, T = KUERZEL;
+  const TON = ['#ffffff', '#ffd2b4', '#bcdcff', '#dcf2bc', '#ffc6d8', '#ffffff'], STRICH = ['#ffffff', '#e9b949', '#7fd0d6', '#f08a6a', '#ffffff'], GRUND = ['#b7ab97', '#8d9a9a', '#a48b78', '#c2b7a4'];
+  // Doppelrampen bestehen aus zwei Rücken an Rücken stehenden Viertelrampen
+  const rampen = built.def.primitives.flatMap((p, i) => p.material !== 'slopeConcrete' ? [] : p.kind === 'quarterPipe' ? [{ i, facing: p.facing, footLine: p.footLine, radius: p.radius, baseY: p.baseY ?? 0, span: p.span }]
+    : p.kind === 'spine' ? ([-1, 1] as const).map((s) => ({ i: i + s * 1000, facing: (p.axis === 'z' ? (s < 0 ? 'west' : 'east') : s < 0 ? 'north' : 'south') as Quarter['facing'], footLine: p.centre + s * (p.gapWidth / 2 + p.radius), radius: p.radius, baseY: p.copingHeight - p.radius, span: p.span })) : []);
+  for (const p of rampen) {
+    if (p.span[1] - p.span[0] < 6) continue;
+    const i = p.i, q: Quarter = { facing: p.facing, foot: p.footLine, r: p.radius, y: p.baseY }, bogen = p.radius * Math.PI * 0.5, r = rng(i * 97 + 31), ende = p.span[1] - 0.5;
+    let g = Math.floor(r() * G.length), kz = Math.floor(r() * T.length);
+    for (let l = p.span[0] + 0.5 + r() * 2.5; l < ende - 3.4;) {
+      const lang = Math.min(ende - l, 6 + r() * 11);
+      if (r() < dicht) {
+        // Übermalte Felder: Die Stadt streicht, die Sprayer kommen wieder
+        for (let a = l; a < l + lang - 1.5; a += 1.8 + r() * 2.4) onRamp(k, q, a, Math.min(ende, a + 2 + r() * 1.8), 0.16 + r() * 0.2, 0.55 + r() * 0.3, { mat: 'coat', uv: [0, 0, 1, 1], tint: GRUND[Math.floor(r() * 4)]! }, 0.016, 5);
+        for (let a = l + r() * 0.6; a < l + lang - 2.6;) {
+          const w = Math.min(l + lang - a, Math.min(6.4, 3.4 + p.radius * 0.35 + r() * 2)), n = G[g % G.length]!, h = w / artAspect('decal', n) / bogen, t0 = 0.2 + r() * 0.16; g += 1 + Math.floor(r() * 2);
+          onRamp(k, q, a, a + w, t0, Math.min(0.94, t0 + h), { mat: 'decal', uv: d(n), tint: TON[Math.floor(r() * 6)]! }, 0.02);
+          // Neben KAUZ und MIAU sitzt die Figur dazu
+          if ((n === 'g2' || n === 'g6') && a + w * 0.9 + h * bogen < Math.min(ende, l + lang + 0.8)) {
+            onRamp(k, q, a + w * 0.9, a + w * 0.9 + h * bogen, t0, Math.min(0.94, t0 + h), { mat: 'decal', uv: d(n === 'g2' ? 'f1' : 'f2') }, 0.021);
+            a += h * bogen;
+          }
+          a += w * (0.82 + r() * 0.3);
+        }
+        for (let a = l; a < l + lang - 1.2; a += 0.7 + r() * 1.5) {
+          const w = 0.9 + r() * 1.3, n = T[kz++ % T.length]!, h = w / artAspect('decal', n) / bogen, t0 = r() < 0.45 ? 0.08 + r() * 0.14 : 0.52 + r() * 0.3;
+          if (a + w < ende) onRamp(k, q, a, a + w, t0, Math.min(0.97, t0 + h), { mat: 'decal', uv: d(n), tint: STRICH[Math.floor(r() * 5)]! }, 0.024, 3);
+        }
+      }
+      l += lang + 0.8 + r() * 3;
+    }
   }
 }
 
@@ -202,8 +289,11 @@ export const scooter: typeof scooterBau = (...a) => a[0].requisit(() => scooterB
 function scooterBau(k: Kit, x: number, y: number, z: number, yaw: number, tint: Tint, board: Tint | null = null, lean = 0.06): void {
   const f = at(x, y, z, yaw), L = (a: number, h: number, d: number): P3 => [a + h * lean, h, d];
   for (const d of [0.62, -0.62]) {
-    k.tube('dark', [f.p(-0.05 + 0.27 * lean, 0.27, d), f.p(0.05 + 0.27 * lean, 0.27, d)], 0.27, 12, '#1d1c1b');
-    k.tube('galv', [f.p(-0.056 + 0.27 * lean, 0.27, d), f.p(0.056 + 0.27 * lean, 0.27, d)], 0.15, 9, '#c9c5bb');
+    const R = (w: number, r: number, u = 0): P3 => f.p(u + (0.27 + Math.sin(w) * r) * lean, 0.27 + Math.sin(w) * r, d + Math.cos(w) * r), TAU = Math.PI * 2;
+    k.tube('gummi', Array.from({ length: 15 }, (_, i) => R((i * TAU) / 14, 0.215)), 0.055, 5, '#1d1c1b', { cap: false });
+    k.tube('galv', Array.from({ length: 13 }, (_, i) => R((i * TAU) / 12, 0.158)), 0.016, 3, '#c9c5bb', { cap: false });
+    k.tube('galv', [R(0, 0, -0.07), R(0, 0, 0.07)], 0.045, 7, '#a9a59b');
+    for (let i = 0; i < 5; i++) k.tube('galv', [R((i * TAU) / 5, 0.03), R((i * TAU) / 5 + 0.12, 0.155)], [0.026, 0.016], 3, '#c9c5bb', { cap: false });
   }
   const B = (pts: readonly (readonly [number, number, number, number])[], t: Tint, mat: LookId = 'paint'): void => loft(k, f, pts, t, mat, lean);
   // Heck mit Rundung, Seitenverkleidung, Trittbrett, Beinschild, Schutzblech, Lenkerkopf, Sitzbank
@@ -218,9 +308,9 @@ function scooterBau(k: Kit, x: number, y: number, z: number, yaw: number, tint: 
   for (const e of [-1, 1]) {
     rod(k, f, L(e * 0.08, 0.28, 0.62), L(e * 0.07, 0.62, 0.48), 0.022, '#8f8b82');
     rod(k, f, L(e * 0.24, 1.03, 0.22), L(e * 0.32, 1.24, 0.18), 0.008, '#2b2a28');
-    ball(k, f.p(...L(e * 0.33, 1.28, 0.18)), 0.055, '#39434a', 'dark', 7, 0.8);
+    ball(k, f.p(...L(e * 0.33, 1.28, 0.18)), 0.055, '#39434a', 'dark', 9, 0.8);
   }
-  ball(k, f.p(...L(0, 1.0, 0.39)), 0.062, '#f6efdc', 'paint', 9);
+  ball(k, f.p(...L(0, 1.0, 0.39)), 0.062, '#f6efdc', 'paint', 11);
   k.box('paint', f.at(0.66 * lean, 0, 0), -0.06, 0.06, 0.63, 0.69, -1.02, -0.98, '#c9302a');
   k.box('paint', f.at(0.5 * lean, 0, 0), -0.09, 0.09, 0.4, 0.52, -1.0, -0.985, '#efe9da');
   rod(k, f, L(-0.12, 0.3, -0.1), [-0.3, 0, -0.16], 0.014, '#3a3936');
@@ -259,18 +349,21 @@ export function leaningBoards(k: Kit, f: Frame, a0: number, n: number, seed: num
 export function beanbag(k: Kit, x: number, y: number, z: number, tint: Tint, yaw: number): void {
   const f = at(x, y, z, yaw), P = (h: number, d: number): P3 => f.p(0, h, d);
   // Zusammengesackt: vorn die Sitzmulde, hinten die hochgezogene Lehne
-  const n = 12, rows: readonly (readonly [number, number, number, number])[] = [[0, 0.34, 0.36, 0.02], [0.07, 0.44, 0.5, 0.02], [0.2, 0.47, 0.52, 0], [0.33, 0.42, 0.42, -0.08], [0.42, 0.36, 0.25, -0.22], [0.58, 0.3, 0.17, -0.33], [0.74, 0.21, 0.11, -0.4], [0.83, 0.09, 0.06, -0.43], [0.86, 0.004, 0.004, -0.43]];
+  const n = 24, rows: readonly (readonly [number, number, number, number])[] = [[0, 0.34, 0.36, 0.02], [0.07, 0.44, 0.5, 0.02], [0.2, 0.47, 0.52, 0], [0.33, 0.42, 0.42, -0.08], [0.42, 0.36, 0.25, -0.22], [0.58, 0.3, 0.17, -0.33], [0.74, 0.21, 0.11, -0.4], [0.83, 0.09, 0.06, -0.43], [0.86, 0.004, 0.004, -0.43]];
+  // Der Bezug wirft Falten, die von der Naht nach unten laufen
+  const falte = (i: number, j: number): number => Math.sin((i / n) * 44 + 1.6 * Math.sin(j * 1.3 + x)) * (0.5 + 0.5 * Math.sin((i / n) * 12.57 + z + j * 0.6));
   const V = (i: number, j: number): P3 => {
-    const [h, ra, rd, o] = rows[j]!, a = (i / n) * 6.2832, w = 1 + 0.03 * Math.sin(a * 2 + j * 1.7 + x);
+    const [h, ra, rd, o] = rows[j]!, a = (i / n) * 6.2832, w = 1 + 0.03 * Math.sin(a * 2 + j * 1.7 + x) + falte(i, j) * 0.022;
     return f.p(Math.cos(a) * ra * w, h + 0.015 * Math.sin(a * 2 + z), o + Math.sin(a) * rd * w);
   };
   void P;
   for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < n; i++) {
-    const q: [P3, P3, P3, P3] = [V(i + 1, j), V(i, j), V(i, j + 1), V(i + 1, j + 1)], c = f.p(0, 0.3, -0.1), nn = q.map((p): P3 => {
-      const d: P3 = [p[0] - c[0], (p[1] - c[1]) * 1.3, p[2] - c[2]], l = Math.hypot(...d) || 1;
+    const q: [P3, P3, P3, P3] = [V(i + 1, j), V(i, j), V(i, j + 1), V(i + 1, j + 1)], c = f.p(0, 0.3, -0.1), nn = q.map((p, m): P3 => {
+      const u = i + (m === 0 || m === 3 ? 1 : 0), v = j + (m > 1 ? 1 : 0), s = (falte(u + 0.5, v) - falte(u - 0.5, v)) * 0.3;
+      const e: P3 = [p[0] - c[0], (p[1] - c[1]) * 1.3, p[2] - c[2]], d: P3 = [e[0] + e[2] * s, e[1], e[2] - e[0] * s], l = Math.hypot(...d) || 1;
       return [d[0] / l, d[1] / l, d[2] / l];
     });
-    k.poly('cloth', q, [[i * 0.2, j * 0.2], [i * 0.2 + 0.2, j * 0.2], [i * 0.2 + 0.2, j * 0.2 + 0.2], [i * 0.2, j * 0.2 + 0.2]], tint, { normals: nn });
+    k.poly('cloth', q, [[i * 0.1, j * 0.2], [i * 0.1 + 0.1, j * 0.2], [i * 0.1 + 0.1, j * 0.2 + 0.2], [i * 0.1, j * 0.2 + 0.2]], tint, { normals: nn });
   }
 }
 
@@ -352,8 +445,8 @@ export function lightChain(k: Kit, a: P3, b: P3, sag: number, o: { tints?: reado
 
 /** Papierlampion, leuchtet. */
 export function lampion(k: Kit, p: P3, r: number, tint: Tint, power = 1.4): void {
-  const n = 7, y = (i: number): number => r * 0.88 * Math.cos((i / n) * Math.PI), q = (i: number): number => Math.max(r * 0.16, r * Math.sin((i / n) * Math.PI));
-  k.tube('glow', Array.from({ length: n + 1 }, (_, i): P3 => [p[0], p[1] - y(i), p[2]]), Array.from({ length: n + 1 }, (_, i) => q(i)), 12, scale(tint, 0.95), { cap: false, shadow: false });
+  const n = r > 0.7 ? 14 : 7, y = (i: number): number => r * 0.88 * Math.cos((i / n) * Math.PI), q = (i: number): number => Math.max(r * 0.16, r * Math.sin((i / n) * Math.PI));
+  k.tube('glow', Array.from({ length: n + 1 }, (_, i): P3 => [p[0], p[1] - y(i), p[2]]), Array.from({ length: n + 1 }, (_, i) => q(i)), r > 0.7 ? 28 : r > 0.3 ? 14 : 12, scale(tint, 0.95), { cap: false, shadow: false });
   for (const e of [-1, 1]) k.tube('paint', [[p[0], p[1] + e * r * 0.84, p[2]], [p[0], p[1] + e * r * 0.95, p[2]]], r * 0.2, 8, '#3a2a1c');
   k.halo(p, r * 3.4, tint, 0.4);
   k.lamp(p, tint, power);
@@ -478,8 +571,14 @@ export function cableRun(k: Kit, a: P3, b: P3, n: number, seed: number, low: num
 }
 
 /** Betonmast mit Zählerkästen, Kabelrollen und Trafo; liefert die Höhe der Leitungen. */
-export function islandPole(k: Kit, x: number, y: number, z: number, h: number, seed: number, trafo = false): P3 {
+export function islandPole(k: Kit, x: number, y: number, z: number, h: number, seed: number, trafo = false, arm: readonly [number, number] | null = null): P3 {
   if (k.zu(x, z, 0.5, y + h)) return [x, y + h, z];
+  if (arm) {
+    // Ausleger mit Straßenleuchte über der Gasse
+    const q = y + Math.min(6.4, h * 0.66), g = new Frame([x + arm[0] * 2.1, q + 0.42, z + arm[1] * 2.1], [arm[0], 0, arm[1]]);
+    k.tube('galv', [[x, q, z], [x + arm[0] * 0.9, q + 0.42, z + arm[1] * 0.9], [x + arm[0] * 2, q + 0.5, z + arm[1] * 2]], 0.032, 7, '#8f9188'); k.box('galv', g, -0.14, 0.14, 0, 0.13, -0.36, 0.36, '#8f9188');
+    leuchtkopf(k, g, y, '#ffc07c', 420);
+  }
   const r = rng(seed * 61 + 11), f = at(x, y, z, r() * 360);
   k.tube('coralConc', [[x, y - 0.1, z], [x, y + h, z]], [0.19, 0.12], 8, '#d9d0be');
   k.box('steel', f, -0.9, 0.9, h - 0.62, h - 0.52, 0.1, 0.2, '#77736a', '');
@@ -509,7 +608,7 @@ export function sail(k: Kit, c: readonly [P3, P3, P3, P3], sag: number, tint: Ti
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
     const t = stripe && i % 2 ? stripe : tint, q = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)] as const;
     k.quad('cloth', q, t, [i, j]);
-    k.quad('cloth', [q[3], q[2], q[1], q[0]].map((p): P3 => [p[0], p[1] - 0.01, p[2]]) as unknown as [P3, P3, P3, P3], scale(t, 0.66), [i, j], { shadow: false });
+    k.quad('cloth', [q[3], q[2], q[1], q[0]].map((p): P3 => [p[0], p[1] - 0.03, p[2]]) as unknown as [P3, P3, P3, P3], scale(t, 0.66), [i, j], { shadow: false });
   }
 }
 
@@ -532,7 +631,7 @@ export function container(k: Kit, f: Frame, tint: Tint, o: { len?: number; place
   side(new Frame(f.p(0, 0, -W), [-f.n[0], 0, -f.n[2]]), L, false);
   side(f.right(L, 0, -W / 2), W / 2, true);
   side(f.left(-L, 0, -W / 2), W / 2, false);
-  k.quad('corr', [f.p(-L, H, 0), f.p(L, H, 0), f.p(L, H, -W), f.p(-L, H, -W)], scale(tint, 0.94));
+  k.quad('corr', [f.p(-L + 0.08, H, -0.08), f.p(L - 0.08, H, -0.08), f.p(L - 0.08, H, 0.08 - W), f.p(0.08 - L, H, 0.08 - W)], scale(tint, 0.94));
   if (o.place && o.name) {
     mural(k, o.place, f, 0, 0.75, Math.min(L * 1.5, 4.4), o.name, { d: -0.025 });
     mural(k, o.place, new Frame(f.p(0, 0, -W), [-f.n[0], 0, -f.n[2]]), 0, 0.75, Math.min(L * 1.5, 4.4), o.name, { d: -0.025 });
@@ -579,14 +678,17 @@ export function ropeCoil(k: Kit, x: number, y: number, z: number, r: number, tin
   }
 }
 
-/** Alter Reifen, stehend oder liegend als Fender. n = Achse. */
-export function tyre(k: Kit, p: P3, axis: P3, r = 0.32): void {
-  const u: P3 = Math.abs(axis[1]) > 0.5 ? [1, 0, 0] : [-axis[2], 0, axis[0]], v: P3 = Math.abs(axis[1]) > 0.5 ? [0, 0, 1] : [0, 1, 0];
-  const pts: P3[] = Array.from({ length: 13 }, (_, i) => {
-    const a = (i / 12) * 6.2832, c = Math.cos(a) * r, s = Math.sin(a) * r;
-    return [p[0] + u[0] * c + v[0] * s, p[1] + u[1] * c + v[1] * s, p[2] + u[2] * c + v[2] * s];
-  });
-  k.tube('dark', pts, 0.1, 7, '#24211f', { cap: false });
+/** Alter Reifen, stehend oder liegend als Fender. n = Achse, zeigt bei `wand` von der Wand weg: dann fehlt die verdeckte Rückseite. */
+export function tyre(k: Kit, p: P3, axis: P3, r = 0.32, wand = false): void {
+  const u: P3 = Math.abs(axis[1]) > 0.5 ? [1, 0, 0] : [-axis[2], 0, axis[0]], v: P3 = [axis[1] * u[2] - axis[2] * u[1], axis[2] * u[0] - axis[0] * u[2], axis[0] * u[1] - axis[1] * u[0]], m = r / 0.34, N = r > 0.5 ? 16 : wand ? 18 : 14;
+  // Querschnitt aus Halbmesser und Lage auf der Achse: Wulst, bauchige Flanke, Schulter, Lauffläche
+  const Q: readonly (readonly [number, number, Tint])[] = [[-0.095, 0.05, '#1f1d1c'], [-0.07, 0.082, '#3a3734'], [0.03, 0.1, '#33302e'], [0.085, 0.075, '#2a2826'], [0.1, 0.03, '#35322f'], [0.1, -0.03, '#35322f'], [0.085, -0.075, '#2a2826'], [0.03, -0.1, '#33302e'], [-0.095, -0.06, '#1f1d1c']];
+  const punkt = (i: number, q: number): P3 => { const a = ((i % N) / N) * 6.2832, [dr, h] = Q[q]!, R = r + dr * m, c = Math.cos(a) * R, s = Math.sin(a) * R; return [p[0] + u[0] * c + v[0] * s + axis[0] * h * m, p[1] + u[1] * c + v[1] * s + axis[1] * h * m, p[2] + u[2] * c + v[2] * s + axis[2] * h * m]; };
+  const normale = (i: number, q: number): P3 => { const a = ((i % N) / N) * 6.2832, [dr, h] = Q[q]!, l = Math.hypot(dr, h), c = (Math.cos(a) * dr) / l, s = (Math.sin(a) * dr) / l; return [u[0] * c + v[0] * s + (axis[0] * h) / l, u[1] * c + v[1] * s + (axis[1] * h) / l, u[2] * c + v[2] * s + (axis[2] * h) / l]; };
+  for (let q = 0; q + 1 < (wand ? 5 : Q.length); q++) for (let i = 0; i < N; i++) {
+    const e = [[i, q], [i, q + 1], [i + 1, q + 1], [i + 1, q]] as const;
+    k.poly('dark', e.map(([a, b]) => punkt(a, b)), e.map(([a, b]) => [a * 0.12, b * 0.05] as const), Q[q]![2], { normals: e.map(([a, b]) => normale(a, b)), tints: e.map(([, b]) => Q[b]![2]) });
+  }
 }
 
 /** Boje oder Netzball. */
@@ -702,7 +804,7 @@ function foodCartBau(k: Kit, f: Frame, tint: Tint, seed: number, umbrella: reado
   for (let i = 0; i < n; i++) {
     const P = (c: number): P3 => [top[0] + Math.cos(c) * R, top[1] - 0.42, top[2] + Math.sin(c) * R], a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, t = umbrella[i % 2]!;
     k.poly('cloth', [P(b), P(a), top], [[0, 0], [0.8, 0], [0.4, 1]], t);
-    k.poly('cloth', [P(a), P(b), top], [[0, 0], [0.8, 0], [0.4, 1]], scale(t, 0.7), { shadow: false });
+    k.poly('cloth', [P(a), P(b), top].map((p): P3 => [p[0], p[1] - 0.015, p[2]]), [[0, 0], [0.8, 0], [0.4, 1]], scale(t, 0.7), { shadow: false });
   }
   bulb(k, f.p(0.1 + r() * 0.1, 1.85, -0.3), 0.2, 2.4);
 }
@@ -763,6 +865,7 @@ export function bale(k: Kit, f: Frame, w = 2.6, d = 2.2, cushion: Tint = '#c9502
   k.box('cloth', f, -h + 0.1, h - 0.1, 0.66, 0.75, -d + 0.1, -0.1, '#e9dfc8');
   for (const [a, t] of [[-0.6, cushion], [0.1, '#2f7f8a'], [0.7, cushion]] as const) k.box('cloth', f, a - 0.22, a + 0.22, 0.75, 1.08, -d + 0.14, -d + 0.3, t, '');
   thatchHip(k, f, -h, h, -d, 0, 2.45, 1.35, 0.6);
+  abendlaterne(k, f.p(0, 2.2, -d / 2), 60);
 }
 
 /** Einfaches Walmdach aus Gras mit dicker Traufe. */
@@ -816,11 +919,22 @@ export function pot(k: Kit, x: number, y: number, z: number, r: number, tint: Ti
 // --- Landschaft und Hafen --------------------------------------------------------------------------------------------------
 
 /** Einzelner Berg mit Rinnen. steil > 1: Vulkankegel mit auslaufendem Fuß, steil < 1: runde Kuppe oder Felsinsel. */
-export function berg(k: Kit, cx: number, cz: number, R: number, H: number, seed: number, steil = 1.55, y0 = -2, tint: Tint = '#ffffff'): void {
-  const n = 72, rows = 12, r = rng(seed), ph = Array.from({ length: 5 }, () => r() * 6.283);
+export function berg(k: Kit, cx: number, cz: number, R: number, H: number, seed: number, steil = 1.55, y0 = -2, tint: Tint = '#ffffff', fein = 1): void {
+  const n = Math.round(168 * fein), rows = Math.round(22 * Math.sqrt(fein)), r = rng(seed), ph = Array.from({ length: 5 }, () => r() * 6.283);
+  const rippe = (a: number, t: number): number => {
+    const w = a + 0.09 * Math.sin(t * 7 + ph[1]! + a * 3), e = 1 - Math.abs(Math.sin(w * 6.5 + ph[0]!)), f = 1 - Math.abs(Math.sin(w * 15 + ph[2]! + t * 2));
+    return 0.62 * e + 0.38 * f;
+  };
   const P = (i: number, j: number): P3 => {
     const a = -(i / n) * 6.2832, t = j / rows, g = Math.sin(a * 9 + ph[0]!) * 0.5 + Math.sin(a * 17 + ph[1]!) * 0.3 + Math.sin(a * 31 + ph[2]!) * 0.2;
-    const q = R * (0.055 + 0.945 * Math.pow(1 - t, steil)) * (1 + 0.07 * g * (1 - t * 0.6)) * (1 + 0.08 * Math.sin(a * 2 + ph[3]!));
+    // Regen hat Rippen und tiefe Rinnen in die Flanken geschnitten, unten breit, zum Gipfel hin schmal
+    const q = R * (1 + 0.15 * (rippe(a, t) - 0.55) * Math.min(1, (1 - t) * 2.4) * Math.min(1, 0.35 + t * 3)) * (0.055 + 0.945 * Math.pow(1 - t, steil)) * (1 + 0.07 * g * (1 - t * 0.6)) * (1 + 0.08 * Math.sin(a * 2 + ph[3]!));
+    if (steil < 1) {
+      // Inselberge: Gipfel aus der Mitte gerückt, zwei Schultern und eine unruhige Baumkrone statt einer glatten Kuppel
+      const s = 1 + 0.3 * t * (1 - t) * 4 * (0.6 * Math.sin(a * 2 + ph[0]! + t * 2.6) + 0.4 * Math.sin(a * 5 + ph[2]! - t * 4)), v = 0.34 * R * t ** 1.4, w = 0.12 * R * Math.sin(t * 4.2 + ph[1]!) * t;
+      const e = ((i % n) + n) % n, krone = 0.045 * H * Math.min(1, t * 6) * (Math.sin(e * 2.4 + j * 1.7) * 0.6 + Math.sin(e * 1.13 - j * 2.9 + ph[3]!) * 0.7);
+      return [cx + Math.cos(a) * q * s + Math.cos(ph[3]!) * v - Math.sin(ph[3]!) * w, H * t * (1 + 0.1 * Math.sin(a * 3 + ph[4]!) * (1 - t)) + (j === rows ? -0.03 * H : krone) + y0, cz + Math.sin(a) * q * s + Math.sin(ph[3]!) * v + Math.cos(ph[3]!) * w];
+    }
     return [cx + Math.cos(a) * q, H * t - (j === rows ? H * (0.025 + 0.025 * Math.sin(a + ph[4]!)) : 0) + y0, cz + Math.sin(a) * q];
   };
   const N = (i: number, j: number): P3 => {
@@ -828,7 +942,7 @@ export function berg(k: Kit, cx: number, cz: number, R: number, H: number, seed:
     const m: P3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1;
     return [m[0] / l, m[1] / l, m[2] / l];
   };
-  for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) k.poly('hillGreen', [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], [[0, 0], [1, 0], [1, 1], [0, 1]], steil > 1 && j > 8 ? '#b9a894' : tint, { normals: [N(i, j), N(i + 1, j), N(i + 1, j + 1), N(i, j + 1)] });
+  for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) k.poly('hillGreen', [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], [[0, 0], [1, 0], [1, 1], [0, 1]], tint, { tints: ([[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const).map(([p, q]) => { const t = q / rows, e = rippe(-(p / n) * 6.2832, t); return scale(steil > 1 && t > 0.7 + 0.12 * e ? '#b9a894' : tint, 0.5 + 0.85 * e); }), normals: [N(i, j), N(i + 1, j), N(i + 1, j + 1), N(i, j + 1)] });
 }
 
 /** Langes Holzboot mit geradem Dollbord, hohem Bug (Richtung n), Motor mit langer Welle. Dollbord liegt 0,62 m über dem Rahmen. */
@@ -881,7 +995,11 @@ export function pilings(k: Kit, x0: number, z0: number, x1: number, z1: number, 
     if (!edge && (i + j) % 2) continue;
     const x = x0 + 0.3 + ((W - 0.6) * i) / nx, z = z0 + 0.3 + ((D - 0.6) * j) / nz, q = 0.13 + r() * 0.04, dx = (r() - 0.5) * 0.12;
     k.tube('palmTrunk', [[x + dx, y1, z], [x, y0 - 0.12, z]], q, 8, scale('#8b7a66', 0.85 + r() * 0.3));
-    if (edge) k.tube('lavaStone', [[x + dx, y1, z], [x + dx * 0.6, y1 + (y0 - y1) * 0.4, z]], q * 1.12, 8, '#77856c', { cap: false });
+    if (!edge) continue;
+    // Bewuchs bis zur Fluthöhe: unten Algen, darüber ein heller Kranz aus Seepocken, der dünn ausläuft. Jeder Pfahl verschieden hoch
+    const an = (t: number): P3 => [x + dx * (1 - t), y1 + (y0 - 0.12 - y1) * t, z], a = 0.2 + r() * 0.08, b = a + 0.07 + r() * 0.1;
+    k.tube('mossWall', [an(0), an(a * 0.6), an(a)], [q * 1.2, q * 1.16, q * 1.06], 8, '#7d8a5c', { cap: false });
+    k.tube('mossWall', [an(a - 0.03), an((a + b) / 2), an(b)], [q * 1.1, q * 1.08, q * 1.004], 8, '#e6dcc4', { cap: false });
   }
   for (let d = 3.4; d < D; d += 3.4) k.box('teak', f, 0.1, W - 0.1, -0.34, -0.12, -d - 0.08, -d + 0.08, '#7d6850', 'b');
 }

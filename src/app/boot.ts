@@ -24,8 +24,10 @@ import { buildRunResults } from '../ui/results';
 import { createUiRoot, NO_NAV } from '../ui/root';
 import { Gespraech } from '../ui/gespraech';
 import type { UiActions, UiState } from '../ui/types';
+import { createFpsAnzeige } from './fpsAnzeige';
+import type { Nachfahrt } from './debugHook';
 import { createSoundChip } from './soundChip';
-import { neueSpur } from './spur';
+import { BILDUHR, neueSpur } from './spur';
 import { beginne, bisZumEnde, naechster, nachLauf, schalte, type TurnierStand } from './turnierFluss';
 import { fahrer, SPIELER } from '../turnier/fahrer';
 import { melde, tabelle } from '../turnier/baum';
@@ -33,10 +35,12 @@ import { ladeLinien } from '../turnier/linien';
 import type { LaufPlan } from '../turnier/typen';
 import type { FilmLauf } from '../film/regie';
 import { abgeschlossen, FOLGE, ziel } from '../story/folge';
+import { GESPRAECHE } from '../story/gespraeche';
 import { ZEILEN } from '../story/zeilen';
 import { stand, werteLauf } from '../story/serie';
 import type { FilmId } from '../film/filme';
 import type { GameSession, Stage } from './game';
+import type { MehrSitzung, MehrWirt, Zweier } from '../mehr/typen';
 
 export interface BootOptions {
   readonly canvas: HTMLCanvasElement;
@@ -90,14 +94,20 @@ export async function boot(options: BootOptions): Promise<void> {
   let runRequested = false;
   /** The tuning panel paused the live run (no pause screen): resume when it closes. */
   let devPaused = false;
-  const soundChip = createSoundChip(uiRoot);
+  const soundChip = createSoundChip(uiRoot), fps = createFpsAnzeige(uiRoot);
 
   /** Laufende Filmszene. */
   let film: FilmLauf | null = null;
   /** Laufendes Turnier, lebt nur bis zum Hauptmenü. */
   let turnier: TurnierStand | null = null;
 
+  /** Offener Raum zu zweit (src/mehr/), lädt erst auf Wunsch. */
+  let raum: Zweier | null = null;
+  let zuZweit = false;
+
   let wiederholung=false;
+  /** Station aus der Missionsauswahl und der Stand, zu dem es danach zurückgeht. */
+  let auswahl: { nr: number; weg: SaveData['story']['weg'] } | null = null;
   let fehlstarts=0;
   const ergebnisZeile=(text:string,zeit:number,farbe?:string,zweiter=false,dritter=false):void=>{
     document.querySelector('.story-sieg')?.remove();
@@ -107,10 +117,11 @@ export async function boot(options: BootOptions): Promise<void> {
     window.setTimeout(()=>feld.remove(),zeit);
   };
   let storyFehler = false, nurSitzung = false;
-  const uiState = (): UiState => ({ save, glyphs, goals, turnier, storyFehler, nurSitzung, gegenCass: inGeschichte && FOLGE[ziel(save.story)-1]?.id==='K6_M07' });
+  const uiState = (): UiState => ({ save, glyphs, goals, turnier, storyFehler, nurSitzung, geschichte: inGeschichte, gegenCass: inGeschichte && FOLGE[ziel(save.story)-1]?.id==='K6_M07', ...(zuZweit && raum ? { mehr: raum } : {}) });
   const persist = (next: SaveData): void => {
     save = next;
-    nurSitzung = !store.save(next);
+    // Eine einzeln gewählte Mission verschiebt den gespeicherten Fortschritt nicht.
+    nurSitzung = !store.save(auswahl ? { ...next, story: { ...next.story, weg: auswahl.weg } } : next);
     if (nurSitzung && next.story.weg) ui.hud.toast(t('Nur für diese Sitzung gespeichert.'), 5);
   };
 
@@ -132,7 +143,7 @@ export async function boot(options: BootOptions): Promise<void> {
   const endSession = (keepProgress: boolean): void => {
     const s = session;
     if (!s) return;
-    if (keepProgress && !s.ended && isMapId(s.levelId) && s.mode !== 'turnier' && !inGeschichte) {
+    if (keepProgress && !s.ended && isMapId(s.levelId) && s.mode !== 'turnier' && !inGeschichte && !zuZweit) {
       // A run left before its end (Quit to menu, Restart run, a new run) still keeps what it earned:
       // Free Skate (no clock, DESIGN L CR-42) its MacGuffin and best scores; a career run also the
       // goals it already completed (goals complete on bank or pickup), polish round 2.
@@ -151,7 +162,7 @@ export async function boot(options: BootOptions): Promise<void> {
   };
 
   const onRunEnd = (s: GameSession, e: EventOf<'runEnd'>): void => {
-    if (session !== s) return;
+    if (session !== s || zuZweit) return;
     if (inGeschichte && s.duell) {
       const nr = ziel(save.story), st = FOLGE[nr - 1], weg = save.story.weg;
       if (st?.art !== 'turnier' || !weg?.serie) return;
@@ -203,7 +214,7 @@ export async function boot(options: BootOptions): Promise<void> {
     audio.playMusic('menu');
   };
 
-  const startRun = async (level: LevelId, mode: RunMode, seed?: number, crazy = save.options.modus === 'crazy', plan: LaufPlan | null = null, auftrag: number | null = null, storyLauf = false): Promise<void> => {
+  const startRun = async (level: LevelId, mode: RunMode, seed?: number, crazy = save.options.modus === 'crazy', plan: LaufPlan | null = null, auftrag: number | null = null, storyLauf = false, mehr: MehrSitzung | null = null): Promise<void> => {
     const token = ++runToken;
     runRequested = true;
     const mod = await gameReady;
@@ -215,8 +226,10 @@ export async function boot(options: BootOptions): Promise<void> {
     audio.setPaused(false); // a restart from the pause menu comes in paused
     const park = isMapId(level) ? level : null;
     inGeschichte = auftrag !== null || storyLauf;
-    const zahl = seed ?? (Date.now() & 0x7fffffff);
-    const krone = !inGeschichte && save.career.krone, trophaeen = inGeschichte ? 0 : trophaeenMaske(save.career, level);
+    zuZweit = mehr !== null;
+    const nach = import.meta.env.DEV ? (window as Nachfahrt).__nachfahrt : undefined;
+    const zahl = nach?.seed ?? seed ?? (Date.now() & 0x7fffffff);
+    const krone = nach?.krone ?? (!inGeschichte && !zuZweit && save.career.krone), trophaeen = nach?.trophaeen ?? (inGeschichte || zuZweit ? 0 : trophaeenMaske(save.career, level));
     const s: GameSession = mod.createGameSession({
       stage: st,
       built,
@@ -226,8 +239,8 @@ export async function boot(options: BootOptions): Promise<void> {
       crazy,
       krone,
       trophaeen,
-      gold: !inGeschichte && goldenesBrett(save.career),
-      spur: save.options.aufzeichnen ? neueSpur({ karte: level, art: mode, crazy, krone, trophaeen, seed: zahl, ...(plan ? { turnier: { plan, status: save.story.status } } : {}) }) : null,
+      gold: !inGeschichte && !zuZweit && goldenesBrett(save.career),
+      spur: save.options.aufzeichnen && !zuZweit ? neueSpur({ karte: level, art: mode, crazy, krone, trophaeen, seed: zahl, ...(plan ? { turnier: { plan, status: save.story.status } } : {}) }) : null,
       ...(plan && linien ? { turnier: { plan, linien, status: save.story.status, story: storyLauf, wiederholung, ...(storyLauf ? { station: FOLGE[ziel(save.story) - 1]?.id } : {}),
         hilfe:storyLauf&&level==='westside'&&fehlstarts>=TUNING.STORY_HILFE,
         ...(storyLauf&&level==='westside'&&fehlstarts>=TUNING.STORY_SKIP?{auslassen(){
@@ -244,16 +257,17 @@ export async function boot(options: BootOptions): Promise<void> {
         if (session !== s || st?.art !== 'auftrag' || st.nr !== nr) return;
         merkeStory(abgeschlossen(save.story, i,gold));
         const danach=FOLGE[ziel(save.story)-1];
-        ui.hud.auftragFertig(danach?.art==='tafel'?null:danach?.text);
+        ui.hud.auftragFertig(auswahl||danach?.art==='tafel'?null:danach?.text);
       }, ende() {
         const st = FOLGE[ziel(save.story) - 1];
-        if (st?.art === 'auftrag' && st.karte === level && st.id!=='K8_M06') return st.nr;
+        if (!auswahl && st?.art === 'auftrag' && st.karte === level && st.id!=='K8_M06') return st.nr;
         story.weiter();
         return null;
       } } }),
-      input,
+      ...(mehr ? { mehr } : {}),
+      input: mehr?.eingabe ?? input,
       audio,
-      hud: ui.hud,
+      hud: mehr?.hud ?? ui.hud,
       canvas,
       onRunEnd: (e) => onRunEnd(s, e),
     });
@@ -265,7 +279,7 @@ export async function boot(options: BootOptions): Promise<void> {
     });
     // Link every program off the main thread before the first frame (first-playable finding); the
     // menu keeps drawing meanwhile. A newer start or a quit in between drops this session.
-    await s.warm?.();
+    await st.vorrang(s.warm?.());
     if (token !== runToken) {
       s.dispose();
       return;
@@ -281,14 +295,22 @@ export async function boot(options: BootOptions): Promise<void> {
 
   // --- Geschichte -----------------------------------------------------------------------------
   const merkeStory = (neu: Partial<SaveData['story']>): void => persist({ ...save, story: { ...save.story, ...neu } });
-  const zurGeschichte = (): void => {
+  /** Die gewählte Mission ist vorbei: Der alte Stand gilt wieder. */
+  const auswahlEnde = (): void => {
+    if (!auswahl) return;
+    const { weg } = auswahl;
+    auswahl = null;
+    merkeStory({ weg });
+  };
+  const zurGeschichte = (seite: 'story' | 'missionen' = 'story'): void => {
     ui.setState(uiState());
-    ui.show('story');
+    ui.show(seite);
     audio.setPaused(false);
     audio.playMusic('menu');
     if (stage) void stage.showMenuBackdrop();
   };
-  const zeigeSzene = async (id: FilmId, nr: number): Promise<void> => {
+  /** Spielt den Film einer Station. false: Inzwischen läuft etwas anderes. */
+  const spieleFilm = async (id: string, davorZeigen?: () => void): Promise<boolean> => {
     const token = ++runToken;
     runRequested = true;
     ui.film.zeile(null);
@@ -299,32 +321,59 @@ export async function boot(options: BootOptions): Promise<void> {
     await gameReady;
     const { filmStation } = await import('../film/videos');
     const st = stage;
-    if (token !== runToken || !st) return;
+    if (token !== runToken || !st) return false;
     endSession(false);
     const lauf = await filmStation({ stage: st, id, ton: audio.film ?? null, anzeige: ui.film });
-    if (token !== runToken) { lauf.dispose(); return; }
+    if (token !== runToken) { lauf.dispose(); return false; }
     film = lauf;
     st.setScene(lauf);
+    davorZeigen?.();
+    try { await lauf.fertig; }
+    catch (err) { if (film === lauf) { film = null; lauf.dispose(); st.setScene(null); } throw err; }
+    if (film !== lauf || token !== runToken) return false;
+    film = null;
+    st.setScene(null);
+    return true;
+  };
+  const zeigeSzene = async (id: FilmId, nr: number): Promise<void> => {
     const finale=save.story.weg?.serie?.punkte.at(-1);
     const davor=FOLGE[nr-2];
     const sieg=davor?.art==='turnier' && davor.id.endsWith('_TF') ? davor.turnier.story : null;
-    if(sieg && finale)ergebnisZeile(t('Sub {sub}, {name} {gegner}. Du gewinnst das Finale!',{sub:zahl(finale[0]),name:fahrer(sieg.boss).name,gegner:zahl(finale[1])}),TUNING.STORY_SIEG_MS);
-    await lauf.fertig;
-    if (film !== lauf || token !== runToken) return;
-    film = null;
-    st.setScene(null);
-    if(sieg)ergebnisZeile(t(sieg.sieg),TUNING.STORY_SIEG_MS,sieg.farbe,sieg.boss==='val',sieg.boss==='breaker');
+    if (!await spieleFilm(id, () => {
+      if(sieg && finale)ergebnisZeile(t('Sub {sub}, {name} {gegner}. Du gewinnst das Finale!',{sub:zahl(finale[0]),name:fahrer(sieg.boss).name,gegner:zahl(finale[1])}),TUNING.STORY_SIEG_MS);
+    })) return;
+    if(sieg&&!auswahl)ergebnisZeile(t(sieg.sieg),TUNING.STORY_SIEG_MS,sieg.farbe,sieg.boss==='val',sieg.boss==='breaker');
     merkeStory(abgeschlossen(save.story, nr));
     story.weiter();
   };
 
   let tafelWeiter:(()=>void)|null=null;
   let rede:Gespraech|null=null;
+  const filmGesehen=new Set<string>();
   const station = async (): Promise<void> => {
     const nr = ziel(save.story), st = FOLGE[nr - 1];
+    if (auswahl && auswahl.nr !== nr) { auswahlEnde(); await Promise.resolve(); endSession(false); runRequested = false; zurGeschichte('missionen'); return; }
     if (!st) { await Promise.resolve(); endSession(false); runRequested = false; zurGeschichte(); return; }
+    const { VIDEOS, stationsFilm, ladeStationsfilme } = await import('../film/videos');
+    if (/^K[5-8]_/.test(st.id)) await ladeStationsfilme();
     // Solange die Datei fehlt, läuft nur die Karte mit der kurzen Texttafel.
-    const ersatz = st.art==='film' && !(await import('../film/videos')).VIDEOS[st.id]?.length;
+    const ersatz = st.art==='film' && !VIDEOS[st.id]?.length;
+    // Ein Video oder ein kurzer Film aus den Spielfiguren erzählt die Station oder läuft einmal vor Auftrag und Turnier. Lädt er nicht, reden die Figuren mit Porträts.
+    const video = st.art==='film' ? null : stationsFilm(st.id) ?? (GESPRAECHE[st.id] && st.id!=='K0' ? st.id : null);
+    let gezeigt=false;
+    if(video&&(st.art==='tafel'||!filmGesehen.has(video))){
+      try{
+        if(!await spieleFilm(video))return;
+        gezeigt=true;
+        filmGesehen.add(video);
+        Gespraech.erzaehlt(st.id);
+      }catch(err){console.warn('Skate Flow: Film',err);}
+    }
+    if(gezeigt&&auswahl&&st.art==='tafel'){
+      merkeStory(abgeschlossen(save.story,nr));
+      story.weiter();
+      return;
+    }
     if(st.art==='tafel'||(st.art==='film'&&ersatz)){
       if(st.id==='K6_S02')ergebnisZeile(t('Der Opernplatz ist offen. Der weinrote Streifen gehört dir.'),TUNING.STORY_SIEG_MS,'#9b123e');
       if(st.id==='K5_S03')ergebnisZeile(t('Das Parkhaus ist offen. Der gelbe Streifen gehört dir.'),TUNING.STORY_SIEG_MS,'#ffce12');
@@ -337,10 +386,10 @@ export async function boot(options: BootOptions): Promise<void> {
       audio.setPaused(false);
       await gameReady;
       if(token!==runToken)return;
-      await stage?.showMenuBackdrop(st.art==='tafel'?st.karte:'northside',st.id);
+      if(!gezeigt||st.id==='K8_S02')await stage?.showMenuBackdrop(st.art==='tafel'?st.karte:'northside',st.id);
       if(token!==runToken)return;
       // Erst reden die Figuren miteinander, die Tafel danach braucht es nur noch für den Namen.
-      if(st.art==='tafel')await new Promise<void>((weiter)=>{
+      if(st.art==='tafel'&&!gezeigt)await new Promise<void>((weiter)=>{
         rede=Gespraech.zu(st.id,(id,funk)=>audio.film?.sprich(id,funk),weiter,true);
         if(!rede)weiter();
       });
@@ -414,10 +463,18 @@ export async function boot(options: BootOptions): Promise<void> {
         console.error('Skate Flow: story', err);
         film = null; endSession(false); stage?.setScene(null); runRequested = false;
         storyFehler = true;
+        auswahlEnde();
         zurGeschichte();
       });
     },
-    vonVorn(nr=1): void {
+    waehle(nr: number): void {
+      const weg = save.story.weg;
+      filmGesehen.clear();
+      Gespraech.vonNeuem();
+      this.vonVorn(nr, { nr, weg });
+    },
+    vonVorn(nr=1, wahl: typeof auswahl = null): void {
+      auswahl=wahl;
       fehlstarts=0;
       // Mitten im Turnier gelten die Runden davor als gewonnen, sonst stünde beim Finale wieder die Qualifikation da.
       const st = FOLGE[nr - 1], karte = st?.art === 'turnier' ? st.turnier.karte : null;
@@ -431,6 +488,8 @@ export async function boot(options: BootOptions): Promise<void> {
   };
 
   const toMenu = (): void => {
+    auswahlEnde();
+    raum?.ende();
     turnier = null;
     runToken += 1;
     runRequested = false;
@@ -443,9 +502,37 @@ export async function boot(options: BootOptions): Promise<void> {
     if (stage) void stage.showMenuBackdrop();
   };
 
+  /** Raum öffnen (Karte), über den Link betreten (Code) oder an einem Bildschirm (lokal). Alles dafür kommt erst jetzt aus dem Netz. */
+  const oeffneRaum = async (was: { readonly karte: MapId; readonly lokal?: boolean } | { readonly code: string }): Promise<void> => {
+    if (raum) return;
+    const lokal = 'lokal' in was && was.lokal, [Raum, Heim] = lokal ? [null, (await import('../mehr/heim')).Heim] : [(await import('../mehr/start')).Raum, null];
+    if (raum) return;
+    const wirt: MehrWirt = {
+      wurzel: uiRoot.querySelector<HTMLElement>('.ui')!, hud: ui.hud, audio, input,
+      fahre: (karte, m) => startRun(karte, 'free', 1, false, null, null, false, m),
+      zumMenue: toMenu,
+      imLauf: () => session !== null,
+      optionen: () => save.options,
+      canvas,
+    }, weg = (): void => { raum = null; };
+    if (Heim) { const h = new Heim(wirt, weg); raum = h; h.neu((was as { karte: MapId }).karte); return; }
+    const r = new Raum(wirt, weg);
+    raum = r;
+    await ('code' in was ? r.komm(was.code) : r.neu(was.karte));
+  };
+  const zweiter = (was: Parameters<typeof oeffneRaum>[0]): void => void oeffneRaum(was).catch((err) => { console.error('Skate Flow: Raum', err); ui.hud.toast(t('Das hat nicht geklappt. Lade die Seite neu.'), 6); });
+  const ausAdresse = (): void => { const code = /^#raum=([a-z2-7]{16})$/.exec(location.hash)?.[1]; if (code) zweiter({ code }); };
+
   const actions: UiActions = {
+    vorladen(level) {
+      void gameReady.then(() => stage?.vorladen(level)).catch(() => undefined);
+    },
     startRun(level, mode) {
       void startRun(level, mode).catch((err) => console.error('Skate Flow: could not start the run', err));
+    },
+    zuZweit(karte, lokal) {
+      if (!raum) zweiter({ karte, lokal });
+      else { actions.resume(); raum.waehle(karte); }
     },
     resume() {
       if (!session) return;
@@ -472,6 +559,7 @@ export async function boot(options: BootOptions): Promise<void> {
       ui.setState(uiState());
     },
     resetCareer() {
+      auswahl = null;
       save = store.resetCareer();
       ui.setState(uiState());
     },
@@ -488,7 +576,7 @@ export async function boot(options: BootOptions): Promise<void> {
       beginne(w) {
         turnier = beginne(w, Date.now() & 0x7fffffff);
         // Karte schon laden, solange man noch die Wand ansieht.
-        void gameReady.then(() => stage?.level(w.karte)).catch(() => undefined);
+        void gameReady.then(() => Promise.all([stage?.level(w.karte), stage?.vorladen(w.karte)])).catch(() => undefined);
         void ladeLinien(w.karte).catch(() => undefined);
         zeigeWand();
       },
@@ -520,6 +608,8 @@ export async function boot(options: BootOptions): Promise<void> {
     if (session && !inGeschichte) zeigeTitel(m);
   });
   audio.playMusic('menu');
+  ausAdresse();
+  window.addEventListener('hashchange', ausAdresse);
 
   void Promise.all(MAPS.filter((m) => m.ready).map(async (m) => [m.id, (await loadLevelDef(m.id)).goals] as const)).then((loaded) => {
     goals = { ...goals, ...Object.fromEntries(loaded) };
@@ -551,7 +641,8 @@ export async function boot(options: BootOptions): Promise<void> {
     }
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pauseRun('focus');
+    // Zu zweit läuft die Uhr weiter: Wer kurz den Link verschickt, soll nicht in der Pause landen.
+    if (document.hidden && !raum?.online) pauseRun('focus');
     if (!session) audio.setPaused(document.hidden);
   });
   // A live run asks before the tab closes (a keyboard player's old Ctrl+W nollie habit, input request).
@@ -596,6 +687,8 @@ export async function boot(options: BootOptions): Promise<void> {
   const frame = (nowMs: number): void => {
     const echtMs = lastMs === null ? 0 : nowMs - lastMs, dt = Math.min(MAX_FRAME_S, Math.max(0, echtMs / 1000));
     lastMs = nowMs;
+    const anfang = performance.now();
+    BILDUHR.echtMs = echtMs;
     input.sample(nowMs);
     let nav = input.nav();
     overlay?.logNav(nav);
@@ -627,6 +720,7 @@ export async function boot(options: BootOptions): Promise<void> {
         nav = NO_NAV;
       }
     }
+    if (raum?.nav(nav)) nav = NO_NAV;
     if(rede){if(nav.confirm)rede.weiter();rede?.update(dt);nav=NO_NAV;}
     else if(tafelWeiter){if(nav.confirm)tafelWeiter();nav=NO_NAV;}
     if (film) {
@@ -641,7 +735,9 @@ export async function boot(options: BootOptions): Promise<void> {
     stage?.frame(dt, echtMs);
     overlay?.update({ device: input.activeDevice, frame: session?.lastFrame ?? null });
     soundChip.update(audio.suspended);
+    fps.bild(save.options.fps, echtMs);
     if (!window.__shotReady && stage && stage.framesDrawn >= SHOT_READY_FRAMES) window.__shotReady = true;
+    BILDUHR.rechenMs = performance.now() - anfang;
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
