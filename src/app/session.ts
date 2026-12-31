@@ -27,6 +27,7 @@ import { rumbleForEvent } from '../input/rumble';
 import { createSchulter } from '../input/schulter';
 import type { InputSystem } from '../input/types';
 import { createFlowCamera } from '../flow/camera';
+import { TEMPO } from '../look/zwischenbild';
 import { cameraRaycast } from '../flow/cameraRay';
 import { durchblick } from '../render/skater/durchblick';
 import { createWorld, setMeter, setPunkte, setWahn } from '../flow/world';
@@ -776,7 +777,7 @@ export function createGameSession(opts: SessionOptions): GameSession {
           audio.uiSound(n > 0 ? 'move' : 'confirm');
         }
       } else if (zuZweit?.steht && !scripted && !paused) input.nextTick();
-      else if (!scripted && !paused) { loop.frame(dtS); opts.spur?.bild(BILDUHR.echtMs, BILDUHR.rechenMs, stage.renderer.renderer.getPixelRatio() * (stage.quality.innen ?? 1), VIEWPORT.heightPx, stage.renderer.renderer.info); }
+      else if (!scripted && !paused) { loop.frame(dtS); opts.spur?.bild(BILDUHR.echtMs, BILDUHR.rechenMs, stage.renderer.renderer.getPixelRatio() * (stage.quality.innen ?? 1), VIEWPORT.heightPx, stage.renderer.renderer.info, TEMPO.takt > 1); }
       else if (!scripted) input.nextTick(); // drain edges that arrive while paused
       if (meldungen.length) auswerten();
       if (disposed) return;
@@ -996,6 +997,8 @@ export function createGameSession(opts: SessionOptions): GameSession {
       zuZweit?.nachKamera(rig.camera, stage.width, stage.height, dtS);
       const nah=rig.camera.near;
       if(ueberblick){rig.camera.near=44.5;rig.camera.updateProjectionMatrix();}
+      // Zwischenbilder nur in der freien Fahrt: Szenen haben Schnitte, geteilte Bildschirme mehrere Kameras.
+      TEMPO.darf = !paused && !zuZweit?.zeichne && !schauspiel && !rede && !zeigt && schau <= 0 && !beiRudi && !ueberblick && standAuftrag?.platz?.art !== 'foto';
       if (zuZweit?.zeichne) zuZweit.zeichne(post, dtS); else post.render(dtS);
       if(ueberblick){rig.camera.near=nah;rig.camera.updateProjectionMatrix();}
       if(standAuftrag?.platz?.art==='foto')auftragBild?.platz.abzug(standAuftrag.platz,opts.canvas,rig.camera);

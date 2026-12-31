@@ -11,6 +11,7 @@ import type { GameRenderer, PostChain, QualitySettings } from '../render/types';
 import { Kette, type KettenStufe } from './kette';
 import { prepareLook, type LookLevel } from './scene';
 import { LOOK } from './shared';
+import { TEMPO } from './zwischenbild';
 
 export interface LookPostChain extends PostChain {
   readonly passNames: readonly string[];
@@ -43,7 +44,9 @@ export function createLookPost(renderer: GameRenderer, scene: Scene, camera: Per
   };
   // Zugang für tools/leistung.mjs, im fertigen Bau nicht enthalten.
   // Gesetzt wird er bei jedem Bild: Ein verspätet fertiges Menübild zeigte sonst auf seine schon abgebaute Szene.
-  const werk = import.meta.env.DEV && typeof window !== 'undefined' ? { gl, scene, camera, look, LOOK, bau, get stufe() { return stufe; }, get kette() { return kette; } } : null;
+  const werk = import.meta.env.DEV && typeof window !== 'undefined' ? { gl, scene, camera, look, LOOK, TEMPO, bau, get stufe() { return stufe; }, get kette() { return kette; } } : null;
+
+  let seitVoll = 0;
 
   return {
     get passNames() {
@@ -57,6 +60,9 @@ export function createLookPost(renderer: GameRenderer, scene: Scene, camera: Per
     },
     render(dtS) {
       if (werk) (window as { __werk?: unknown }).__werk = werk;
+      const takt = TEMPO.fest || TEMPO.takt;
+      if (TEMPO.darf && takt > 1 && dtS > 0 && look.prepared && ++seitVoll < takt && kette.verschiebe()) { LOOK.lookTime.value += dtS; return; }
+      seitVoll = 0;
       LOOK.lookView.value.copy(kette.masse(flaeche(gl, size)));
       LOOK.lookTime.value += dtS;
       prepareLook(gl, scene, camera, look, qualitaet.id !== 'low');

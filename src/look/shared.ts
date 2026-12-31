@@ -162,3 +162,6 @@ vec3 lookBounce( vec3 p, vec3 n ) {
   return c / ( 1.0 + lookDeckel * max( c.r, max( c.g, c.b ) ) );
 }
 `;
+
+/** Lage des Bretts unter lookFigur: Richtung zur Nose und nach oben. Für die Zwischenbilder (zwischenbild.ts). */
+export const BRETT = { nose: new Vector3(0, 0, -1), oben: new Vector3(0, 1, 0) };

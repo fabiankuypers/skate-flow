@@ -20,7 +20,7 @@ import { createKontakt } from './kontakt';
 import { createKostueme } from './kostuem';
 import { createReiseKostuem } from './reiseKostuem';
 import { createKrone } from './krone';
-import { LOOK } from '../../look/shared';
+import { BRETT, LOOK } from '../../look/shared';
 import { createLoeser, type Loeser, type Zusatz } from './loeser';
 import { createModell, ladeFigur } from './modell';
 import { boardFlipRotation } from './poses';
@@ -232,6 +232,8 @@ export function createSkaterView(board: BoardConfig, gold = false, kleid: string
     kontakt.update(k, a, q);
     LOOK.lookFigur.value.set(a.x, a.y, a.z, rahmen.visible && group.visible ? 1 : 0);
     l.knochen.head.getWorldPosition(LOOK.lookFigurK.value);
+    BRETT.nose.set(0, 0, -1).applyQuaternion(q);
+    BRETT.oben.set(0, 1, 0).applyQuaternion(q);
     poseAlt = k.pose;
     erst = false;
   };

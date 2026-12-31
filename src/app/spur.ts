@@ -49,8 +49,8 @@ export interface SpurStueck {
   readonly ereignisse: readonly (readonly [number, string, unknown?])[];
   /** Bilder je Sekunde: Mittel und langsamstes Bild in ms (vor dem 31.12.2026 bei 100 abgeschnitten), dazu zuletzt Schärfe (Bildpunkte je CSS-Punkt) und Bildhöhe in echten Punkten; fehlt in alten Aufzeichnungen. */
   readonly bild: readonly [fps: number, schlimmstesMs: number, schaerfe?: number, hoehe?: number];
-  /** Je Sekunde: gezeigte Bilder, mittlere eigene Rechenzeit je Bild in Zehntel-ms. */
-  readonly takt?: readonly (readonly [bilder: number, rechnen: number])[];
+  /** Je Sekunde: gezeigte Bilder, mittlere eigene Rechenzeit je Bild in Zehntel-ms, und falls Zwischenbilder liefen, in wie viel % der Sekunde (render/takter.ts). */
+  readonly takt?: readonly (readonly [bilder: number, rechnen: number, zwischen?: number])[];
   /** Jedes Bild ab RUCK_MS: Tick, Dauer, eigenes Rechnen davon (ms), Ort in cm, seit dem Bild davor neue Shader, Bilder und Formen. Der Rest der Dauer ist Warten auf Grafikchip, Browser oder andere Programme. */
   readonly ruck?: readonly Ruck[];
   readonly punkte: number;
@@ -89,9 +89,9 @@ export class Spur {
   private schlimm = 0;
   private schaerfe = 0;
   private hoehe = 0;
-  private takt: [number, number][] = [];
+  private takt: [number, number, number?][] = [];
   private ruck: Ruck[] = [];
-  private sek: [bilder: number, ms: number, rechnen: number] = [0, 0, 0];
+  private sek: [bilder: number, ms: number, rechnen: number, zwischen: number] = [0, 0, 0, 0];
   private grafik: [number, number, number] | null = null;
   private ort: [number, number, number] = [0, 0, 0];
   private bis = -1;
@@ -133,7 +133,7 @@ export class Spur {
   }
 
   /** Je Bild des laufenden Spiels, nicht in Pausen. ms: wirklicher Abstand zum Bild davor, rechnen: eigene Rechenzeit darin. */
-  bild(ms: number, rechnen: number, schaerfe = 0, hoehe = 0, grafik: GrafikStand | null = null): void {
+  bild(ms: number, rechnen: number, schaerfe = 0, hoehe = 0, grafik: GrafikStand | null = null, zwischen = false): void {
     this.schaerfe = schaerfe;
     this.hoehe = hoehe;
     const g: [number, number, number] = [grafik?.programs?.length ?? 0, grafik?.memory.textures ?? 0, grafik?.memory.geometries ?? 0], vor = this.grafik ?? g;
@@ -147,13 +147,17 @@ export class Spur {
     k[0]++;
     k[1] += ms;
     k[2] += rechnen;
+    if (zwischen) k[3]++;
     if (k[1] >= 1000) this.sekundeZu();
   }
 
   private sekundeZu(): void {
-    const [n, ms, r] = this.sek;
-    if (n > 0) this.takt.push([Math.round((n * 1000) / ms), Math.round((r * 10) / n)]);
-    this.sek = [0, 0, 0];
+    const [n, ms, r, z] = this.sek;
+    if (n > 0) {
+      const fps = Math.round((n * 1000) / ms), cpu = Math.round((r * 10) / n);
+      this.takt.push(z > 0 ? [fps, cpu, Math.round((z * 100) / n)] : [fps, cpu]);
+    }
+    this.sek = [0, 0, 0, 0];
   }
 
   /** Was noch nicht unterwegs ist, abschicken. schluss: Die Seite geht vielleicht gerade zu. */

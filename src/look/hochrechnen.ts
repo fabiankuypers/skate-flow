@@ -3,7 +3,7 @@
  * gerechnet (Anteil `innen`), hier entsteht daraus das große Bild: Zwölf Nachbarn, entlang der Kante gestreckt, quer dazu scharf.
  * Verfahren nach AMD FidelityFX Super Resolution 1 (EASU), MIT-Lizenz, siehe public/CREDITS.md. Kostet einen einzigen Durchgang.
  */
-import { LinearFilter, Mesh, NearestFilter, NoBlending, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, UnsignedByteType, Uniform, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import { LinearFilter, Mesh, NearestFilter, NoBlending, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, UnsignedByteType, Uniform, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
 import { Effect } from 'postprocessing';
 
 /** Letzter Schritt vor dem Hochrechnen: von linearem Licht in Bildschirmwerte, damit acht Bit reichen und Kanten so gewichtet werden, wie man sie sieht. */
@@ -18,13 +18,14 @@ export class Hochrechnen {
   private readonly szene = new Scene();
   private readonly blick = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly stoff: ShaderMaterial;
-  constructor(b: number, h: number) {
+  /** gleich: Das Bild ist schon so groß wie der Bildschirm, es wird nur übertragen. */
+  constructor(b: number, h: number, gleich = false) {
     this.klein = new WebGLRenderTarget(b, h, { type: UnsignedByteType, minFilter: NearestFilter, magFilter: LinearFilter, depthBuffer: false });
     this.klein.texture.name = 'kette:klein';
     this.stoff = new ShaderMaterial({
       name: 'kette:hochrechnen', depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false, uniforms: { bild: { value: this.klein.texture } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
-      fragmentShader: /* glsl */ `
+      fragmentShader: gleich ? 'uniform sampler2D bild; void main() { gl_FragColor = vec4( texelFetch( bild, ivec2( gl_FragCoord.xy ), 0 ).rgb, 1.0 ); }' : /* glsl */ `
         varying vec2 vUv; uniform sampler2D bild;
         float hell( vec3 c ) { return c.g + 0.5 * ( c.r + c.b ); }
         void seite( inout vec2 dir, inout float len, float w, float a, float b, float c, float d, float e ) {
@@ -70,7 +71,8 @@ export class Hochrechnen {
     this.szene.add(m);
   }
   /** In das gerade gesetzte Ziel, also auf den Bildschirm. */
-  male(gl: WebGLRenderer): void {
+  male(gl: WebGLRenderer, quelle: Texture = this.klein.texture): void {
+    this.stoff.uniforms.bild!.value = quelle;
     gl.setRenderTarget(null);
     gl.render(this.szene, this.blick);
   }

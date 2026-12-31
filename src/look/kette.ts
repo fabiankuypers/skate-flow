@@ -4,7 +4,7 @@
  * Hälfte der ganzen Bildzeit). Hier ist nur das Bild der Welt geglättet (MSAA), alles danach läuft einfach:
  * Welt → Eckenschatten (ecken.ts, halbe Auflösung) → Mischen und Tonemapping → Kantenglättung, Kontrast, Randabdunklung.
  */
-import { DepthTexture, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, RGBFormat, Scene, ShaderMaterial, UnsignedInt101111Type, Uniform, Vector2, WebGLRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
+import { DepthTexture, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, RGBFormat, Scene, ShaderMaterial, UnsignedInt101111Type, Uniform, Vector2, Vector3, WebGLRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import { Effect, EffectAttribute, EffectPass, RenderPass, SMAAEffect, SMAAPreset, VignetteEffect } from 'postprocessing';
 import { Ecken, Eckenmischer } from './ecken';
 import { SoftContrastEffect } from '../render/lib/softContrast';
@@ -12,6 +12,7 @@ import { flaeche } from '../render/lib/viewport';
 import { Bildschirmwerte, Hochrechnen } from './hochrechnen';
 import { LOOK } from './shared';
 import { Spiegel } from './spiegel';
+import { Zwischenbild } from './zwischenbild';
 
 /** Das schmale Farbformat rundet bei jedem Schreiben ab. Gemessen fehlen danach 0,67 % Rot und Grün und 1,4 % Blau: hier kommen sie zurück. */
 class Ausgleich extends Effect {
@@ -157,6 +158,8 @@ export interface KettenStufe {
   readonly innen?: number;
 }
 
+const FUSS = new Vector3();
+
 export class Kette {
   readonly namen: readonly string[];
   readonly ao: Ecken | null = null;
@@ -171,6 +174,8 @@ export class Kette {
   private readonly schluss: EffectPass | null;
   private readonly vorbild: Vorbild | null;
   private readonly hoch: Hochrechnen | null;
+  private readonly zwischen: Zwischenbild | null;
+  private geprobt = false;
   private anteil: number;
   private readonly kamera: PerspectiveCamera;
 
@@ -191,7 +196,9 @@ export class Kette {
       this.ao = new Ecken(this.welt.depthTexture, b, h, s.ao === 'halbLeicht' ? 6 : 9);
       namen.push('ecken');
     }
-    const mischer = this.ao ? [new Eckenmischer(this.ao)] : [], vor = new Ausgleich(0.67), ende: Effect[] = [new SoftContrastEffect(0.06), new VignetteEffect({ offset: 0.32, darkness: 0.34 }), ...(this.anteil < 1 ? [new Bildschirmwerte()] : [])], ton = new Filmton(), weich = tiefe ? [new Schaerfentiefe(tiefe)] : mischer;
+    // Ab der mittleren Stufe entsteht das fertige Bild immer neben dem Bildschirm: Daraus kommen die Zwischenbilder.
+    const zwischen = this.anteil < 1 || !!this.welt.depthTexture;
+    const mischer = this.ao ? [new Eckenmischer(this.ao)] : [], vor = new Ausgleich(0.67), ende: Effect[] = [new SoftContrastEffect(0.06), new VignetteEffect({ offset: 0.32, darkness: 0.34 }), ...(zwischen ? [new Bildschirmwerte()] : [])], ton = new Filmton(), weich = tiefe ? [new Schaerfentiefe(tiefe)] : mischer;
     if (tiefe) {
       this.mitte = new WebGLRenderTarget(b, h, { ...filter, depthBuffer: false });
       this.vorab = new EffectPass(camera, ...mischer);
@@ -215,9 +222,10 @@ export class Kette {
       p.initialize(gl, alpha, HalfFloatType);
     }
     if (tiefe && this.welt.depthTexture) this.ton.setDepthTexture(this.welt.depthTexture);
-    this.hoch = this.anteil < 1 ? new Hochrechnen(b, h) : null;
-    if (this.hoch) namen.push('hochrechnen');
-    else (this.schluss ?? this.ton).renderToScreen = true;
+    this.hoch = zwischen ? new Hochrechnen(b, h, this.anteil >= 1) : null;
+    this.zwischen = this.hoch && this.welt.depthTexture ? new Zwischenbild(b, h) : null;
+    if (this.anteil < 1) namen.push('hochrechnen');
+    if (!this.hoch) (this.schluss ?? this.ton).renderToScreen = true;
     this.namen = namen;
   }
 
@@ -240,6 +248,24 @@ export class Kette {
     if (this.schluss && this.bild) this.schluss.render(gl, this.bild, (this.hoch?.klein ?? null) as never, dtS);
     this.hoch?.male(gl);
     gl.setRenderTarget(null);
+    this.zwischen?.merke(this.kamera);
+    // Einmal gleich beim ersten Bild (Generalprobe): So entstehen die Shader nicht erst mitten in der Fahrt.
+    if (this.zwischen && !this.geprobt) {
+      this.geprobt = true;
+      this.zwischen.male(gl, this.hoch!.klein.texture, welt.depthTexture!, this.kamera, FUSS);
+      gl.setRenderTarget(null);
+    }
+  }
+
+  /** Statt eines vollen Bildes das letzte passend verschieben. false: Das geht gerade nicht (Schnitt, erstes Bild). */
+  verschiebe(): boolean {
+    const { gl, hoch, zwischen: z, welt } = this;
+    if (!hoch || !z || !welt.depthTexture || !z.geht(this.kamera)) return false;
+    const f = LOOK.lookFigur.value;
+    z.male(gl, hoch.klein.texture, welt.depthTexture, this.kamera, FUSS.set(f.x, f.y, f.z));
+    hoch.male(gl, z.ziel.texture);
+    gl.setRenderTarget(null);
+    return true;
   }
 
   /** Größe des gerechneten Bildes zu einer Größe auf dem Bildschirm. */
@@ -257,6 +283,7 @@ export class Kette {
     this.mitte?.setSize(b, h);
     this.vorbild?.setSize(b, h);
     this.hoch?.klein.setSize(b, h);
+    this.zwischen?.setSize(b, h);
     for (const p of [this.szene, this.ao, this.vorab, this.ton, this.schluss]) p?.setSize(b, h);
   }
 
@@ -264,6 +291,7 @@ export class Kette {
     for (const p of [this.szene, this.ao, this.vorab, this.ton, this.schluss]) p?.dispose();
     this.vorbild?.dispose();
     this.hoch?.dispose();
+    this.zwischen?.dispose();
     this.welt.depthTexture?.dispose();
     this.welt.dispose();
     this.bild?.dispose();

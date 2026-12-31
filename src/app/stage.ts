@@ -31,6 +31,8 @@ import { createMenuFlythrough } from '../render/menuFlythrough';
 import { createNpcFigure } from '../render/npc';
 import { createPostChain } from '../render/post';
 import { QUALITY_PRESET_IDS, qualitySettings } from '../render/quality';
+import { Takter } from '../render/takter';
+import { TEMPO } from '../look/zwischenbild';
 import { ersteStufe, Regler, stufenFuer, type Stufe } from '../render/regler';
 import { createGameRenderer } from '../render/renderer';
 import { createEnvironment, type GameEnvironment } from '../render/sky';
@@ -190,6 +192,7 @@ export function createStage(canvas: HTMLCanvasElement, option: QualityOption, hz
     return einstellung(regler.stufe);
   };
   let quality = anfang(option), gewaehlt = option;
+  const takter = new Takter(hz);
   const renderer = createGameRenderer(canvas, quality);
   warnIfSoftwareGl(renderer.renderer.getContext());
   const materials = createMaterialRegistry();
@@ -290,6 +293,7 @@ export function createStage(canvas: HTMLCanvasElement, option: QualityOption, hz
       scene?.dispose();
       scene = next;
       regler?.neueSzene();
+      takter.neueSzene();
       menuToken += 1;
       if (scene) {
         scene.setQuality(quality);
@@ -376,11 +380,15 @@ export function createStage(canvas: HTMLCanvasElement, option: QualityOption, hz
         regler?.lerneTakt(echtMs);
         return;
       }
-      const neu = regler?.bild(echtMs);
+      // Erst Zwischenbilder, dann weniger Schärfe. Nach dem Umschalten misst der Regler neu.
+      if (takter.bild(echtMs, TEMPO.darf)) regler?.neueSzene();
+      const neu = takter.probiert ? null : regler?.bild(echtMs);
       if (neu) {
         merke(SCHAERFE_KEY, `${neu.preset} ${neu.schaerfe}`);
         setQualityNow(einstellung(neu));
       }
+      TEMPO.takt = takter.takt;
+      TEMPO.darf = false;
       scene.render(dtS);
       frames += 1;
     },

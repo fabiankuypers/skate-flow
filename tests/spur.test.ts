@@ -56,11 +56,13 @@ describe('Aufzeichnung', () => {
     spur.bild(180, 12, 1.5, 1505, stand(22, 31));
     // Ein verdeckter Tab ist kein Hänger
     spur.bild(9000, 3, 1.5, 1505, stand(22, 31));
+    for (let i = 0; i < 100; i++) spur.bild(10, 2, 1.5, 1505, stand(22, 31), i >= 50);
     spur.raus(true);
     expect(stuecke).toHaveLength(1);
-    expect(stuecke[0]!.takt).toEqual([[100, 40], [6, 120]]);
+    expect(stuecke[0]!.takt?.[0]).toEqual([100, 40]);
+    expect(stuecke[0]!.takt?.some((t) => (t[2] ?? 0) > 40)).toBe(true);
     expect(stuecke[0]!.ruck).toEqual([[240, 180, 12, 750, 200, 300, 2, 1, 0]]);
-    expect(stuecke[0]!.bild.slice(0, 2)).toEqual([86, 180]);
+    expect(stuecke[0]!.bild.slice(0, 2)).toEqual([92, 180]);
   });
 
   it('schickt nichts, bevor etwas passiert ist, und nichts doppelt', () => {

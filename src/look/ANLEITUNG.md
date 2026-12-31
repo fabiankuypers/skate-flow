@@ -96,3 +96,13 @@ Alles kommt einmal in `dev/tropen-szene.ts` vor. Ansehen: `dev/look.sh T --nomea
 - Felder und sakrale Orte bleiben außerhalb der Fahrflächen, keine echten Marken auf Schildern.
 - Neue Texturen nur CC0, 1024 px, Kennwerte in `texData.ts`, Zeile in `public/CREDITS.md`. Geladen wird nur, was ein Theme benutzt.
 - Danach messen: `dev/look.sh <Runde> --fahrt` und im echten Spiel `node tools/tempo.mjs --port=5291` (beides auf dem M5).
+
+## Zwischenbilder (31.12.2026)
+
+`zwischenbild.ts` macht aus dem letzten vollen Bild das nächste: Jeder Punkt wandert dorthin, wo ihn die neue Kamera sieht. Kostet 0,3 statt 4 bis 6 ms. `render/takter.ts` schaltet es nur ein, wenn der Rechner den Takt des Bildschirms nicht hält, und `app/session.ts` erlaubt es nur in der freien Fahrt (keine Szenen, kein geteilter Bildschirm).
+
+- Fahrer und Brett bewegen sich anders als die Welt: Sie werden an der Achse Brett–Kopf (`LOOK.lookFigur`, `lookFigurK`) und an der Lage des Bretts (`BRETT`) erkannt. Neue Teile weit außerhalb davon ziehen Schlieren.
+- Was nicht im Tiefenbild steht (Glas, Funken, Umriss), wandert mit dem, was dahinter liegt. Der Umriss des Fahrers wird an seiner Farbe erkannt (`durchblick.ts`): Wer die ändert, ändert sie auch im Shader.
+- Zieht etwas dicht vor der Kamera vorbei, meldet das die Nahprobe, dann kommen sechs volle Bilder.
+- Prüfen: Bildpaare mit `tools/nachfahrt.mjs --paare`, auf dem echten Bildschirm mit `tools/anzeige.mjs`. `window.__werk.TEMPO.fest = 2` stellt es fest ein.
+- Ohne Wirkung waren am selben Tag (Uluwatu, 5,7 ms): ferne Pflanzen gröber (0,1 bis 0,3 ms), zweifache statt vierfacher Kantenglättung (nichts), ohne Umriss, Menschen oder bewegte Schatten (je bis 0,3 ms). Rund 60 % kostet das Einfärben der Punkte.
